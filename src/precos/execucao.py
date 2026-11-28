@@ -264,10 +264,21 @@ def reavaliar_pendencia(item: dict, ultima: dict | None, assinatura: str) -> boo
     novo aplicável: a última busca falhou de forma transitória, ou foi feita
     com outra assinatura de dados (o item mudou, entrou fonte nova, mudou a
     política de busca ou de equivalência — `cotacoes.assinatura_de_dados`).
-    Item aceito nunca entra; item com preço proposto também não.
+    Item aceito nunca entra. Item com preço proposto pela automática volta
+    uma vez quando a assinatura muda (a regra que montou a cesta mudou).
     """
     if not precisa_de_reprocesso(item):
-        return False
+        # Preço proposto pela AUTOMÁTICA com regra antiga (28/11/2026): a
+        # cesta pode ter referência que a equivalência ou a triagem de hoje
+        # recusa — em produção, buchas de 40 × 32 mm na cesta de um item de
+        # 60 × 50 mm. Volta UMA vez, com a assinatura nova. Concluído não
+        # volta; preço de busca manual é do servidor; a decisão de pessoa
+        # sobre cada referência continua preservada por `pesquisar_item`.
+        if str(item.get("estado") or "") == EstadoItem.COMPLETO.value or not ultima:
+            return False
+        if str(ultima.get("modo") or "") != "automatico":
+            return False
+        return bool(ultima.get("assinatura")) and str(ultima.get("assinatura")) != assinatura
     if not ultima:
         return True
     if str(ultima.get("desfecho") or "") in TRANSITORIOS:

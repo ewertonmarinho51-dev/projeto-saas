@@ -1291,19 +1291,26 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
     if opcoes.get("fontes") is None:
         opcoes["fontes"] = _fontes_padrao()
     cotacao = repo.obter_pesquisa(cotacao_id)
-    if recorte_fixo:
-        def ainda_pede(item: dict) -> bool:
-            if precisa_de_busca(item, modo, ultimas.get(str(item["id"]))):
-                return True
-            return modo == "automatico" and precisa_de_reprocesso(item)
-
-        return [i for i in itens if ainda_pede(i)], cotacao
     politica = politica_automatica() if modo == "automatico" else None
     por_item = ultima_busca_por_item(buscas) if modo == "automatico" else {}
     # as MESMAS fontes que `pesquisar_item` usará (filtro da pesquisa)
     escolhidas = set(((cotacao or {}).get("filtros") or {}).get("fontes") or ())
     fontes_da_assinatura = [f for f in opcoes["fontes"] if not escolhidas
                             or getattr(getattr(f, "fonte", None), "id", "") in escolhidas]
+    if recorte_fixo:
+        def ainda_pede(item: dict) -> bool:
+            if precisa_de_busca(item, modo, ultimas.get(str(item["id"]))):
+                return True
+            if modo != "automatico":
+                return False
+            if precisa_de_reprocesso(item):
+                return True
+            # preço proposto com regra antiga: segue pedindo até a busca
+            # nova gravar a assinatura de hoje (`reavaliar_pendencia`)
+            return reavaliar_pendencia(item, por_item.get(str(item["id"])), assinatura_de_dados(
+                item, fontes_da_assinatura, politica.versao if politica else ""))
+
+        return [i for i in itens if ainda_pede(i)], cotacao
 
     entram: set[str] = set()
     a_conferir: list[tuple[dict, dict | None]] = []

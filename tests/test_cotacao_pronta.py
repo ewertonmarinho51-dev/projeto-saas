@@ -151,7 +151,7 @@ def test_motivo_da_exclusao_aponta_o_atributo_do_registro():
     r = equivalencia.classificar("BUCHA DE NYLON SEM ABA S6", "BUCHA DE NYLON SEM ABA S8",
                                  semelhanca=Decimal("0.5"))
     assert r.divergem == ("tamanho S8 na fonte, S6 no item",)
-    assert equivalencia.VERSAO == "2026-11-26.equivalencia.3"
+    assert equivalencia.VERSAO == "2026-11-28.equivalencia.4"
 
 
 def test_serie_de_tamanhos_misturados_vira_cesta_so_do_tamanho_pedido(monkeypatch):
@@ -243,3 +243,44 @@ def test_desfecho_do_lote_e_honesto(monkeypatch):
     curta = cotacoes.ResultadoPesquisa(**base, barreira_cv={
         "aprovada": False, "motivo": estatistica.CV_INDISPONIVEL, "quantidade": 1})
     assert curta.desfecho == "amostra_insuficiente"
+
+
+# ---------------------------------------------------------------------------
+# Conexões: diâmetro e curta × longa (produção, 28/11/2026: o item "BUCHA DE
+# REDUÇÃO ... CURTA 60X50MM" tinha na CESTA buchas de 40 × 32, 32 e 25 mm).
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("item, fonte, classe", [
+    ("BUCHA DE REDUÇÃO DE PVC, SOLDÁVEL, CURTA 60X50MM, PARA ÁGUA FRIA",
+     "Bucha Instalação Predial Água Fria material: pvc - cloreto de polivinila, "
+     "diâmetro nominal: 40 x 32, tipo: redução curta, tipo extremidades: soldável",
+     "incompativel"),
+    ("BUCHA DE REDUÇÃO DE PVC, SOLDÁVEL, CURTA, COM 25 X 20MM, PARA ÁGUA FRIA",
+     "BUCHA INSTALAÇÃO PREDIAL ÁGUA FRIA, MATERIAL PVC, DIÂMETRO NOMINAL 32 X 25 MM, "
+     "TIPO REDUÇÃO CURTA", "incompativel"),
+    ("BUCHA DE REDUÇÃO DE PVC, SOLDÁVEL, LONGA, COM 60 X 25MM",
+     "Conexão Hidráulica material: pvc, tipo: bucha redução curta, diâmetro nominal: 60 x 25",
+     "incompativel"),
+    ("BUCHA DE REDUÇÃO DE PVC, SOLDÁVEL, CURTA 60X50MM, PARA ÁGUA FRIA",
+     "BUCHA INSTALAÇÃO PREDIAL ÁGUA FRIA, MATERIAL PVC, DIÂMETRO NOMINAL 60 X 50 MM, "
+     "TIPO REDUÇÃO CURTA", "equivalente"),
+    ("BUCHA DE REDUÇÃO DE PVC, SOLDÁVEL, CURTA 60X50MM, PARA ÁGUA FRIA",
+     "Conexão Hidráulica material: pvc, tipo: bucha redução curta, tipo fixação: soldável",
+     "similar"),
+    ("LUVA SOLDÁVEL PVC 25MM", "LUVA PVC SOLDAVEL DIAMETRO NOMINAL 32", "incompativel"),
+    ("LUVA SOLDÁVEL PVC 25MM", "LUVA PVC SOLDAVEL 25 MM MARROM", "equivalente"),
+])
+def test_conexao_exige_o_mesmo_diametro_e_o_mesmo_tipo_de_reducao(item, fonte, classe):
+    from decimal import Decimal
+
+    from src.precos import equivalencia
+
+    r = equivalencia.classificar(item, fonte, semelhanca=Decimal("0.5"))
+    assert r is not None and r.classe == classe, r
+    if classe != "equivalente":
+        assert not equivalencia.elegivel_automatica(r.classe)
+
+
+def test_fita_com_medida_nao_vira_diametro():
+    from src.precos import equivalencia
+
+    assert "diametro" not in equivalencia.atributos("FITA ADESIVA 24MM X 50M")

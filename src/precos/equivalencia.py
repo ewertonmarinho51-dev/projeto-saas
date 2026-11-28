@@ -31,7 +31,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-VERSAO = "2026-11-26.equivalencia.3"
+VERSAO = "2026-11-28.equivalencia.4"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -115,7 +115,7 @@ _CORES = {"BRANC": "branco", "PRET": "preto", "AZUL": "azul", "VERMELH": "vermel
           "LARANJ": "laranja", "ROX": "roxo", "ROSA": "rosa", "INCOLOR": "incolor"}
 _SORTIDAS = re.compile(r"(?<![A-Z])(SORTID|VARIAD|DIVERSAS CORES|CORES DIVERSAS|COLORID)")
 # dimensões que NÃO exigem prova na fonte — só a divergência declarada vale
-_SO_DIVERGENCIA = frozenset({"cor"})
+_SO_DIVERGENCIA = frozenset({"cor", "isolamento"})
 # dimensões que valem também AO CONTRÁRIO: a fonte tem, o item não pediu
 _REVERSAS = frozenset({"conjunto"})
 # folga relativa na comparação (medida nominal: fita "24 X 50" é a de 25 mm)
@@ -131,12 +131,63 @@ _PRODUTO_PELO_QUALIFICADOR = {
     # do martelo de unha
     "MARTELO": frozenset({"UNHA", "BOLA", "BORRACHA", "PENA", "PICADOR",
                           "SOLDADOR", "MARRETA", "MACETA", "NYLON"}),
+    # auditoria das cestas de produção (28/11/2026): "Bota de Unna" (curativo)
+    # na cesta da bota de PVC e da bota de segurança
+    "BOTA": frozenset({"UNNA", "PVC", "SEGURANCA", "BORRACHA", "COURO",
+                       "ORTOPEDICA", "IMOBILIZADORA", "CIRURGICA"}),
 }
 
 _POLEGADA = re.compile(
     r"(?<![\d/.,])(?:(\d{1,2})(?:[.,\s-]+(\d{1,2})/(\d{1,2}))?|(\d{1,2})/(\d{1,2}))"
     r"\s*(?:\"|”|“|''|POLEGADAS?(?![A-Z])|POL(?![A-Z]))")
 
+
+# Conexões hidráulicas e elétricas (28/11/2026). Em produção, o item "BUCHA
+# DE REDUÇÃO DE PVC, SOLDÁVEL, CURTA 60X50MM" tinha na CESTA buchas de 40 ×
+# 32, 32 e 25 mm: "60X50MM" não virava atributo, e só a redação decidia. O
+# diâmetro (par A × B na redução, um valor no resto) é especificação: tem de
+# ser o mesmo. Curta × longa, também.
+_CONEXAO = re.compile(
+    r"(?<![A-Z])(BUCHAS? DE REDUC|BUCHA REDUC|REDUC(?:AO|OES)|LUVAS?|JOELHOS?|CURVAS?|"
+    r"TES?(?= )|ADAPTADOR(?:ES)?|NIPLES?|CONEXA?O(?:ES)?|TAMPAO|CAP(?= )|UNIAO|"
+    r"REGISTRO|TUBOS?|ELETRODUTOS?)(?![A-Z])")
+_PAR_DE_DIAMETROS = re.compile(
+    r"(?<!\d)(?<!\d[.,])(\d{2,3}(?:[.,]\d)?)\s*(?:MM)?\s*X\s*(\d{2,3}(?:[.,]\d)?)"
+    r"(?!\d|[.,]\d)\s*(?:MM)?(?!\s*X)")
+_DIAMETRO_UNICO = re.compile(
+    r"(?:DIAMETRO(?:\s+NOMINAL)?\s*:?\s*|(?<![A-Z])DN\s*:?\s*)(\d{2,3}(?:[.,]\d)?)(?!\s*X)"
+    r"|(?<![\d,.X])(?<!X )(\d{2,3})\s*MM(?![\d2X])(?!\s*X)")
+_REDUCAO = re.compile(r"(?<![A-Z])REDUC")
+_CURTA_LONGA = re.compile(r"(?<![A-Z])(CURTA|LONGA)(?![A-Z])")
+
+# Auditoria das cestas de produção (28/11/2026), as classes de referência
+# falsa que a redação deixava passar:
+# * vergalhão CA-50 de 6,3/8/10/32 mm com barras de 1/2", 3/8", 5/8" e CA-25
+#   (bitola em fração sem aspas: "vergalhão 1/2 - 12m");
+# * cabo de 3 condutores com cabo unipolar; cabo isolado com cabo NU;
+# * cadeado de 25 mm com 30, 36, 40 e 55 mm;
+# * aditivo de pega normal com acelerador de pega.
+_ACO = re.compile(r"(?<![A-Z])(VERGALH|ACO CA|BARRA DE ACO|BARRAS DE ACO)")
+_CATEGORIA_ACO = re.compile(r"(?<![A-Z0-9])CA\s*-?\s*(25|50|60)(?!\d)")
+_BITOLA_ACO_MM = re.compile(
+    r"(?<![\d,.])(\d{1,2}(?:[.,]\d)?)\s*MM(?![\d2])"
+    r"|BITOLA\s*:?\s*(\d{1,2}(?:[.,]\d)?)(?!\d|[.,]\d|\s*/|\s*MM2)")
+_FRACAO_SOLTA = re.compile(r"(?<![\d/.,])(?:(\d)\s*[.\s-]\s*)?(\d)\s*/\s*(\d{1,2})(?![\d/])")
+# bitola nominal do aço para concreto (NBR 7480): polegada → mm
+_POL_ACO = {Decimal("0.25"): Decimal("6.3"), Decimal("0.3125"): Decimal("8"),
+            Decimal("0.375"): Decimal("10"), Decimal("0.5"): Decimal("12.5"),
+            Decimal("0.625"): Decimal("16"), Decimal("0.75"): Decimal("20"),
+            Decimal("1"): Decimal("25"), Decimal("1.25"): Decimal("32")}
+_CONDUTORES = re.compile(
+    r"(?<!\d)(\d)\s*(?:CONDUTOR(?:ES)?|VIAS|POLOS)(?![A-Z])"
+    r"|QUANTIDADE\s+(?:DE\s+)?CONDUTORES\s*:?\s*(\d)"
+    r"|(?<![\d,.])(\d)\s*X\s*\d{1,3}(?:[.,]\d+)?\s*MM2")
+_UNIPOLAR = re.compile(r"(?<![A-Z])(UNIPOLAR|1 CONDUTOR|SINGELO)(?![A-Z])")
+_CABO_NU = re.compile(r"(?<![A-Z])(NU|NUS)(?![A-Z])")
+_ISOLADO = re.compile(r"(?<![A-Z])(ISOLAC|ISOLAD|ANTICHAMA|ANTI-CHAMA|BWF|PVC)")
+_LARGURA_CADEADO = re.compile(
+    r"LARGURA\s*(?:DE\s*)?:?\s*(\d{2,3})(?:\s*MM)?(?![\d,.])|TAMANHO\s*:?\s*(\d{2})\s*MM")
+_PEGA = re.compile(r"(?<![A-Z])(ACELERADOR DE PEGA|PEGA\s+(?:ULTRA\s*-?\s*RAPIDA|ULTRARRAPIDA|RAPIDA|NORMAL))")
 
 _RUIDO = {"DE", "DA", "DO", "DAS", "DOS", "PARA", "COM", "SEM", "EM", "E",
           "TIPO", "ESPECIFICACAO", "MATERIAL", "COR", "UNIDADE"}
@@ -335,6 +386,65 @@ def atributos(*textos) -> dict[str, frozenset]:
             valor = _fracao(inteiro, num, den, num_so, den_so)
             if valor is not None:
                 saida.setdefault("polegadas", set()).add(valor)
+        if _CONEXAO.search(limpo) and "FITA" not in limpo:
+            pares = _PAR_DE_DIAMETROS.findall(limpo)
+            for a, b in pares:
+                x, y = _numero(a), _numero(b)
+                if x and y and x > 0 and y > 0 and x != y:
+                    maior, menor = max(x, y), min(x, y)
+                    saida.setdefault("diametro", set()).add(
+                        f"{_texto(maior)} × {_texto(menor)} mm")
+            if not pares:
+                for rotulado, solto in _DIAMETRO_UNICO.findall(limpo):
+                    numero = _numero(rotulado or solto)
+                    if numero and numero > 0:
+                        saida.setdefault("diametro", set()).add(f"{_texto(numero)} mm")
+            if _REDUCAO.search(limpo):
+                for tipo in _CURTA_LONGA.findall(limpo):
+                    saida.setdefault("tipo_reducao", set()).add(tipo.lower())
+        if _ACO.search(limpo):
+            for categoria in _CATEGORIA_ACO.findall(limpo):
+                saida.setdefault("categoria_aco", set()).add(f"CA-{categoria}")
+            bitolas = set()
+            for rotulada, solta in _BITOLA_ACO_MM.findall(limpo):
+                numero = _numero(rotulada or solta)
+                if numero and 4 <= numero <= 40:
+                    bitolas.add(numero)
+            for inteiro, num, den in _FRACAO_SOLTA.findall(limpo):
+                fracao = _fracao(inteiro, num, den, "", "")
+                if fracao in _POL_ACO:
+                    bitolas.add(_POL_ACO[fracao])
+            for valor in bitolas:
+                saida.setdefault("bitola_aco", set()).add(f"{_texto(valor)} mm")
+            if re.search(r"(?<![A-Z])LISA", limpo):
+                saida.setdefault("superficie", set()).add("lisa")
+            if re.search(r"(?<![A-Z])NERVURAD", limpo):
+                saida.setdefault("superficie", set()).add("nervurada")
+        if "CABO" in limpo:
+            condutores = set()
+            for a, b, c in _CONDUTORES.findall(limpo):
+                n = a or b or c
+                if n and n != "0":
+                    condutores.add(n)
+            if _UNIPOLAR.search(limpo):
+                condutores.add("1")
+            for n in condutores:
+                saida.setdefault("condutores", set()).add(f"{n} condutor(es)")
+            if _CABO_NU.search(limpo):
+                saida.setdefault("isolamento", set()).add("nu")
+            elif _ISOLADO.search(limpo):
+                saida.setdefault("isolamento", set()).add("isolado")
+        if "CADEADO" in limpo:
+            for rotulada, tamanho in _LARGURA_CADEADO.findall(limpo):
+                numero = _numero(rotulada or tamanho)
+                if numero:
+                    saida.setdefault("largura", set()).add(numero)
+        if "ADITIVO" in limpo or "ACELERADOR" in limpo:
+            for pega in _PEGA.findall(limpo):
+                tipo = ("ultrarrápida" if "ULTRA" in pega
+                        else "rápida" if ("RAPIDA" in pega or "ACELERADOR" in pega)
+                        else "normal")
+                saida.setdefault("pega", set()).add(tipo)
     return {k: frozenset(v) for k, v in saida.items()}
 
 
@@ -359,7 +469,10 @@ _NOME = {"gramatura": "gramatura", "massa": "massa", "volume": "volume",
          "fornecimento": "fornecimento", "conjunto": "conjunto",
          "cimento_tipo": "tipo de cimento", "cimento_adicao": "adição do cimento",
          "cimento_classe": "classe do cimento", "largura": "largura",
-         "comprimento": "comprimento", "cor": "cor"}
+         "comprimento": "comprimento", "cor": "cor", "diametro": "diâmetro",
+         "tipo_reducao": "redução", "categoria_aco": "categoria do aço",
+         "bitola_aco": "bitola do aço", "superficie": "superfície",
+         "condutores": "condutores", "isolamento": "isolamento", "pega": "pega"}
 
 
 def _texto(valor: Decimal) -> str:

@@ -243,3 +243,33 @@ def test_somas_do_lote_fecham(monkeypatch):
     assert sum(1 for d in desfechos if d in cotacoes.PENDENTES) + \
         desfechos.count("pronto_para_revisao") == len(ids)
     assert all(Decimal(str(repo.obter_item(i)["preco_estimado"])) > 0 for i in ids)
+
+
+def test_preco_proposto_pela_automatica_com_regra_antiga_volta_uma_vez(monkeypatch):
+    # produção, 28/11/2026: cestas montadas com a equivalência antiga tinham
+    # referência de outro diâmetro; o item "pronto" nunca voltava
+    cliente, cid, (i1,) = _cotacao(monkeypatch, n=1)
+    fonte = _Fonte(("24.90", "25.10", "25.30"))
+    cotacoes.pesquisar_em_lote(CTX, cid, modo="automatico", tamanho=5, fontes=[fonte])
+    item = repo.obter_item(i1)
+    assert item.get("preco_estimado") not in (None, "")
+    ultima = execucao.ultima_busca_por_item(repo.buscas_da_pesquisa(cid))[i1]
+    assert ultima["modo"] == "automatico"
+    # mesma assinatura: não volta; regra nova (outra assinatura): volta
+    assert not execucao.reavaliar_pendencia(item, ultima, ultima["assinatura"])
+    assert execucao.reavaliar_pendencia(item, ultima, "assinatura-da-regra-nova")
+    # busca manual é do servidor: não volta
+    assert not execucao.reavaliar_pendencia(item, {**ultima, "modo": "manual"},
+                                            "assinatura-da-regra-nova")
+    # concluído nunca volta
+    assert not execucao.reavaliar_pendencia({**item, "estado": "complete"}, ultima,
+                                            "assinatura-da-regra-nova")
+    # no lote: a versão da equivalência mudou → o item entra uma vez, e só uma
+    from src.precos import equivalencia
+
+    monkeypatch.setattr(equivalencia, "VERSAO", "regra-nova-de-teste")
+    assert cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte]) == [i1]
+    resultados, _ = cotacoes.pesquisar_em_lote(CTX, cid, modo="automatico", tamanho=5,
+                                               item_ids=[i1], fontes=[fonte])
+    assert [r.item_id for r in resultados] == [i1]
+    assert cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte]) == []

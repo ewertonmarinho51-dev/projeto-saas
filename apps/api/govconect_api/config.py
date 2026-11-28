@@ -24,7 +24,7 @@ AMBIENTES_PROTEGIDOS = ("staging", "production")
 _VERDADEIRO = ("1", "true", "on", "sim", "yes")
 # Itens do lote em paralelo: o padrão é o valor medido; o máximo protege o
 # VPS de 1 vCPU e as fontes públicas de um valor digitado errado.
-COLETA_PARALELO_PADRAO = 1
+COLETA_PARALELO_PADRAO = 4
 COLETA_PARALELO_MAXIMO = 8
 
 
@@ -85,7 +85,7 @@ class Configuracao:
     # (28/11/2026). Cada item é quase só espera de rede; o teto por fonte
     # protege as fontes públicas (Compras.gov, PNCP). Medido antes de subir:
     # docs/pesquisa-precos-2026-11/E_ESTABILIDADE_E_PARALELO.md.
-    coleta_paralelo: int = 1
+    coleta_paralelo: int = 4
     # ADR-012: chave da Admin API do Auth usada SÓ para abrir a sessão
     # própria do lote. Em produção é a mesma `auth_admin_chave`.
     sessao_lote_chave: str = field(default="", repr=False)
