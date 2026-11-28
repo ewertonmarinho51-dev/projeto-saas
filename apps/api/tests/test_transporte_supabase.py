@@ -87,5 +87,27 @@ def test_transporte_de_verdade_e_um_so_e_mantem_a_conexao_entre_cliques():
     assert db._transporte_do_supabase() is primeiro
     piscina = primeiro._pool
     assert piscina._keepalive_expiry == 120, "o padrão do httpx fecha em 5 s"
-    assert piscina._http2 is True
+    # HTTP/1.1: com threads, uma conexão HTTP/2 encerrada pelo servidor
+    # ficava no pool e derrubava o processo inteiro (produção, 28/11/2026)
+    assert piscina._http2 is False
+    db._transporte_do_supabase.clear()
+
+
+def test_erro_de_conexao_descarta_o_pool_e_a_proxima_consulta_abre_outro():
+    db._transporte_do_supabase.clear()
+    quebrado = db._transporte_do_supabase()
+    erro = db._traduzir_erro(RuntimeError("LocalProtocolError: Invalid input "
+                                          "ConnectionInputs.SEND_HEADERS in state "
+                                          "ConnectionState.CLOSED"))
+    assert "conectar" in str(erro)
+    novo = db._transporte_do_supabase()
+    assert novo is not quebrado
+    db._transporte_do_supabase.clear()
+
+
+def test_erro_que_nao_e_de_conexao_mantem_o_pool():
+    db._transporte_do_supabase.clear()
+    pool = db._transporte_do_supabase()
+    db._traduzir_erro(RuntimeError("duplicate key value violates unique constraint"))
+    assert db._transporte_do_supabase() is pool
     db._transporte_do_supabase.clear()
