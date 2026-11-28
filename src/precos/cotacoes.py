@@ -712,7 +712,10 @@ def assinatura_de_dados(item: dict, fontes, politica: str = "") -> str:
     ids = sorted(str(getattr(getattr(f, "fonte", None), "id", "") or "") for f in fontes or [])
     partes = [str(item.get(k) or "").strip().upper() for k in
               ("descricao", "unidade", "quantidade", "codigo", "tipo_catalogo")]
-    partes += [",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO]
+    from . import saneamento as _saneamento
+
+    partes += [",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
+               _saneamento.VERSAO_SINAIS]
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:24]
 
 
@@ -1288,19 +1291,26 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
     if opcoes.get("fontes") is None:
         opcoes["fontes"] = _fontes_padrao()
     cotacao = repo.obter_pesquisa(cotacao_id)
-    if recorte_fixo:
-        def ainda_pede(item: dict) -> bool:
-            if precisa_de_busca(item, modo, ultimas.get(str(item["id"]))):
-                return True
-            return modo == "automatico" and precisa_de_reprocesso(item)
-
-        return [i for i in itens if ainda_pede(i)], cotacao
     politica = politica_automatica() if modo == "automatico" else None
     por_item = ultima_busca_por_item(buscas) if modo == "automatico" else {}
     # as MESMAS fontes que `pesquisar_item` usará (filtro da pesquisa)
     escolhidas = set(((cotacao or {}).get("filtros") or {}).get("fontes") or ())
     fontes_da_assinatura = [f for f in opcoes["fontes"] if not escolhidas
                             or getattr(getattr(f, "fonte", None), "id", "") in escolhidas]
+    if recorte_fixo:
+        def ainda_pede(item: dict) -> bool:
+            if precisa_de_busca(item, modo, ultimas.get(str(item["id"]))):
+                return True
+            if modo != "automatico":
+                return False
+            if precisa_de_reprocesso(item):
+                return True
+            # preço proposto com regra antiga: segue pedindo até a busca
+            # nova gravar a assinatura de hoje (`reavaliar_pendencia`)
+            return reavaliar_pendencia(item, por_item.get(str(item["id"])), assinatura_de_dados(
+                item, fontes_da_assinatura, politica.versao if politica else ""))
+
+        return [i for i in itens if ainda_pede(i)], cotacao
 
     entram: set[str] = set()
     a_conferir: list[tuple[dict, dict | None]] = []
@@ -1330,10 +1340,26 @@ def recorte_do_lote(cotacao_id: str, *, modo: str, item_ids=None,
     return [str(i["id"]) for i in fila]
 
 
+def _itens_em_paralelo(funcao, itens: list[dict], paralelo: int) -> list:
+    """Itens do passo em paralelo (28/11/2026): cada item é quase só espera
+    de rede (fontes externas, índice do PNCP, Jev), e um lote de 383 itens
+    em série levava horas. Cada thread roda no CONTEXTO de quem chamou (o
+    JWT mora num contextvar; o worker troca o token desse mesmo estado ao
+    renovar a sessão do lote). Ordem dos resultados = ordem da planilha."""
+    if paralelo <= 1 or len(itens) <= 1:
+        return [funcao(i) for i in itens]
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=min(paralelo, len(itens))) as ex:
+        futuros = [ex.submit(contextvars.copy_context().run, funcao, i) for i in itens]
+        return [f.result() for f in futuros]
+
+
 def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
                       item_ids: list[str] | None = None, tamanho: int = 1,
-                      ja_tentados: set[str] | None = None, **opcoes
-                      ) -> tuple[list[ResultadoPesquisa], int]:
+                      ja_tentados: set[str] | None = None, paralelo: int = 1,
+                      **opcoes) -> tuple[list[ResultadoPesquisa], int]:
     """
     Um passo da pesquisa em lote, REENTRANTE: processa até `tamanho`
     itens que ainda precisam de busca e devolve (resultados, restantes).
@@ -1354,20 +1380,21 @@ def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
     candidatos, cotacao = _preparar_lote(cotacao_id, modo, item_ids, opcoes,
                                          recorte_fixo=item_ids is not None)
     fila = [i for i in candidatos if str(i["id"]) not in ja_tentados]
-    resultados = []
-    for item in fila[:max(1, tamanho)]:
+    escolhidos = fila[:max(1, tamanho)]
+    for item in escolhidos:
         ja_tentados.add(str(item["id"]))
+
+    def um_item(item: dict) -> ResultadoPesquisa:
         try:
             # estado da cotação sincronizado UMA vez por passo, não por item
-            resultados.append(pesquisar_item(ctx, cotacao_id, str(item["id"]),
-                                             modo=modo, sincronizar=False,
-                                             cotacao=cotacao, **opcoes))
+            return pesquisar_item(ctx, cotacao_id, str(item["id"]),
+                                  modo=modo, sincronizar=False,
+                                  cotacao=cotacao, **opcoes)
         except (ErroCotacao, db.ErroBanco, estados.TransicaoInvalida) as exc:
             falha = ResultadoPesquisa(
                 item_id=str(item["id"]), modo=modo,
                 diagnostico="fonte_indisponivel",
                 ocorrencias=[f"item não processado: {exc}"])
-            resultados.append(falha)
             try:
                 repo.registrar_evento(
                     cotacao_id, "busca_falhou", ator=ctx.auth_user_id,
@@ -1380,6 +1407,9 @@ def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
                                  timespec="seconds")})
             except Exception:  # noqa: BLE001 — o retorno ainda leva a falha
                 pass
+            return falha
+
+    resultados = _itens_em_paralelo(um_item, escolhidos, paralelo)
     if resultados:
         sincronizar_estado(cotacao_id)
     restantes = len([i for i in fila if str(i["id"]) not in ja_tentados])

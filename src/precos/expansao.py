@@ -46,14 +46,19 @@ class Orcamento:
     """Quantos pedidos novos à IA ainda cabem nesta execução."""
 
     def __init__(self, limite: int) -> None:
+        import threading
+
         self.limite = max(0, int(limite))
         self.usados = 0
+        # o lote processa itens em paralelo e divide um orçamento só
+        self._trava = threading.Lock()
 
     def consumir(self) -> bool:
-        if self.usados >= self.limite:
-            return False
-        self.usados += 1
-        return True
+        with self._trava:
+            if self.usados >= self.limite:
+                return False
+            self.usados += 1
+            return True
 
 DESCRICAO = "descricao"
 MANUAL = "manual"

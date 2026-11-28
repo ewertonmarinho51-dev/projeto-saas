@@ -22,7 +22,7 @@ import time
 from dataclasses import replace
 
 from celery import Celery
-from celery.signals import worker_init
+from celery.signals import worker_init, worker_ready
 
 from .coleta import (ErroTransitorio, atualizar_job, expiracao_do_token,
                      processar_job, _agora_iso)
@@ -107,16 +107,19 @@ class FilaCelery:
 
     def enfileirar(self, *, job_id: str, token: str, tenant_id: str,
                    auth_user_id: str, secretaria_id: str | None,
-                   usuario_id: str = "", tarefa: str = "coleta") -> None:
+                   usuario_id: str = "", tarefa: str = "coleta",
+                   validade_s: int | None = None, espera_s: int | None = None) -> None:
+        # Com sessão própria do lote (ADR-012), o aviso vale o prazo da
+        # sessão (o worker renova o token); sem ela, o do token do pedido.
         expira = expiracao_do_token(token)
-        validade = max(1, int(expira - time.time())) if expira else 600
+        validade = validade_s or (max(1, int(expira - time.time())) if expira else 600)
         args = [job_id, token, tenant_id, auth_user_id, secretaria_id]
         if tarefa in ("relatorio", "elaboracao"):
             args.append(usuario_id)
         self._app.send_task(
             TAREFAS[tarefa], args=args,
             argsrepr=f"('{job_id}', '<token>', '{tenant_id}')", kwargsrepr="{}",
-            expires=validade)
+            expires=validade, countdown=espera_s)
 
 
 def _espera(tentativa: int) -> int:
@@ -136,24 +139,54 @@ def _fontes_da_configuracao(fontes_coleta: str):
     return None
 
 
+def _pecas_do_lote(config):
+    """Cofre e Auth público da sessão própria do lote (sem Redis: nenhum)."""
+    from .sessao_lote import AuthPublico, CofreRedis
+
+    if not config.redis_url:
+        return None, None
+    return CofreRedis(config.redis_url), AuthPublico(config.supabase_url,
+                                                      config.supabase_chave_publica)
+
+
 @celery.task(name=NOME_TAREFA, bind=True, max_retries=MAX_TENTATIVAS)
 def coletar_precos(self, job_id: str, token: str, tenant_id: str, auth_user_id: str,
-                   secretaria_id: str | None) -> str:
+                   secretaria_id: str | None, transitorias: int = 0) -> str:
+    from .coleta_worker import Reenfileirar, executar_coleta
+    from .sessao_lote import DURACAO_MAXIMA_S
+
     config = carregar()
     from src.streamlit_opcional import configurar_supabase
 
     configurar_supabase(config.supabase_url, config.supabase_chave_publica)
     rest = ClienteRest(config.supabase_url, config.supabase_chave_publica)
     fontes = _fontes_da_configuracao(config.fontes_coleta)
+    cofre, auth = _pecas_do_lote(config)
     inicio, tentativa = time.monotonic(), self.request.retries + 1
 
     def fim(estado: str) -> str:
         return _registrar_fim("coleta_precos", job_id, tenant_id, estado, inicio, tentativa)
 
+    def continuar(token_novo: str, espera: int | None = None, transitorias_: int = 0) -> None:
+        # o MESMO job, num aviso novo: a fatia seguinte ou a nova tentativa
+        self.app.send_task(NOME_TAREFA, args=[job_id, token_novo, tenant_id, auth_user_id,
+                                              secretaria_id, transitorias_],
+                           argsrepr=f"('{job_id}', '<token>', '{tenant_id}')", kwargsrepr="{}",
+                           expires=DURACAO_MAXIMA_S, countdown=espera)
+
     try:
-        return fim(processar_job(job_id=job_id, token=token, tenant_id=tenant_id,
-                                 auth_user_id=auth_user_id, secretaria_id=secretaria_id,
-                                 rest=rest, fontes=fontes))
+        return fim(executar_coleta(
+            job_id=job_id, token=token, tenant_id=tenant_id, auth_user_id=auth_user_id,
+            secretaria_id=secretaria_id, rest=rest, cofre=cofre, auth=auth,
+            continuar=continuar, dono=str(self.request.id or job_id),
+            tentativa_transitoria=transitorias, fontes=fontes,
+            paralelo=config.coleta_paralelo))
+    except Reenfileirar as pedido:
+        # sessão própria: falha recuperável volta à fila com espera, sem
+        # gastar o `retries` do Celery e sem marcar o job como falho
+        # o token do aviso não importa: o worker lê o par atual do cofre
+        continuar(token, pedido.espera, transitorias + 1)
+        return fim("retry")
     except (ErroTransitorio, ErroApi) as exc:
         if isinstance(exc, ErroApi) and exc.status == 401:
             # Token vencido no caminho: não há com que escrever no job.
@@ -170,6 +203,45 @@ def coletar_precos(self, job_id: str, token: str, tenant_id: str, auth_user_id: 
         raise self.retry(exc=exc, countdown=_espera(self.request.retries)) from None
     finally:
         rest.fechar()
+
+
+# ---------------------------------------------------------------------------
+# Zelador (ADR-012): lote com sessão própria parado sem executor volta à fila.
+# Roda no processo principal do worker, numa thread, a cada 5 min.
+# ---------------------------------------------------------------------------
+def _zelador() -> None:
+    from .coleta_worker import ZELADOR_INTERVALO_S, zelar
+    from .sessao_lote import DURACAO_MAXIMA_S
+
+    config = carregar()
+    cofre, auth = _pecas_do_lote(config)
+    if cofre is None:
+        return
+    while True:
+        time.sleep(ZELADOR_INTERVALO_S)
+        rest = ClienteRest(config.supabase_url, config.supabase_chave_publica)
+        try:
+            def reenfileirar(job: dict, token_job: str) -> None:
+                extra = (cofre.ler(str(job["id"])) or {})
+                celery.send_task(NOME_TAREFA, args=[str(job["id"]), token_job,
+                                                    str(job.get("tenant_id") or ""),
+                                                    str(job.get("auth_user_id") or ""),
+                                                    extra.get("secretaria_id"), 0],
+                                 argsrepr=f"('{job['id']}', '<token>')", kwargsrepr="{}",
+                                 expires=DURACAO_MAXIMA_S)
+
+            zelar(cofre=cofre, auth=auth, rest=rest, reenfileirar=reenfileirar)
+        except Exception:  # noqa: BLE001 — o zelador nunca derruba o worker
+            _log.warning("zelador_falhou")
+        finally:
+            rest.fechar()
+
+
+@worker_ready.connect
+def _ligar_zelador(**_):
+    import threading
+
+    threading.Thread(target=_zelador, daemon=True, name="zelador-lotes").start()
 
 
 @celery.task(name=NOME_TAREFA_RELATORIO, bind=True, max_retries=MAX_TENTATIVAS)

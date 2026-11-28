@@ -198,6 +198,11 @@ def propor(cotacao: dict, item: dict, linhas: list[dict], repositorio, *,
     gastas, gasto = consumo_da_cotacao(
         repositorio.listar_eventos(str(cotacao["id"]), limite=1000))
     proposta = Proposta(item_id=str(item["id"]))
+    cotacao_id = str(cotacao["id"])
+    # 1ª passada: regra determinística e RESERVA de vaga no teto, na ordem
+    # das referências. A reserva conta as consultas em voo de outros itens
+    # do mesmo lote (itens em paralelo), para o teto da cotação valer.
+    a_consultar: list[tuple[Analise, dict]] = []
     for linha in linhas:
         if str(linha.get("status")) == "rejected":
             continue   # decisão humana registrada: não se reanalisa
@@ -206,42 +211,54 @@ def propor(cotacao: dict, item: dict, linhas: list[dict], repositorio, *,
             if not ia_habilitada:
                 analise.origem = "sem_jev"
                 analise.motivo += "; análise complementar desligada — revisão humana"
-            elif (proposta.chamadas_ia >= por_item
-                  or gastas + proposta.chamadas_ia >= por_cotacao
-                  or gasto + proposta.custo_total >= teto_custo):
+            elif (len(a_consultar) >= por_item
+                  or gasto + proposta.custo_total >= teto_custo
+                  or not _reservar(cotacao_id, gastas, por_cotacao)):
                 analise.origem = "orcamento"
                 analise.motivo += "; teto de consultas/custo atingido — revisão humana"
                 proposta.bloqueadas_por_orcamento += 1
             else:
-                t0 = time.monotonic()
-                try:
-                    registro = consultar(str(cotacao["id"]), str(item["id"]),
-                                         str(linha["id"]), repo=repositorio)
-                except Exception as exc:  # noqa: BLE001 — IA fora não decide nada
-                    registro = {"status": "manual_review", "called": False,
-                                "erro": type(exc).__name__}
-                analise.latencia_ms = round((time.monotonic() - t0) * 1000)
-                if registro.get("cache_hit"):
-                    proposta.cache_hits += 1
-                    analise.origem = "cache"
-                elif registro.get("called"):
-                    proposta.chamadas_ia += 1
-                    analise.origem = "jev"
-                    custo = _decimal(((registro.get("response") or {})
-                                      .get("usage") or {}).get("cost"))
-                    if custo is not None:
-                        proposta.custo_total += custo
-                        analise.custo = format(custo, "f")
-                else:
-                    analise.origem = "sem_jev"
-                analise.recomendacao = _recomendacao(registro)
-                analise.escolha = _escolha(registro)
-                # Sem calibração aprovada, a saída da IA é RECOMENDAÇÃO:
-                # a decisão continua REVIEW_REQUIRED (abstenção por padrão).
-                analise.decisao = REVISAO
-                analise.motivo += ("; " + str(registro.get("explicacao") or
-                                              "requer revisão humana"))
+                a_consultar.append((analise, linha))
         proposta.analises.append(analise)
+
+    # 2ª passada: as consultas reservadas EM PARALELO (cada uma é uma ida
+    # ao gateway de ~1–4 s). A ordem das análises não muda.
+    def _consultar(linha: dict) -> tuple[dict, int]:
+        t0 = time.monotonic()
+        try:
+            registro = consultar(cotacao_id, str(item["id"]), str(linha["id"]),
+                                 repo=repositorio)
+        except Exception as exc:  # noqa: BLE001 — IA fora não decide nada
+            registro = {"status": "manual_review", "called": False,
+                        "erro": type(exc).__name__}
+        return registro, round((time.monotonic() - t0) * 1000)
+
+    try:
+        respostas = _em_paralelo(_consultar, [linha for _, linha in a_consultar])
+    finally:
+        _liberar(cotacao_id, len(a_consultar))
+    for (analise, _linha), (registro, latencia) in zip(a_consultar, respostas):
+        analise.latencia_ms = latencia
+        if registro.get("cache_hit"):
+            proposta.cache_hits += 1
+            analise.origem = "cache"
+        elif registro.get("called"):
+            proposta.chamadas_ia += 1
+            analise.origem = "jev"
+            custo = _decimal(((registro.get("response") or {})
+                              .get("usage") or {}).get("cost"))
+            if custo is not None:
+                proposta.custo_total += custo
+                analise.custo = format(custo, "f")
+        else:
+            analise.origem = "sem_jev"
+        analise.recomendacao = _recomendacao(registro)
+        analise.escolha = _escolha(registro)
+        # Sem calibração aprovada, a saída da IA é RECOMENDAÇÃO:
+        # a decisão continua REVIEW_REQUIRED (abstenção por padrão).
+        analise.decisao = REVISAO
+        analise.motivo += ("; " + str(registro.get("explicacao") or
+                                      "requer revisão humana"))
     proposta.aceite_automatico = aceite_automatico_permitido()
     proposta.duracao_ms = round((time.monotonic() - inicio) * 1000)
     repositorio.registrar_evento(
@@ -252,6 +269,50 @@ def propor(cotacao: dict, item: dict, linhas: list[dict], repositorio, *,
                    f"{proposta.contagem()[INCOMPATIVEL]} incompatível(is)"),
         payload=proposta.para_evento())
     return proposta
+
+
+# ---------------------------------------------------------------------------
+# Paralelo no Jev (28/11/2026). As consultas ambíguas de um item correm em
+# paralelo, e os itens de um lote também (worker). O teto da cotação passa a
+# contar as consultas EM VOO neste processo: sem isso, N itens ao mesmo
+# tempo leriam o mesmo consumo gravado e passariam todos.
+# ---------------------------------------------------------------------------
+JEV_EM_PARALELO = 3
+_EM_VOO: dict[str, int] = {}
+_TRAVA_DO_TETO = __import__("threading").Lock()
+
+
+def _reservar(cotacao_id: str, gastas: int, teto: int) -> bool:
+    with _TRAVA_DO_TETO:
+        em_voo = _EM_VOO.get(cotacao_id, 0)
+        if gastas + em_voo >= teto:
+            return False
+        _EM_VOO[cotacao_id] = em_voo + 1
+        return True
+
+
+def _liberar(cotacao_id: str, quantas: int) -> None:
+    if not quantas:
+        return
+    with _TRAVA_DO_TETO:
+        resto = _EM_VOO.get(cotacao_id, 0) - quantas
+        if resto > 0:
+            _EM_VOO[cotacao_id] = resto
+        else:
+            _EM_VOO.pop(cotacao_id, None)
+
+
+def _em_paralelo(funcao, entradas: list) -> list:
+    """`funcao` sobre cada entrada, no máximo `JEV_EM_PARALELO` por vez, no
+    CONTEXTO de quem chamou (o JWT mora num contextvar). Ordem preservada."""
+    if len(entradas) <= 1 or JEV_EM_PARALELO <= 1:
+        return [funcao(e) for e in entradas]
+    import contextvars
+    from concurrent.futures import ThreadPoolExecutor
+
+    with ThreadPoolExecutor(max_workers=min(JEV_EM_PARALELO, len(entradas))) as ex:
+        futuros = [ex.submit(contextvars.copy_context().run, funcao, e) for e in entradas]
+        return [f.result() for f in futuros]
 
 
 def seletor_padrao():

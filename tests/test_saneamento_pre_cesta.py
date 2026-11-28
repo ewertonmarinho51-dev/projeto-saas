@@ -473,3 +473,30 @@ def test_reincluir_desconsiderada_entra_sinalizada_com_trilha(monkeypatch):
                 if e["tipo"] == "referencia_incluida"]
     assert evento["payload"]["operacao"] == "reinstated"
     assert evento["payload"]["de"] == "rejected"
+
+
+# ---------------------------------------------------------------------------
+# "Instalação" que é a classe do produto (produção, 28/11/2026: 413
+# referências de cabos e buchas retidas por "condição comercial").
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("texto", [
+    "Cabo Elétrico Flexível tipo: anti-chama, aplicação: instalação elétrica, bitola: 2,5",
+    "Bucha Instalação Predial Água Fria material: pvc - cloreto de polivinila",
+    "Conexão Hidráulica tipo: bucha redução curta, aplicação: instalações prediais",
+    "ELETRODUTO PVC PARA INSTALAÇÃO EMBUTIDA 3/4",
+])
+def test_instalacao_que_e_a_classe_do_produto_nao_e_condicao_comercial(texto):
+    from src.precos.saneamento import sinais_comerciais
+
+    assert "instalação" not in sinais_comerciais(texto, "CABO FLEXIVEL 2,5 MM2")
+
+
+@pytest.mark.parametrize("texto", [
+    "AR CONDICIONADO 12000 BTUS COM INSTALAÇÃO",
+    "FORNECIMENTO E INSTALAÇÃO DE TOMADA 2P+T",
+    "TOMADA 10A, INSTALAÇÃO INCLUSA",
+])
+def test_instalacao_como_servico_continua_sinal(texto):
+    from src.precos.saneamento import sinais_comerciais
+
+    assert "instalação" in sinais_comerciais(texto, "TOMADA 10A")

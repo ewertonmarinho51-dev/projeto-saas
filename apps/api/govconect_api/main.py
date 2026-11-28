@@ -189,11 +189,24 @@ def criar_app(config: Configuracao | None = None,
         # O arquivo gerado espera o download no mesmo Redis da fila.
         deposito = artefatos.DepositoRedis(config.redis_url)
     app.state.deposito = deposito
+    # Cofre da sessão própria do lote (ADR-012), no Redis da fila.
+    app.state.cofre_lote = None
+    if config.redis_url:
+        from .sessao_lote import CofreRedis
+
+        app.state.cofre_lote = CofreRedis(config.redis_url)
     app.state.limitador = Limitador(config.limite_por_minuto)
     if admin_auth is None and config.auth_admin_chave and config.supabase_url:
         # ADR-010: a chave de servidor só existe dentro deste cliente.
         admin_auth = AdminDoAuth(config.supabase_url, config.auth_admin_chave)
     app.state.admin_auth = admin_auth
+    # ADR-012: quem abre a sessão própria do lote. Em produção, o MESMO
+    # cliente da Admin API; na pilha do CI, um cliente com a chave dela.
+    app.state.admin_sessao_lote = admin_auth
+    if config.sessao_lote_chave and config.sessao_lote_chave != config.auth_admin_chave             and config.supabase_url:
+        app.state.admin_sessao_lote = AdminDoAuth(
+            config.supabase_url, config.sessao_lote_chave,
+            legado_de_teste=config.ambiente == "test")
     # WordCraft Workspace: pontes dos editores abertos (1 worker) e o motor,
     # carregado na primeira abertura (testes injetam o seu).
     app.state.sessoes_documentais = documentos_nativos.Sessoes()

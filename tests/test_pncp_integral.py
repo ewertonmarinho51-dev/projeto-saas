@@ -941,3 +941,79 @@ def test_ponto_de_retomada_so_grava_o_dono_do_token():
     fila.tarefas[0]["token"] = "outro"
     assert fila.renovar(tarefa, 60, checkpoint={"compra_feita_ate": "x"}) is False
     assert "compra_feita_ate" not in fila.tarefas[0]["checkpoint"]
+
+
+# ---------------------------------------------------------------------------
+# Concorrência por pista (28/11/2026): N executores escondem a latência da
+# fonte; o limitador por host continua mandando no ritmo.
+# ---------------------------------------------------------------------------
+def test_executores_da_pista_pegam_tarefas_distintas_e_cada_uma_uma_vez(monkeypatch):
+    from datetime import timedelta as _td
+
+    dias = [DIA - _td(days=n) for n in range(8)]
+    fila = _fila_com(dias)
+    feitas, juntas, trava = [], [0], threading.Lock()
+    pico = [0]
+
+    def executar(tarefa, **_):
+        with trava:
+            juntas[0] += 1
+            pico[0] = max(pico[0], juntas[0])
+        import time as _t
+        _t.sleep(0.05)                       # latência da fonte
+        with trava:
+            juntas[0] -= 1
+            feitas.append(tarefa["particao"])
+        fila.concluir(tarefa, "concluida")
+
+    monkeypatch.setattr(pi, "executar", executar)
+    servicos = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
+                                req_por_s_lote=1000, concorrencia=4)
+    lote = [s for s in servicos if s.fontes == ["comprasgov_lote"]]
+    assert len(lote) == 4 and len(servicos) == 8
+    threads = [threading.Thread(target=lambda s=s: [s.passo() for _ in range(3)])
+               for s in lote]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert sorted(feitas) == sorted(d.isoformat() for d in dias)   # todas, uma vez
+    assert pico[0] > 1                                              # ao mesmo tempo
+
+
+def test_so_um_executor_planeja_o_dia():
+    fila = pi.FilaEmMemoria()
+    servicos = pi.montar_pistas(fila, None, pi.Limitador(1), dono="p", campanha="c",
+                                req_por_s_lote=2, concorrencia=3)
+    assert [s.campanha for s in servicos].count("c") == 1
+
+
+def test_concorrencia_nao_passa_do_ritmo_do_host():
+    # 4 executores dividindo o MESMO limitador: o intervalo entre chamadas ao
+    # host continua o do orçamento (aqui 20 req/s = 50 ms)
+    import time as _t
+
+    lim = pi.Limitador(20)
+    instantes, trava = [], threading.Lock()
+
+    def chamar():
+        for _ in range(5):
+            lim.aguardar("pncp.gov.br")
+            with trava:
+                instantes.append(_t.monotonic())
+
+    threads = [threading.Thread(target=chamar) for _ in range(4)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    # o limitador reserva a VEZ de cada chamada (o acordar da thread tem
+    # folga do sistema): 20 chamadas a 20 req/s levam pelo menos ~19 × 50 ms
+    instantes.sort()
+    assert instantes[-1] - instantes[0] >= 19 * 0.05 * 0.95
+
+
+def test_concorrencia_fora_do_teto_e_recusada():
+    with pytest.raises(ValueError):
+        pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
+                         req_por_s_lote=2, concorrencia=pi.CONCORRENCIA_MAXIMA + 1)

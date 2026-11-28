@@ -19,6 +19,13 @@ não dão escrita a mais ninguém, e o worker não tem credencial de servidor
 e fora do log (`argsrepr`); o Redis fica na rede interna (ADR-007). Quando
 o token está para vencer, o job para com `SESSION_EXPIRED` e o usuário
 recomeça: o que já foi coletado fica.
+
+**Lote com sessão própria (ADR-012, 28/11/2026).** O LOTE não usa mais o
+token de 1 h do pedido: a API abre uma sessão nova do Auth para a mesma
+conta, e o worker a renova (`sessao_lote`, `coleta_worker`). O lote segue
+com o navegador fechado e a sessão do usuário vencida, em fatias, com um
+executor por job e um zelador. Sem a Admin API ou sem Redis, vale o
+parágrafo acima.
 """
 
 from __future__ import annotations
@@ -72,6 +79,9 @@ class Job(BaseModel):
     # tamanho, SHA-256 e validade do arquivo; na falha, a mensagem do
     # domínio. Só exibição — o download não lê daqui.
     resultado: dict = {}
+    # O lote tem sessão própria (ADR-012): continua com o navegador fechado
+    # e com a sessão do usuário vencida. A tela usa para dizer isso.
+    continua_sem_navegador: bool = False
 
 
 class FiltrosDaBusca(BaseModel):
@@ -157,7 +167,8 @@ def job_do_banco(linha: dict) -> Job:
                erro_codigo=str(linha.get("erro_codigo") or ""),
                criado_em=str(linha.get("criado_em") or ""),
                iniciado_em=linha.get("iniciado_em"), concluido_em=linha.get("concluido_em"),
-               resultado=_resultado_exibivel(linha.get("resultado")))
+               resultado=_resultado_exibivel(linha.get("resultado")),
+               continua_sem_navegador=(linha.get("parametros") or {}).get("sessao_propria") is True)
 
 
 _CAMPOS_DO_RESULTADO = {"nome": str, "mimetype": str, "tamanho": int, "sha256": str,
@@ -226,7 +237,8 @@ def expiracao_do_token(token: str) -> float | None:
 class Fila(Protocol):
     def enfileirar(self, *, job_id: str, token: str, tenant_id: str,
                    auth_user_id: str, secretaria_id: str | None,
-                   usuario_id: str = "", tarefa: str = "coleta") -> None: ...
+                   usuario_id: str = "", tarefa: str = "coleta",
+                   validade_s: int | None = None) -> None: ...
 
 
 # ---------------------------------------------------------------------------
@@ -240,20 +252,62 @@ def _agora_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
-def atualizar_job(rest: ClienteRest, token: str, job_id: str, **campos) -> None:
-    r = rest.requisitar(token, "PATCH", TABELA_JOBS, params={"id": f"eq.{job_id}"}, corpo=campos)
+def atualizar_job(rest: ClienteRest, token, job_id: str, **campos) -> None:
+    """`token` é o texto do token ou a `Credencial` do job: com sessão
+    própria, um 401 (token que venceu no caminho) renova e tenta UMA vez."""
+    credencial = token if hasattr(token, "token") else None
+    texto = credencial.token() if credencial else token
+
+    def _patch(com: str):
+        return rest.requisitar(com, "PATCH", TABELA_JOBS, params={"id": f"eq.{job_id}"},
+                               corpo=campos)
+
+    renovavel = credencial is not None and credencial.propria
+    try:
+        r = _patch(texto)
+    except ErroApi as exc:
+        if not (exc.status == 401 and renovavel):
+            raise
+        r = _patch(credencial.token(forcar=True))
+    if r.status == 401 and renovavel:
+        r = _patch(credencial.token(forcar=True))
     if r.status not in (200, 204):
         raise ErroTransitorio(f"job não atualizado ({r.status})")
+
+
+# Estado devolvido quando a FATIA do worker acabou e o lote continua num
+# aviso novo da fila (o job segue `running`). Não é estado gravado.
+CONTINUAR = "continuar"
+# Fatia de uma execução do worker: abaixo do `task_soft_time_limit` (59 min)
+# do Celery, com folga para o passo em curso terminar. Antes, um lote longo
+# era morto pelo limite de 1 h no meio e ficava "running" sem ninguém.
+FATIA_S = 45 * 60
 
 
 def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                   secretaria_id: str | None, rest: ClienteRest,
                   fontes: list | None = None,
                   agora: Callable[[], float] = time.time,
-                  dormir: Callable[[float], None] = time.sleep) -> str:
-    """Executa (ou retoma) um job. Devolve o estado final gravado."""
-    r = rest.requisitar(token, "GET", TABELA_JOBS, params={
-        "select": "id,estado,recurso_id,parametros,tentativas,total,resultado",
+                  dormir: Callable[[float], None] = time.sleep,
+                  credencial=None, paralelo: int = 1,
+                  fatia_s: float | None = None) -> str:
+    """Executa (ou retoma) um job. Devolve o estado final gravado — ou
+    `CONTINUAR`, quando a fatia acabou e o lote segue em outro aviso.
+
+    `credencial` (`sessao_lote.Credencial`): com sessão própria do lote, o
+    token renova sozinho e o lote não depende do navegador nem da sessão
+    do usuário. Sem ela, o token fixo do pedido e a parada antes de vencer.
+    `paralelo`: itens processados ao mesmo tempo em cada passo do lote."""
+    from src.streamlit_opcional import trocar_token
+
+    if credencial is None:
+        from .sessao_lote import Credencial
+
+        credencial = Credencial(job_id, token)
+    propria = credencial.propria
+    inicio_da_fatia = agora()
+    r = rest.requisitar(credencial.token(), "GET", TABELA_JOBS, params={
+        "select": "id,estado,recurso_id,parametros,tentativas,total,resultado,iniciado_em",
         "id": f"eq.{job_id}"})
     if r.status != 200 or not r.dados:
         # Token vencido no caminho ou job invisível: nada a fazer, e nada
@@ -264,12 +318,12 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     if job["estado"] in ESTADOS_FINAIS:
         return job["estado"]      # aviso repetido pela fila: já resolvido
 
-    expira = expiracao_do_token(token)
     pesquisa_id = str(job["recurso_id"])
     parametros = job.get("parametros") or {}
     modo = parametros.get("modo", "manual")
     total = int(job.get("total") or 0)
-    atualizar_job(rest, token, job_id, estado="running", iniciado_em=_agora_iso(),
+    atualizar_job(rest, credencial, job_id, estado="running",
+                  iniciado_em=job.get("iniciado_em") or _agora_iso(),
                   tentativas=int(job.get("tentativas") or 0) + 1)
 
     ctx = cotacoes.Contexto(auth_user_id=auth_user_id, secretaria_id=secretaria_id)
@@ -277,8 +331,9 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     desfechos: dict[str, str] = {}
     tentativas: dict[str, int] = {}
     opcoes = {} if fontes is None else {"fontes": fontes}
+    passo_extra = {"paralelo": paralelo} if paralelo > 1 else {}
     try:
-        with sessao_da_requisicao(token, tenant_id):
+        with sessao_da_requisicao(credencial.token(), tenant_id):
             cotacoes._exigir_editavel(repo.obter_pesquisa(pesquisa_id))  # noqa: SLF001
             # A mesma estratégia de expansão no item avulso e no lote; a IA
             # só entra com a flag e motor disponível (`_motor_de_termos`).
@@ -316,8 +371,9 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                     ctx, pesquisa_id, str(parametros["item_id"]), modo=modo,
                     termo=str(parametros.get("termo") or ""), filtros=filtros,
                     **opcoes_do_item)
-                atualizar_job(rest, token, job_id, estado="succeeded", concluido_em=_agora_iso(),
-                              feitos=1, resultado={"mensagem": str(resultado.mensagem)[:500]})
+                atualizar_job(rest, credencial, job_id, estado="succeeded",
+                              concluido_em=_agora_iso(), feitos=1,
+                              resultado={"mensagem": str(resultado.mensagem)[:500]})
                 return "succeeded"
             # O RECORTE da rodada é fixado na LARGADA, pelo critério do
             # domínio (`cotacoes.recorte_do_lote`: o que precisa de busca e o
@@ -330,7 +386,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
             else:
                 item_ids = cotacoes.recorte_do_lote(pesquisa_id, modo=modo, **opcoes)
                 total = len(item_ids)
-                atualizar_job(rest, token, job_id, total=total,
+                atualizar_job(rest, credencial, job_id, total=total,
                               parametros={**parametros, "item_ids": item_ids})
             anteriores = job.get("resultado") or {}
             itens_gravados = anteriores.get("itens") if isinstance(anteriores, dict) else None
@@ -344,26 +400,38 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
 
             def rodar(alvo: list[str], ja: set[str]) -> str | None:
                 while True:
-                    if expira is not None and expira - agora() < MARGEM_DO_TOKEN_S:
-                        atualizar_job(rest, token, job_id, estado="failed",
-                                      erro_codigo="SESSION_EXPIRED", concluido_em=_agora_iso(),
-                                      resultado=registro_do_lote(desfechos, tentativas))
-                        return "failed"
+                    if not propria:
+                        expira = credencial.expira
+                        if expira is not None and expira - agora() < MARGEM_DO_TOKEN_S:
+                            atualizar_job(rest, credencial, job_id, estado="failed",
+                                          erro_codigo="SESSION_EXPIRED",
+                                          concluido_em=_agora_iso(),
+                                          resultado=registro_do_lote(desfechos, tentativas))
+                            return "failed"
+                    else:
+                        if fatia_s is not None and agora() - inicio_da_fatia >= fatia_s:
+                            # a fatia acabou: o progresso está no job; outro
+                            # aviso da fila continua de onde parou
+                            return CONTINUAR
+                        # token renovado ANTES do passo: as threads do passo
+                        # leem o mesmo estado da requisição
+                        trocar_token(credencial.token())
                     resultados, restantes = cotacoes.pesquisar_em_lote(
-                        ctx, pesquisa_id, modo=modo, tamanho=1, ja_tentados=ja,
-                        item_ids=alvo, **opcoes)
+                        ctx, pesquisa_id, modo=modo, tamanho=max(1, paralelo), ja_tentados=ja,
+                        item_ids=alvo, **passo_extra, **opcoes)
                     for resultado in resultados:
                         chave = str(resultado.item_id)
                         desfechos[chave] = resultado.desfecho
                         tentativas[chave] = tentativas.get(chave, 0) + 1
                     feitos = min(len(desfechos), total) if total else len(desfechos)
-                    atualizar_job(rest, token, job_id, feitos=feitos,
+                    atualizar_job(rest, credencial, job_id, feitos=feitos,
                                   resultado=registro_do_lote(desfechos, tentativas))
                     if restantes == 0 or not resultados:
                         return None
 
-            if rodar(item_ids, tentados) == "failed":
-                return "failed"
+            parada = rodar(item_ids, tentados)
+            if parada:
+                return parada
             # Falha transitória: nova tentativa NESTA execução, com espera e
             # limite por item. Item que o servidor concluiu no meio não volta.
             for espera in ESPERA_ENTRE_TENTATIVAS_S:
@@ -372,8 +440,9 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                 if not falhos:
                     break
                 dormir(espera)
-                if rodar(falhos, set()) == "failed":
-                    return "failed"
+                parada = rodar(falhos, set())
+                if parada:
+                    return parada
             # Itens que ENTRARAM com o lote rodando (planilha importada no
             # meio: o pedido devolve o lote vivo em vez de abrir outro). A
             # mesma execução os pega no fim, sem refazer o que já fez.
@@ -385,25 +454,26 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                     break
                 item_ids = [*item_ids, *novos]
                 total = len(item_ids)
-                atualizar_job(rest, token, job_id, total=total,
+                atualizar_job(rest, credencial, job_id, total=total,
                               parametros={**parametros, "item_ids": item_ids})
-                if rodar(novos, tentados) == "failed":
-                    return "failed"
+                parada = rodar(novos, tentados)
+                if parada:
+                    return parada
             # item do recorte que já não precisava de busca quando a vez dele
             # chegou (concluído pelo servidor no meio do lote): conta uma vez
             for item_id in item_ids or []:
                 desfechos.setdefault(item_id, JA_RESOLVIDO)
     except cotacoes.CotacaoImutavel:
-        atualizar_job(rest, token, job_id, estado="failed", erro_codigo="IMMUTABLE",
+        atualizar_job(rest, credencial, job_id, estado="failed", erro_codigo="IMMUTABLE",
                       concluido_em=_agora_iso())
         return "failed"
     except cotacoes.ErroCotacao:
-        atualizar_job(rest, token, job_id, estado="failed", erro_codigo="DOMAIN_RULE",
+        atualizar_job(rest, credencial, job_id, estado="failed", erro_codigo="DOMAIN_RULE",
                       concluido_em=_agora_iso())
         return "failed"
     except db.ErroBanco as exc:
         raise ErroTransitorio("banco") from exc
-    atualizar_job(rest, token, job_id, estado="succeeded", concluido_em=_agora_iso(),
+    atualizar_job(rest, credencial, job_id, estado="succeeded", concluido_em=_agora_iso(),
                   feitos=total if total else len(tentados),
                   resultado=registro_do_lote(desfechos, tentativas))
     return "succeeded"
@@ -450,6 +520,31 @@ def lotes_da_cotacao(rest: ClienteRest, token: str, tenant_id: str,
     if r.status != 200:
         return []
     return [l for l in (r.dados or []) if not (l.get("parametros") or {}).get("item_id")]
+
+
+def _abrir_sessao_do_lote(request: Request, eu: Identidade) -> dict | None:
+    """O par de tokens da sessão própria do lote, ou None (sem Admin do
+    Auth, sem cofre, ou o Auth recusou). Nunca derruba o pedido."""
+    admin = getattr(request.app.state, "admin_sessao_lote", None)
+    cofre = getattr(request.app.state, "cofre_lote", None)
+    config = getattr(request.app.state, "config", None)
+    if admin is None or cofre is None or config is None:
+        return None
+    try:
+        return admin.sessao_do_lote(eu.auth_user_id, config.supabase_chave_publica)
+    except Exception as exc:  # noqa: BLE001 — sem sessão própria, o lote roda como antes
+        _log.warning("sessao_lote_indisponivel erro=%s", type(exc).__name__)
+        return None
+
+
+def _descartar_sessao(request: Request, sessao: dict | None) -> None:
+    if not sessao:
+        return
+    from .sessao_lote import AuthPublico
+
+    config = request.app.state.config
+    AuthPublico(config.supabase_url, config.supabase_chave_publica).encerrar(
+        sessao["access_token"])
 
 
 # ---------------------------------------------------------------------------
@@ -534,12 +629,22 @@ def rotas() -> APIRouter:
                          if precisa_de_busca(i, pedido.modo, ultimas.get(str(i.get("id")))))
                      if itens.status == 200 else 0)
 
+        # Sessão própria do LOTE (ADR-012): o lote não pode depender da aba
+        # aberta nem do token de 1 h do usuário. Item avulso é curto e segue
+        # com o token do pedido. Sem a sessão (Admin do Auth ou cofre fora),
+        # o lote roda como antes — e a tela não promete o que não há.
+        sessao = None
+        if pedido.item_id is None:
+            sessao = _abrir_sessao_do_lote(request, eu)
+            if sessao is not None:
+                parametros["sessao_propria"] = True
         criado = rest.requisitar(eu.token, "POST", TABELA_JOBS, prefer="return=representation",
                                  corpo={"tenant_id": eu.tenant_id, "auth_user_id": eu.auth_user_id,
                                         "tipo": "coleta_precos", "recurso_id": str(pesquisa_id),
                                         "parametros": parametros, "total": total,
                                         "idempotency_key": idempotency_key})
         if criado.status == 409 and criado.codigo_pg == "23505":
+            _descartar_sessao(request, sessao)
             existente = rest.requisitar(eu.token, "GET", TABELA_JOBS, params={
                 "select": "*", "idempotency_key": f"eq.{idempotency_key}",
                 "tenant_id": f"eq.{eu.tenant_id}", "limit": "1"})
@@ -551,15 +656,30 @@ def rotas() -> APIRouter:
             response.headers["Idempotent-Replayed"] = "true"
             return job_do_banco(linha)
         if criado.status != 201 or not criado.dados:
+            _descartar_sessao(request, sessao)
             raise ErroApi(400, "BAD_REQUEST", "Não foi possível registrar a coleta")
         linha = criado.dados[0]
 
         fila: Fila | None = getattr(request.app.state, "fila", None)
+        token_da_fila, validade = eu.token, None
+        if sessao is not None:
+            from .sessao_lote import DURACAO_MAXIMA_S, guardar_sessao_nova
+
+            try:
+                guardar_sessao_nova(request.app.state.cofre_lote, str(linha["id"]), sessao,
+                                    secretaria_id=eu.secretaria_id)
+                token_da_fila, validade = sessao["access_token"], DURACAO_MAXIMA_S
+            except Exception:  # noqa: BLE001 — cofre fora: o lote roda como antes
+                _log.warning("sessao_lote_sem_cofre job=%s", linha["id"])
+                _descartar_sessao(request, sessao)
         try:
             if fila is None:
                 raise RuntimeError("sem fila")
-            fila.enfileirar(job_id=str(linha["id"]), token=eu.token, tenant_id=eu.tenant_id,
-                            auth_user_id=eu.auth_user_id, secretaria_id=eu.secretaria_id)
+            # `validade_s` só com sessão própria: o aviso de antes continua
+            # com os mesmos campos (o worker e as provas da pilha o repassam).
+            fila.enfileirar(job_id=str(linha["id"]), token=token_da_fila, tenant_id=eu.tenant_id,
+                            auth_user_id=eu.auth_user_id, secretaria_id=eu.secretaria_id,
+                            **({"validade_s": validade} if validade else {}))
         except Exception:  # noqa: BLE001 — qualquer falha da fila é a mesma para o usuário
             _log.warning("fila_indisponivel job=%s", linha["id"])
             atualizar_job(rest, eu.token, str(linha["id"]), estado="failed",

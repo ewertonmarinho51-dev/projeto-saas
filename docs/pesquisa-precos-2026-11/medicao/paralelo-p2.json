@@ -1,0 +1,1597 @@
+{
+ "lote": "Lote A — medição (26/11/2026)",
+ "data_corte": "2026-11-26",
+ "perfil": "lei_14133",
+ "versoes": {
+  "barreira_cv": "2026-11-26.cv-abaixo-de-25",
+  "equivalencia": "2026-11-26.equivalencia.3"
+ },
+ "medido_em": "2026-11-28T16:17:56+00:00",
+ "itens": 20,
+ "processados": 20,
+ "prontos": 4,
+ "taxa": 0.2,
+ "desfechos": {
+  "pronto_para_revisao": 4,
+  "revisar_similaridade": 7,
+  "revisar_cv": 6,
+  "revisar_atipico": 2,
+  "sem_referencia_compativel": 1
+ },
+ "primeira_proposta_s": 44.7,
+ "paralelo": 2,
+ "falhas_de_fonte": 6,
+ "http_429": 0,
+ "duracao_s": 363.2,
+ "chamadas_rede": {
+  "compras_gov_itens": 28,
+  "pncp": 28
+ },
+ "recorte": {
+  "da_rede": 56,
+  "do_recorte": 0
+ },
+ "por_item": [
+  {
+   "numero": 1,
+   "descricao": "ARGAMASSA COLANTE AC 2, SACO DE 20KG",
+   "unidade": "SACO",
+   "desfecho": "pronto_para_revisao",
+   "pronto": true,
+   "preco": "26.28",
+   "na_cesta": 4,
+   "elegiveis": 4,
+   "brutas": 120,
+   "cv": "12,45%",
+   "segundos": 44.7,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — ARGAMASSA (PDM 14331); ARGAMASSA REFRATARIA (PDM 2985)"
+   ],
+   "cesta": [
+    {
+     "fonte": "pncp",
+     "id": "46223715000104-1-000097/2026#13#1",
+     "descricao": "ARGAMASSA COLANTE AC-II, SACO COM 20KG.",
+     "unidade": "SC",
+     "valor": "27.4",
+     "link": "46223715000104-1-000097/2026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "7812000600084202600003",
+     "descricao": "Argamassa características adicionais: colante de uso interno, composição: cimento, calcário e aditivos, cor: branca, tip",
+     "unidade": "SC",
+     "valor": "23.41",
+     "link": "78120006000842026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "0700180500170202600002",
+     "descricao": "Argamassa composição: cimento, agregados minerais e aditivos, aplicação: assentamento de cerâmica em paredes e piso, car",
+     "unidade": "SC",
+     "valor": "30.4",
+     "link": "7001805001702026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1803160500006202600155",
+     "descricao": "Argamassa Argamassa, Composição:Cimento, Agregados Minerais E Aditivos, Aplicação:Assentamento De Cerâmica Em Paredes E ",
+     "unidade": "SC",
+     "valor": "23.9",
+     "link": "18031605000062026"
+    }
+   ],
+   "fora": [
+    {
+     "descricao": "Argamassa composição: cimento, agregado natural e aditivos, cor: bege, tipo: rejunte ",
+     "status": "manual_review",
+     "valor": "6.62",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 6,62 contra mediana de R$"
+    },
+    {
+     "descricao": "Argamassa composição: cimento, agregado natural e aditivos, cor: branca, tipo: rejunte ",
+     "status": "manual_review",
+     "valor": "7.5",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 7,50 contra mediana de R$"
+    }
+   ]
+  },
+  {
+   "numero": 2,
+   "descricao": "ARGAMASSA COLANTE AC 1 PARA CERÂMICAS, SACO DE 20KG",
+   "unidade": "SACO",
+   "desfecho": "revisar_similaridade",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 1,
+   "brutas": 120,
+   "cv": null,
+   "segundos": 44.7,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — ARGAMASSA (PDM 14331); ARGAMASSA REFRATARIA (PDM 2985)"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "ARGAMASSA COLANTE AC-I, SACO COM 20KG",
+     "status": "manual_review",
+     "valor": "13.39",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação indisponível (menos de 2 preços na série proposta)"
+    },
+    {
+     "descricao": "Argamassa composição: cimento, agregado natural e aditivos, cor: bege, tipo: rejunte ",
+     "status": "manual_review",
+     "valor": "6.62",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 6,62 contra mediana de R$"
+    },
+    {
+     "descricao": "Argamassa composição: cimento, agregado natural e aditivos, cor: branca, tipo: rejunte ",
+     "status": "manual_review",
+     "valor": "7.5",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 7,50 contra mediana de R$"
+    }
+   ]
+  },
+  {
+   "numero": 3,
+   "descricao": "BUCHA DE NYLON SEM ABA S6",
+   "unidade": "UNIDADE",
+   "desfecho": "revisar_cv",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 3,
+   "brutas": 141,
+   "cv": "33,07%",
+   "segundos": 37.0,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — BUCHA (PDM 15093); BUCHA AMORTECEDOR (PDM 15880)"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "BUCHA DE NYLON SEM ABA S6",
+     "status": "manual_review",
+     "valor": "0.1",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 33,07%, não abaixo de 25%"
+    },
+    {
+     "descricao": "BUCHA DE NYLON SEM ABA S6",
+     "status": "manual_review",
+     "valor": "0.05",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 33,07%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Bucha Fixação Bucha Fixação, Tipo:Grampo, Comprimento:3 CM, Tamanho:6, Aplicação:Fio De Te",
+     "status": "manual_review",
+     "valor": "0.09",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 33,07%, não abaixo de 25%"
+    }
+   ]
+  },
+  {
+   "numero": 4,
+   "descricao": "BUCHA DE NYLON SEM ABA S8",
+   "unidade": "UNIDADE",
+   "desfecho": "revisar_similaridade",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 0,
+   "brutas": 141,
+   "cv": null,
+   "segundos": 37.0,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — BUCHA (PDM 15093); BUCHA AMORTECEDOR (PDM 15880)"
+   ],
+   "cesta": [],
+   "fora": []
+  },
+  {
+   "numero": 5,
+   "descricao": "ALICATE DE CORTE DIAGONAL 6” COM ISOLAMENTO",
+   "unidade": "UNIDADE",
+   "desfecho": "pronto_para_revisao",
+   "pronto": true,
+   "preco": "33.43",
+   "na_cesta": 5,
+   "elegiveis": 21,
+   "brutas": 131,
+   "cv": "19,13%",
+   "segundos": 38.1,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — ALICATE DE CORTE (PDM 2308); ALICATE BICO MEIA CANA RETO COM CORTE (PDM 691)",
+    "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+   ],
+   "cesta": [
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1583440500034202600009",
+     "descricao": "Alicate De Corte Alicate De Corte, Material:Aço Cromo Vanádio, Tipo Corte:Diagonal, Material Cabo:Aço Cromo Vanádio Plas",
+     "unidade": "UN",
+     "valor": "38.0",
+     "link": "15834405000342026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1530360500111202600031",
+     "descricao": "Alicate De Corte Alicate De Corte, Material:Forjado Em Aço Cromo Vanádio, Tipo Corte:Diagonal, Material Cabo:Plástico, T",
+     "unidade": "UN",
+     "valor": "42.08",
+     "link": "15303605001112026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1603600500055202600074",
+     "descricao": "Alicate De Corte Alicate De Corte, Material:Aço Cromo Vanádio, Tipo Corte:Diagonal, Material Cabo:Plástico, Tipo Cabo:Is",
+     "unidade": "UN",
+     "valor": "30.69",
+     "link": "16036005000552026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "3440020500128202600011",
+     "descricao": "Alicate De Corte Alicate De Corte, Material:Forjado Em Aço Cromo Vanádio, Tipo Corte:Diagonal, Material Cabo:Plástico, T",
+     "unidade": "UN",
+     "valor": "29.9",
+     "link": "34400205001282026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "7110000500037202600172",
+     "descricao": "Alicate De Corte Alicate De Corte, Material:Aço Cromo Vanádio, Tipo Corte:Lateral, Material Cabo:Plástico, Tipo Cabo:Iso",
+     "unidade": "UN",
+     "valor": "26.5",
+     "link": "71100005000372026"
+    }
+   ],
+   "fora": [
+    {
+     "descricao": "ALICATE DE CORTE ALICATE DE CORTE, MATERIAL: AÇO CROMO VANÁDIO , TIPO CORTE: DIAGONAL , MA",
+     "status": "manual_review",
+     "valor": "9.48",
+     "motivo": "requer revisão (triagem pré-cesta): fora do padrão da cesta formada, e havia outra referência elegível para o lugar — amostra pequena: sinal estatístico não bas"
+    },
+    {
+     "descricao": "Alicate Bico Meia Cana Reto Com Corte Alicate Bico Meia Cana Reto Com Corte, Material:Forj",
+     "status": "candidate",
+     "valor": "29.0",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Alicate De Corte comprimento: 6, material: aço cromo vanádio, material cabo: aço cromo van",
+     "status": "candidate",
+     "valor": "23.0",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Alicate De Corte material: aço cromo vanádio, tipo corte: diagonal, material cabo: aço cro",
+     "status": "candidate",
+     "valor": "22.0",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Alicate De Corte Alicate De Corte, Material:Aço Cromo Vanádio, Tipo Corte:Diagonal, Materi",
+     "status": "candidate",
+     "valor": "20.88",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Alicate De Corte Alicate De Corte, Material:Aço Cromo Vanádio, Tipo Corte:Diagonal, Materi",
+     "status": "candidate",
+     "valor": "28.0",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Alicate De Corte material: aço cromo vanádio, tipo corte: diagonal, material cabo: aço cro",
+     "status": "manual_review",
+     "valor": "59.9",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 59,90 contra mediana de R"
+    },
+    {
+     "descricao": "ALICATE DE CORTE, MATERIAL AÇO CROMO VANÁDIO, TIPO CORTE DIAGONAL, MATERIALCABO PLÁSTICO, ",
+     "status": "candidate",
+     "valor": "23.97",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "ALICATE DE CORTE, MATERIAL AÇO CROMO VANÁDIO, TIPO CORTE DIAGONAL, MATERIALCABO PLÁSTICO, ",
+     "status": "candidate",
+     "valor": "17.95",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "ALICATE DE CORTE, MATERIAL AÇO CROMO VANÁDIO, TIPO CORTE DIAGONAL, MATERIALCABO PLÁSTICO, ",
+     "status": "candidate",
+     "valor": "21.29",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Alicate De Corte Alicate De Corte, Material:Aço Cromo Vanádio, Tipo Corte:Lateral, Materia",
+     "status": "candidate",
+     "valor": "17.99",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Alicate De Corte material: aço cromo vanádio, tipo corte: lateral, material cabo: plástico",
+     "status": "candidate",
+     "valor": "27.42",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    }
+   ]
+  },
+  {
+   "numero": 6,
+   "descricao": "CABO FLEXÍVEL PVC 750 V, 2 CONDUTORES DE 4,0 MM2",
+   "unidade": "METRO",
+   "desfecho": "revisar_similaridade",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 1,
+   "brutas": 210,
+   "cv": null,
+   "segundos": 38.1,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — CABO ELÉTRICO FLEXÍVEL (PDM 4009); CABO (PDM 18026)"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "Cabo Elétrico Flexível tipo: bwf, comprimento: 100, aplicação: instalação elétrica, tensão",
+     "status": "manual_review",
+     "valor": "4.5",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (instalação); preço de R$ 4,50 contra mediana de R$ 45,00 entre 21 preço(s) "
+    },
+    {
+     "descricao": "CABO DE COBRE, FLEXIVEL, CLASSE 4 OU 5, ISOLACAO EM PVC/A, ANTICHAMA BWF-B, 1 CONDUTOR, 45",
+     "status": "manual_review",
+     "valor": "2.75",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 2,75 contra mediana de R$"
+    },
+    {
+     "descricao": "Cabo Elétrico Flexível tipo: paralelo, formação condutor: 2 x 1,5, tensão isolamento: 450/",
+     "status": "manual_review",
+     "valor": "9.9",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 9,90 contra mediana de R$"
+    },
+    {
+     "descricao": "Cabo Elétrico Flexível tipo: pp, formação do cabo: 2 x 2,5, tensão isolamento: 750, materi",
+     "status": "manual_review",
+     "valor": "5.72",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 5,72 contra mediana de R$"
+    },
+    {
+     "descricao": "Cabo Elétrico Flexível tipo: pp multipolar, formação condutor: 3 x 4 mm, tensão isolamento",
+     "status": "manual_review",
+     "valor": "12.17",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 12,17 contra mediana de R"
+    },
+    {
+     "descricao": "Cabo Elétrico Flexível tipo: pp, aplicação: ar condicionado split, formação condutor: 3 x ",
+     "status": "manual_review",
+     "valor": "8.52",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 8,52 contra mediana de R$"
+    },
+    {
+     "descricao": "Cabo Elétrico Flexível tipo: tetrapolar, têmpera condutor: mole, formação condutor: 4 x 4,",
+     "status": "manual_review",
+     "valor": "11.0",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 11,00 contra mediana de R"
+    }
+   ]
+  },
+  {
+   "numero": 7,
+   "descricao": "CIMENTO PORTLAND COMPOSTO CPIIE32 - SACO C/50KG",
+   "unidade": "SACO",
+   "desfecho": "revisar_cv",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 3,
+   "brutas": 152,
+   "cv": "27,54%",
+   "segundos": 36.0,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — CIMENTO PORTLAND (PDM 867); CIMENTO BRANCO (PDM 866)"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "Cimento Portland material: clinker, tipo: cp ii - e 32 Cimento Portland Composto CP II-E 3",
+     "status": "manual_review",
+     "valor": "37.8",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 27,54%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Cimento Portland material: clinker, tipo: cp ii - e 32 Cimento Portland Composto CP II-E 3",
+     "status": "manual_review",
+     "valor": "39.02",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 27,54%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Cimento Portland composto  classe CP II E 32  indicado para uso geral na construcao civil ",
+     "status": "manual_review",
+     "valor": "22.6337",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 27,54%, não abaixo de 25%"
+    }
+   ]
+  },
+  {
+   "numero": 8,
+   "descricao": "FITA CREPE ROLO DE 25 MM X 50 M",
+   "unidade": "UNIDADE",
+   "desfecho": "revisar_atipico",
+   "pronto": false,
+   "preco": "6.90",
+   "na_cesta": 5,
+   "elegiveis": 42,
+   "brutas": 200,
+   "cv": "11,94%",
+   "segundos": 36.0,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — FITA CREPE ADESIVA - USO HOSPITALAR (PDM 30372); FITA (PDM 7563)",
+    "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+   ],
+   "cesta": [
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1350260600050202600014",
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar cor: c/ cor, dimensão ( l x c ): cerca de 25 mm x 50 m, esterilidade: não estéril, m",
+     "unidade": "UN",
+     "valor": "5.68",
+     "link": "13502606000502026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "9854870590001202600097",
+     "descricao": "FITA CREPE ADESIVA - USO HOSPITALAR, MATERIAL DORSO PAPEL CREPADO, TIPO DEADESIVO C/ LÁTEX NATURAL, DIMENSÃO ( L X C ) C",
+     "unidade": "UN",
+     "valor": "6.95",
+     "link": "98548705900012026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "9251720500363202600008",
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar material dorso: papel crepado, tipo de adesivo: c/ látex natural, dimensão ( l x c )",
+     "unidade": "UN",
+     "valor": "8.0",
+     "link": "92517205003632026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1581220590021202600069",
+     "descricao": "FITA CREPE ADESIVA - USO HOSPITALAR, MATERIAL DORSO PAPEL CREPADO, TIPO DEADESIVO C/ LÁTEX NATURAL, DIMENSÃO ( L X C ) C",
+     "unidade": "UN",
+     "valor": "6.85",
+     "link": "15812205900212026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "9800340500010202600292",
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar material dorso: papel crepado, tipo de adesivo: c/ látex natural, dimensão ( l x c )",
+     "unidade": "UN",
+     "valor": "7.0",
+     "link": "98003405000102026"
+    }
+   ],
+   "fora": [
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar cor: c/ cor, dimensão ( l x c ): cerca de 25 mm x 50 m",
+     "status": "manual_review",
+     "valor": "13.81",
+     "motivo": "requer revisão (triagem pré-cesta): fora do padrão da cesta formada, e havia outra referência elegível para o lugar — amostra pequena: sinal estatístico não bas"
+    },
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar cor: c/ cor, dimensão ( l x c ): cerca de 25 mm x 50 m",
+     "status": "manual_review",
+     "valor": "206.76",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 206,76 contra mediana de "
+    },
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar cor: c/ cor, dimensão ( l x c ): cerca de 25 mm x 50 m",
+     "status": "candidate",
+     "valor": "4.3",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "FITA CREPE ADESIVA - USO HOSPITALAR, MATERIAL DORSO PAPEL CREPADO, TIPO DEADESIVO C/ LÁTEX",
+     "status": "candidate",
+     "valor": "7.56",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar material dorso: papel crepado, tipo de adesivo: c/ lát",
+     "status": "candidate",
+     "valor": "4.78",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "FITA CREPE ADESIVA - USO HOSPITALAR, MATERIAL DORSO PAPEL CREPADO, TIPO DEADESIVO C/ LÁTEX",
+     "status": "candidate",
+     "valor": "4.67",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar material dorso: papel crepado, tipo de adesivo: c/ lát",
+     "status": "candidate",
+     "valor": "6.75",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "FITA CREPE ADESIVA - USO HOSPITALAR, MATERIAL DORSO PAPEL CREPADO, TIPO DEADESIVO C/ LÁTEX",
+     "status": "candidate",
+     "valor": "12.87",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar material dorso: papel crepado, tipo de adesivo: c/ lát",
+     "status": "candidate",
+     "valor": "5.66",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar cor: c/ cor, dimensão ( l x c ): cerca de 25 mm x 50 m",
+     "status": "candidate",
+     "valor": "12.31",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar material dorso: papel crepado, tipo de adesivo: c/ lát",
+     "status": "candidate",
+     "valor": "9.19",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Fita Crepe Adesiva - Uso Hospitalar cor: c/ cor, dimensão ( l x c ): cerca de 25 mm x 50 m",
+     "status": "candidate",
+     "valor": "16.73",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    }
+   ]
+  },
+  {
+   "numero": 9,
+   "descricao": "LUVA LÁTEX MULTIUSO AMARELA (PAR)",
+   "unidade": "PAR",
+   "desfecho": "revisar_atipico",
+   "pronto": false,
+   "preco": "2.29",
+   "na_cesta": 5,
+   "elegiveis": 106,
+   "brutas": 200,
+   "cv": "15,85%",
+   "segundos": 37.0,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — LUVA BORRACHA (PDM 8958); LUVA CIRÚRGICA (PDM 30248)",
+    "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+   ],
+   "cesta": [
+    {
+     "fonte": "compras_gov_precos",
+     "id": "9807880500044202600031",
+     "descricao": "Luva Borracha características adicionais: aveludada internamente, antiderrapante e bordas aj, cor: amarela, material: lá",
+     "unidade": "PAR",
+     "valor": "2.31",
+     "link": "98078805000442026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "7916090600078202600003",
+     "descricao": "Luva Borracha material: látex natural, tamanho: sob medida, cor: amarela, características adicionais: aveludada internam",
+     "unidade": "PAR",
+     "valor": "2.38",
+     "link": "79160906000782026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1023210590001202600026",
+     "descricao": "LUVA BORRACHA, MATERIAL LÁTEX NATURAL, TAMANHO GRANDE, COR AMARELA,CARACTERÍSTICAS ADICIONAIS ANTEDERRAPANTE COM FORRO, ",
+     "unidade": "PAR",
+     "valor": "1.67",
+     "link": "10232105900012026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "9301110500001202600044",
+     "descricao": "Luva Borracha características adicionais: aveludada internamente, antiderrapante e bordas aj, cor: amarela, material: lá",
+     "unidade": "PAR",
+     "valor": "2.5",
+     "link": "93011105000012026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1023050600063202600009",
+     "descricao": "Luva Borracha material: látex natural, tamanho: grande, cor: amarela, características adicionais: antederrapante com for",
+     "unidade": "PAR",
+     "valor": "2.59",
+     "link": "10230506000632026"
+    }
+   ],
+   "fora": [
+    {
+     "descricao": "Luva Borracha características adicionais: aveludada internamente, antiderrapante e bordas ",
+     "status": "manual_review",
+     "valor": "7.0",
+     "motivo": "requer revisão (triagem pré-cesta): fora do padrão da cesta formada, e havia outra referência elegível para o lugar — poucos preços e muito distantes entre si —"
+    },
+    {
+     "descricao": "Luva Borracha características adicionais: aveludada internamente, antiderrapante e bordas ",
+     "status": "rejected",
+     "valor": "2.31",
+     "motivo": "desconsiderada pelo Jev antes da cesta: mesma linha do mesmo documento que compras_gov_precos:9807880500044202600031 — contada uma vez na estatística; registro "
+    },
+    {
+     "descricao": "Luva Borracha características adicionais: aveludada internamente, antiderrapante e bordas ",
+     "status": "rejected",
+     "valor": "2.31",
+     "motivo": "desconsiderada pelo Jev antes da cesta: mesma linha do mesmo documento que compras_gov_precos:9807880500044202600031 — contada uma vez na estatística; registro "
+    },
+    {
+     "descricao": "Luva Borracha material: látex natural, tamanho: sob medida, cor: amarela, características ",
+     "status": "manual_review",
+     "valor": "5.0",
+     "motivo": "requer revisão (triagem pré-cesta): fora do padrão da cesta formada, e havia outra referência elegível para o lugar — amostra pequena: sinal estatístico não bas"
+    },
+    {
+     "descricao": "LUVA BORRACHA, MATERIAL LÁTEX NATURAL, TAMANHO MÉDIO, COR AMARELA,CARACTERÍSTICAS ADICIONA",
+     "status": "rejected",
+     "valor": "1.67",
+     "motivo": "desconsiderada pelo Jev antes da cesta: mesma linha do mesmo documento que compras_gov_precos:1023210590001202600026 — contada uma vez na estatística; registro "
+    },
+    {
+     "descricao": "Luva Borracha material: látex natural, tamanho: grande, uso: multiuso",
+     "status": "candidate",
+     "valor": "4.99",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Luva Borracha material: látex natural, tamanho: grande, cor: amarela, características adic",
+     "status": "candidate",
+     "valor": "2.98",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Luva Borracha material: látex natural, tamanho: sob medida, cor: amarela, características ",
+     "status": "rejected",
+     "valor": "2.98",
+     "motivo": "desconsiderada pelo Jev antes da cesta: mesma linha do mesmo documento que compras_gov_precos:1605370500099202600055 — contada uma vez na estatística; registro "
+    },
+    {
+     "descricao": "Luva Borracha material: látex natural, tamanho: grande, cor: amarela, características adic",
+     "status": "candidate",
+     "valor": "3.5",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Luva Cirúrgica material: borracha natural - látex, superfície: superfície lisa, formato: a",
+     "status": "rejected",
+     "valor": "1.26",
+     "motivo": "produto diferente do item (finalidade): produto de uso cirúrgico, que o item não pede [barreira por atributo]"
+    },
+    {
+     "descricao": "Luva Cirúrgica material: borracha natural - látex, superfície: superfície lisa, formato: a",
+     "status": "rejected",
+     "valor": "1.2",
+     "motivo": "produto diferente do item (finalidade): produto de uso cirúrgico, que o item não pede [barreira por atributo]"
+    },
+    {
+     "descricao": "Luva Cirúrgica material: borracha mista - látex c/ revestimento sintético, superfície: sup",
+     "status": "rejected",
+     "valor": "2.83",
+     "motivo": "produto diferente do item (finalidade): produto de uso cirúrgico, que o item não pede [barreira por atributo]"
+    }
+   ]
+  },
+  {
+   "numero": 10,
+   "descricao": "TINTA LÁTEX ACRÍLICA, COR BRANCA (BALDE COM 18L)",
+   "unidade": "UNIDADE",
+   "desfecho": "revisar_similaridade",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 0,
+   "brutas": 200,
+   "cv": null,
+   "segundos": 37.0,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — TINTA ACRÍLICA (PDM 1501); TINTA (PDM 18210)",
+    "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "TINTA, COMPONENTE BÁSICO ÓLEO, COR PRETA, APLICAÇÃO CARIMBO",
+     "status": "manual_review",
+     "valor": "0.1525",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 40.0 informado pela fonte"
+    },
+    {
+     "descricao": "Tinta componente básico: álcool, cor: vermelha, aplicação: pincel atômico ",
+     "status": "manual_review",
+     "valor": "0.1216216216216216216216216216",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 37.0 informado pela fonte"
+    },
+    {
+     "descricao": "Tinta aplicação: pincel atômico, componente básico: álcool, cor: azul caixa com 12 unidade",
+     "status": "manual_review",
+     "valor": "1.335",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 20.0 informado pela fonte"
+    },
+    {
+     "descricao": "Tinta componente básico: corante e aglutinante, cor: preta, aplicação: pincel marcador ",
+     "status": "manual_review",
+     "valor": "0.206",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 20.0 informado pela fonte"
+    },
+    {
+     "descricao": "Tinta componente básico: álcool, cor: preta, aplicação: pincel atômico ",
+     "status": "manual_review",
+     "valor": "0.12225",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 40.0 informado pela fonte"
+    },
+    {
+     "descricao": "Tinta componente básico: óleo, cor: preta, aplicação: carimbo ",
+     "status": "manual_review",
+     "valor": "0.12475",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 40.0 informado pela fonte"
+    },
+    {
+     "descricao": "Tinta componente básico: água, corantes orgânicos, glicol e conservantes, cor: preta, apli",
+     "status": "manual_review",
+     "valor": "0.1081081081081081081081081081",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 37.0 informado pela fonte"
+    },
+    {
+     "descricao": "Tinta componente básico: água, corantes orgânicos, glicol e conservantes, cor: preta, apli",
+     "status": "manual_review",
+     "valor": "0.3475",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 20.0 informado pela fonte"
+    }
+   ]
+  },
+  {
+   "numero": 11,
+   "descricao": "VASSOURA TIPO GARI, DE PIAÇAVA 40 CM COM CABO",
+   "unidade": "UNIDADE",
+   "desfecho": "revisar_cv",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 27,
+   "brutas": 200,
+   "cv": "35,75%",
+   "segundos": 23.4,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — VASSOURA (PDM 13327); VASSOURA JARDINAGEM (PDM 16257)",
+    "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "Vassoura material cerdas: piaçava, material cabo: madeira, material cepa: madeira, comprim",
+     "status": "manual_review",
+     "valor": "23.27",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 35,75%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, material cabo: madeira, material cepa: madeira, comprim",
+     "status": "manual_review",
+     "valor": "15.13",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 35,75%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, material cabo: madeira, material cepa: madeira, comprim",
+     "status": "manual_review",
+     "valor": "33.55",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 35,75%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, material cabo: madeira, material cepa: madeira, comprim",
+     "status": "manual_review",
+     "valor": "26.67",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 35,75%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, material cabo: madeira, material cepa: madeira, comprim",
+     "status": "manual_review",
+     "valor": "14.34",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 35,75%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, material cabo: madeira, material cepa: madeira, comprim",
+     "status": "candidate",
+     "valor": "18.0",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, comprimento cepa: 40, características adicionais: cabo ",
+     "status": "candidate",
+     "valor": "13.04",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Vassoura Vassoura, Material Cerdas:Piaçava, Comprimento Cepa:40 CM, Características Adicio",
+     "status": "candidate",
+     "valor": "13.135",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, comprimento cepa: 40, características adicionais: cabo ",
+     "status": "candidate",
+     "valor": "19.42",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, material cabo: madeira, material cepa: madeira, comprim",
+     "status": "candidate",
+     "valor": "13.2",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, comprimento cepa: 40, características adicionais: cabo ",
+     "status": "candidate",
+     "valor": "36.5",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Vassoura material cerdas: piaçava, material cabo: madeira, material cepa: madeira, tipo: l",
+     "status": "candidate",
+     "valor": "28.12",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    }
+   ]
+  },
+  {
+   "numero": 12,
+   "descricao": "CANETA ESFEROGRÁFICA AZUL",
+   "unidade": "UNIDADE",
+   "desfecho": "pronto_para_revisao",
+   "pronto": true,
+   "preco": "0.75",
+   "na_cesta": 5,
+   "elegiveis": 32,
+   "brutas": 200,
+   "cv": "24,46%",
+   "segundos": 23.4,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — CANETA ESFEROGRÁFICA (PDM 99); CANETA - INDICADOR (PDM 18073)",
+    "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+   ],
+   "cesta": [
+    {
+     "fonte": "compras_gov_precos",
+     "id": "1582960600027202600045",
+     "descricao": "Caneta Esferográfica características adicionais: conforme modelo, cor tinta: azul, material: plástico resistente, materi",
+     "unidade": "UN",
+     "valor": "0.99",
+     "link": "15829606000272026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "7813320600033202600004",
+     "descricao": "Caneta Esferográfica material: plástico, material ponta: esfera de tungstênio, tipo escrita: grossa, cor tinta: azul, ca",
+     "unidade": "UN",
+     "valor": "0.6",
+     "link": "78133206000332026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "0800200500121202600012",
+     "descricao": "Caneta Esferográfica material: plástico, material ponta: cobre com esfera de tungstênio, tipo escrita: média, cor tinta:",
+     "unidade": "UN",
+     "valor": "0.7",
+     "link": "8002005001212026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "7872000600129202600007",
+     "descricao": "Caneta Esferográfica Caneta Esferográfica, Material:Plástico, Material Ponta:Aço Inoxidável Com Esfera De Tungstênio, Ti",
+     "unidade": "UN",
+     "valor": "0.89",
+     "link": "78720006001292026"
+    },
+    {
+     "fonte": "compras_gov_precos",
+     "id": "7873300600039202600003",
+     "descricao": "Caneta Esferográfica material: plástico, quantidade cargas: 1, material ponta: aço inoxidável com esfera de tungstênio, ",
+     "unidade": "UN",
+     "valor": "0.57",
+     "link": "78733006000392026"
+    }
+   ],
+   "fora": [
+    {
+     "descricao": "Caneta Esferográfica características adicionais: conforme modelo, cor tinta: azul, materia",
+     "status": "manual_review",
+     "valor": "2.6",
+     "motivo": "requer revisão (triagem pré-cesta): fora do padrão da cesta formada, e havia outra referência elegível para o lugar — amostra pequena: sinal estatístico não bas"
+    },
+    {
+     "descricao": "Caneta Esferográfica Caneta Esferográfica, Material:Acrílico Transparente, Material Ponta:",
+     "status": "manual_review",
+     "valor": "50.0",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (adicional); preço de R$ 50,00 contra mediana de R$ 0,89 entre 23 preço(s) c"
+    },
+    {
+     "descricao": "Caneta Esferográfica Caneta Esferográfica, Material:Metal, Quantidade Cargas:1 UN, Materia",
+     "status": "manual_review",
+     "valor": "4.81",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (adicional, personalização); preço de R$ 4,81 contra mediana de R$ 0,89 entr"
+    },
+    {
+     "descricao": "Caneta Esferográfica Caneta Esferográfica, Material:Plástico, Quantidade Cargas:1 UN, Mate",
+     "status": "manual_review",
+     "valor": "22.0",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (adicional); preço de R$ 22,00 contra mediana de R$ 0,89 entre 23 preço(s) c"
+    },
+    {
+     "descricao": "Caneta Esferográfica material: plástico resistente, material ponta: touch, tipo escrita: m",
+     "status": "candidate",
+     "valor": "2.0",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Caneta Esferográfica Caneta Esferográfica, Material:Plástico Biodegradável, Quantidade Car",
+     "status": "candidate",
+     "valor": "2.45",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Caneta Esferográfica Caneta Esferográfica, Material:Papel Reciclado, Material Ponta:Plásti",
+     "status": "candidate",
+     "valor": "0.71",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Caneta Esferográfica material: plástico cristal, material ponta: metálica com esfera de tu",
+     "status": "manual_review",
+     "valor": "21.86",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (adicional); preço de R$ 21,86 contra mediana de R$ 0,89 entre 23 preço(s) c"
+    },
+    {
+     "descricao": "Caneta Esferográfica características adicionais: conforme modelo, cor tinta: azul, materia",
+     "status": "candidate",
+     "valor": "0.42",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Caneta Esferográfica material: metal, quantidade cargas: 1, material ponta: esfera, cor ti",
+     "status": "manual_review",
+     "valor": "5.95",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (adicional, personalização); preço de R$ 5,95 contra mediana de R$ 0,89 entr"
+    },
+    {
+     "descricao": "Caneta Esferográfica material: acrílico transparente, quantidade cargas: 1, material ponta",
+     "status": "candidate",
+     "valor": "1.02",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "CANETA ESFEROGRÁFICA, MATERIAL PLÁSTICO CRISTAL, MATERIAL PONTA METÁLICA COMESFERA DE TUNG",
+     "status": "candidate",
+     "valor": "0.55",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    }
+   ]
+  },
+  {
+   "numero": 13,
+   "descricao": "PAPEL SULFITE A4 75 G/M², RESMA COM 500 FOLHAS",
+   "unidade": "RESMA",
+   "desfecho": "revisar_similaridade",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 2,
+   "brutas": 10,
+   "cv": null,
+   "segundos": 36.3,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — PAPEL R (PDM 19786); PAPEL ABRASIVO (PDM 10355)",
+    "nenhuma compra registrada para esse tipo de material na janela consultada"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "PAPEL SULFITE A4  AMARELA PAPEL SULFITE A4 COLORIDO COR AMARELA GRAMATURA 75GM2 MEDINDO 29",
+     "status": "manual_review",
+     "valor": "29.8",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação indisponível (menos de 2 preços na série proposta)"
+    },
+    {
+     "descricao": "PAPEL SULFITE A4  AZUL PAPEL SULFITE A4 COLORIDO COR AZUL GRAMATURA 75GM2 MEDINDO 297 X 21",
+     "status": "rejected",
+     "valor": "29.8",
+     "motivo": "desconsiderada pelo Jev antes da cesta: mesma linha do mesmo documento que pncp:44563575000198-1-000081/2026#60#1 — contada uma vez na estatística; registro pre"
+    }
+   ]
+  },
+  {
+   "numero": 14,
+   "descricao": "GRAMPEADOR DE MESA 26/6",
+   "unidade": "UNIDADE",
+   "desfecho": "revisar_cv",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 84,
+   "brutas": 205,
+   "cv": "31,12%",
+   "segundos": 36.3,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — GRAMPEADOR (PDM 27); GRAMPEADOR CIRÚRGICO (PDM 8058)"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "Grampeador material: metal, tipo: mesa, capacidade: 30, tamanho grampo: 26/6, característi",
+     "status": "manual_review",
+     "valor": "20.0",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 31,12%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Grampeador material: metal, tipo: mesa, tamanho grampo: 26/6 e 26/8 Observar o descritivo ",
+     "status": "manual_review",
+     "valor": "40.0",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 31,12%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Grampeador material: metal, tipo: mesa, capacidade: 25, tamanho grampo: 26/6, característi",
+     "status": "manual_review",
+     "valor": "7.0",
+     "motivo": "requer revisão (triagem pré-cesta): fora do padrão da cesta formada, e havia outra referência elegível para o lugar — poucos preços e muito distantes entre si —"
+    },
+    {
+     "descricao": "Grampeador tratamento superficial: pintado, material: metal, tipo: mesa, capacidade: 50, t",
+     "status": "manual_review",
+     "valor": "50.0",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 31,12%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Grampeador Grampeador, Material:Metal, Tipo:Mesa, Capacidade:25 FL, Tamanho Grampo:26/6, C",
+     "status": "manual_review",
+     "valor": "31.04",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 31,12%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Grampeador material: metal, tipo: mesa, capacidade: 25, tamanho grampo: 26/6, característi",
+     "status": "candidate",
+     "valor": "10.5",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Grampeador Grampeador, Material:Metal, Tipo:Mesa, Tamanho Grampo:26/6 E 26/8 Material de E",
+     "status": "candidate",
+     "valor": "17.91",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Grampeador tratamento superficial: niquelado, material: metal, tipo: mesa, capacidade: 20,",
+     "status": "candidate",
+     "valor": "34.28",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Grampeador material: metal, tipo: mesa, capacidade: 25, tamanho grampo: 26/6, característi",
+     "status": "candidate",
+     "valor": "11.23",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Grampeador tratamento superficial: pintura eletrostática, material: metal, tipo: mesa, cap",
+     "status": "candidate",
+     "valor": "35.0",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Grampeador Grampeador, Tratamento Superficial:Pintado, Material:Metal E Plástico, Tipo:Mes",
+     "status": "candidate",
+     "valor": "24.93",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    },
+    {
+     "descricao": "Grampeador tratamento superficial: pintado/cromado, material: plástico abs, tipo: mesa, ca",
+     "status": "candidate",
+     "valor": "7.1",
+     "motivo": "elegível, fora da cesta automática pelo teto de referências da cotação automática — disponível para inclusão manual"
+    }
+   ]
+  },
+  {
+   "numero": 15,
+   "descricao": "ÁGUA SANITÁRIA 1 LITRO",
+   "unidade": "UNIDADE",
+   "desfecho": "revisar_similaridade",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 2,
+   "brutas": 403,
+   "cv": "38,16%",
+   "segundos": 43.0,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — Hipoclorito De Sódio (PDM 790); HIPOCLORITO DE CÁLCIO (PDM 8257); ÁGUA SANITÁRIA (PDM 2166); ÁGUA COCO (PDM"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "Água Sanitária composição química: hipoclorito de sódio, hidróxido de sódio, cloreto, teor",
+     "status": "manual_review",
+     "valor": "0.0082",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 500.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA SANITÁRIA, COMPOSIÇÃO QUÍMICA HIPOCLORITO DE SÓDIO, HIDRÓXIDO DE SÓDIO,CLORETO, TEOR ",
+     "status": "manual_review",
+     "valor": "0.9875",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA SANITÁRIA, COMPOSIÇÃO QUÍMICA HIPOCLORITO DE SÓDIO, HIDRÓXIDO DE SÓDIO,CLORETO, TEOR ",
+     "status": "manual_review",
+     "valor": "0.9875",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA SANITÁRIA, COMPOSIÇÃO QUÍMICA HIPOCLORITO DE SÓDIO, HIDRÓXIDO DE SÓDIO,CLORETO, TEOR ",
+     "status": "manual_review",
+     "valor": "0.00209",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 1000.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA SANITÁRIA, COMPOSIÇÃO QUÍMICA HIPOCLORITO DE SÓDIO, HIDRÓXIDO DE SÓDIO,CLORETO, TEOR ",
+     "status": "manual_review",
+     "valor": "0.00222",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 1000.0 informado pela fonte"
+    },
+    {
+     "descricao": "Hipoclorito De Sódio aspecto físico: solução aquosa, concentração: teor 0,5% de cloro ativ",
+     "status": "manual_review",
+     "valor": "6.9",
+     "motivo": "sinalizada para conferência (triagem): poucos preços e muito distantes entre si — a série não permite apontar qual está fora; preço de R$ 6,90 contra mediana de"
+    },
+    {
+     "descricao": "Hipoclorito De Sódio aspecto físico: solução aquosa, concentração: até 2,5% de cloro ativo",
+     "status": "manual_review",
+     "valor": "12.0",
+     "motivo": "sinalizada para conferência (triagem): poucos preços e muito distantes entre si — a série não permite apontar qual está fora; preço de R$ 12,00 contra mediana d"
+    },
+    {
+     "descricao": "Água Sanitária composição química: hipoclorito de sódio, hidróxido de sódio, cloreto, teor",
+     "status": "manual_review",
+     "valor": "1.98",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Coco material: água côco verde, prazo validade: 120 (congelado), características adic",
+     "status": "manual_review",
+     "valor": "0.03025",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 200.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Coco material: água côco verde, prazo validade: 120 (congelado), características adic",
+     "status": "manual_review",
+     "valor": "0.03025",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 200.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Coco material: água côco verde, prazo validade: 3 (aberto), características adicionai",
+     "status": "manual_review",
+     "valor": "0.00975",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 200.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Coco material: água côco verde, prazo validade: 120 (congelado), características adic",
+     "status": "manual_review",
+     "valor": "0.01215",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 200.0 informado pela fonte"
+    }
+   ]
+  },
+  {
+   "numero": 16,
+   "descricao": "DETERGENTE LÍQUIDO NEUTRO 500 ML",
+   "unidade": "UNIDADE",
+   "desfecho": "revisar_similaridade",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 1,
+   "brutas": 228,
+   "cv": null,
+   "segundos": 43.0,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — DETERGENTE (PDM 6136); DETERGENTE - INDUSTRIAL (PDM 6135); LAVA BOTAS (PDM 17810)"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "DETERGENTE, COMPOSIÇÃO DETERGENTE LÍQUIDO, CLORO ATIVO, SEQUESTRANTE E A L,APLICAÇÃO REMOÇ",
+     "status": "manual_review",
+     "valor": "3.6",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 5.0 informado pela fonte"
+    },
+    {
+     "descricao": "DETERGENTE LIQUIDO - 500ML Líquido e concentrado, neutro, 500ml, de uso geral, frasco plás",
+     "status": "manual_review",
+     "valor": "1.54",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 1,54 contra mediana de R$"
+    },
+    {
+     "descricao": "Detergente composição: alquilbenzeno sulfonato de sódio, aplicação: limpeza em geral, arom",
+     "status": "manual_review",
+     "valor": "5.3",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 5.0 informado pela fonte"
+    },
+    {
+     "descricao": "Detergente composição: alquil benzeno sulfato sódio, lauril, éter, neutro, características",
+     "status": "manual_review",
+     "valor": "0.00398",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 500.0 informado pela fonte"
+    },
+    {
+     "descricao": "Detergente composição: alquilbenzeno sulfonato de sódio, aplicação: limpeza em geral, arom",
+     "status": "manual_review",
+     "valor": "0.00276",
+     "motivo": "preço convertido de FRASCO para UNIDADE pelo fator 500.0 informado pela fonte"
+    },
+    {
+     "descricao": "Detergente composição: alquilbenzeno sulfonato de sódio, aplicação: limpeza em geral, arom",
+     "status": "manual_review",
+     "valor": "1.470833333333333333333333333",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 24.0 informado pela fonte"
+    },
+    {
+     "descricao": "DETERGENTE - INDUSTRIAL, ASPECTO FÍSICO LÍQUIDO, COMPONENTES HIDRÓXIDO DESÓDIO, POLÍMERO C",
+     "status": "manual_review",
+     "valor": "7.4",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 7,40 contra mediana de R$"
+    },
+    {
+     "descricao": "Detergente - Industrial aspecto físico: líquido, componentes: hidróxido de sódio, polímero",
+     "status": "manual_review",
+     "valor": "526.58",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 526,58 contra mediana de "
+    },
+    {
+     "descricao": "Detergente - Industrial aspecto físico: líquido, componentes: hidróxido de sódio, polímero",
+     "status": "manual_review",
+     "valor": "338.66",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 338,66 contra mediana de "
+    },
+    {
+     "descricao": "DETERGENTE - INDUSTRIAL, ASPECTO FÍSICO LÍQUIDO, COMPONENTES ÁLCOOIS GRAXOSETOXILADOS",
+     "status": "manual_review",
+     "valor": "0.9",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 0,90 contra mediana de R$"
+    },
+    {
+     "descricao": "Detergente aplicação: remoção gordura e sujeira em geral., aroma: neutro, aspecto físico: ",
+     "status": "manual_review",
+     "valor": "0.00422",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 500.0 informado pela fonte"
+    },
+    {
+     "descricao": "DETERGENTE - INDUSTRIAL, ASPECTO FÍSICO LÍQUIDO, COMPONENTES ÁLCOOIS GRAXOSETOXILADOS",
+     "status": "manual_review",
+     "valor": "3.96",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 5.0 informado pela fonte"
+    }
+   ]
+  },
+  {
+   "numero": 17,
+   "descricao": "SACO PARA LIXO 100 LITROS PRETO, PACOTE COM 100 UNIDADES",
+   "unidade": "PACOTE",
+   "desfecho": "revisar_cv",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 3,
+   "brutas": 202,
+   "cv": "54,84%",
+   "segundos": 32.5,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — SACO PLÁSTICO LIXO (PDM 11903); SACO (PDM 11902)"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "Saco Plástico Lixo capacidade: 100, características adicionais: com inscrição conforme mod",
+     "status": "manual_review",
+     "valor": "15.8",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 54,84%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Saco Plástico Lixo capacidade: 100, largura: 75, altura: 50, espessura: 0,012 micra, cor: ",
+     "status": "manual_review",
+     "valor": "20.6",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 54,84%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Saco Plástico Lixo capacidade: 100, largura: não aplicável, altura: não aplicável, cor: pr",
+     "status": "manual_review",
+     "valor": "42.99",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 54,84%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Saco Plástico Lixo capacidade: 100, largura: não aplicável, altura: não aplicável, cor: pr",
+     "status": "manual_review",
+     "valor": "2.53",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (adicional); preço de R$ 2,53 contra mediana de R$ 26,73 entre 18 preço(s) c"
+    },
+    {
+     "descricao": "Saco Saco, Material:Polietileno, Altura:14 CM, Largura:20 CM, Transmitância:Transparente, ",
+     "status": "manual_review",
+     "valor": "101.4",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (adicional); preço de R$ 101,40 contra mediana de R$ 26,73 entre 18 preço(s)"
+    },
+    {
+     "descricao": "Saco Saco, Material:Polietileno, Altura:14 CM, Largura:8,5 CM, Transmitância:Transparente,",
+     "status": "manual_review",
+     "valor": "115.0",
+     "motivo": "requer revisão (triagem pré-cesta): há condição comercial que pode explicar o preço (adicional); preço de R$ 115,00 contra mediana de R$ 26,73 entre 18 preço(s)"
+    },
+    {
+     "descricao": "Saco Plástico Lixo capacidade: 100, largura: 80, altura: 100, cor: preta, apresentação: pe",
+     "status": "manual_review",
+     "valor": "5.0",
+     "motivo": "requer revisão (triagem pré-cesta): as demais referências não formam grupo independente e homogêneo que corrobore a faixa; preço de R$ 5,00 contra mediana de R$"
+    },
+    {
+     "descricao": "Saco Plástico Lixo capacidade: 100, largura: 75, altura: 105, espessura: 0,10 micra, cor: ",
+     "status": "manual_review",
+     "valor": "126.3",
+     "motivo": "preço convertido de PACOTE para PACOTE pelo fator 0.5 informado pela fonte"
+    },
+    {
+     "descricao": "Saco altura: 80, cor: transparente, espessura: 0,10, largura: 60, material: polietileno, t",
+     "status": "manual_review",
+     "valor": "362.5",
+     "motivo": "preço convertido de PACOTE para PACOTE pelo fator 0.08 informado pela fonte"
+    },
+    {
+     "descricao": "Saco aplicação: acondicionamento de objetos variados, comprimento: 80, cor: incolor, espes",
+     "status": "manual_review",
+     "valor": "153.9",
+     "motivo": "preço convertido de PACOTE para PACOTE pelo fator 10.0 informado pela fonte"
+    },
+    {
+     "descricao": "Saco características adicionais 1: fundo reto, sem furos, dobras ou pregas, comprimento: 8",
+     "status": "manual_review",
+     "valor": "0.78",
+     "motivo": "preço convertido de CAIXA para PACOTE pelo fator 50.0 informado pela fonte"
+    }
+   ]
+  },
+  {
+   "numero": 18,
+   "descricao": "COPO DESCARTÁVEL 200 ML, PACOTE COM 100 UNIDADES",
+   "unidade": "PACOTE",
+   "desfecho": "revisar_cv",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 5,
+   "brutas": 207,
+   "cv": "26,71%",
+   "segundos": 32.5,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — COPO DESCARTÁVEL (PDM 5849); COPO (PDM 1080)"
+   ],
+   "cesta": [],
+   "fora": [
+    {
+     "descricao": "Copo Descartável capacidade: 200, características adicionais: pacote 100 unidades, materia",
+     "status": "manual_review",
+     "valor": "4.4",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 26,71%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Copo Descartável aplicação: líquidos frios e quentes, capacidade: 200, características adi",
+     "status": "manual_review",
+     "valor": "3.77",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 26,71%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Copo Descartável material: plástico, capacidade: 200, aplicação: água, características adi",
+     "status": "manual_review",
+     "valor": "3.7",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 26,71%, não abaixo de 25%"
+    },
+    {
+     "descricao": "COPO DESCARTAVEL 200 ML PCT C/100",
+     "status": "manual_review",
+     "valor": "6.3",
+     "motivo": "sugerida pela cotação automática, fora da cesta até revisão: coeficiente de variação da série proposta 26,71%, não abaixo de 25%"
+    },
+    {
+     "descricao": "Copo Descartável material: poliestireno, capacidade: 200, cor: incolor ",
+     "status": "rejected",
+     "valor": "5.32",
+     "motivo": "preço convertido de CAIXA para PACOTE pelo fator 25.0 informado pela fonte"
+    },
+    {
+     "descricao": "Copo Descartável material: papel, capacidade: 200, aplicação: líquidos frios e quentes, ca",
+     "status": "manual_review",
+     "valor": "71.98",
+     "motivo": "preço convertido de PACOTE para PACOTE pelo fator 0.5 informado pela fonte"
+    },
+    {
+     "descricao": "Copo Descartável material: polipropileno, capacidade: 200, aplicação: líquidos frios e que",
+     "status": "rejected",
+     "valor": "3.99",
+     "motivo": "desconsiderada pelo Jev antes da cesta: mesma linha do mesmo documento que compras_gov_precos:9858670500047202600079 — contada uma vez na estatística; registro "
+    },
+    {
+     "descricao": "Copo Descartável aplicação: líquidos frios e quentes, capacidade: 200, características adi",
+     "status": "manual_review",
+     "valor": "396",
+     "motivo": "preço convertido de CAIXA para PACOTE pelo fator 0.25 informado pela fonte"
+    },
+    {
+     "descricao": "Copo Descartável aplicação: líquidos frios e quentes, capacidade: 200, características adi",
+     "status": "manual_review",
+     "valor": "539.96",
+     "motivo": "preço convertido de CAIXA para PACOTE pelo fator 0.25 informado pela fonte"
+    },
+    {
+     "descricao": "Copo Descartável material: plástico, capacidade: 200, aplicação: água/suco e refrigerente",
+     "status": "manual_review",
+     "valor": "594",
+     "motivo": "preço convertido de CAIXA para PACOTE pelo fator 0.25 informado pela fonte"
+    },
+    {
+     "descricao": "Copo capacidade: 300, características adicionais: liso, incolor, transparente e cilíndrico",
+     "status": "manual_review",
+     "valor": "497.8333333333333333333333333",
+     "motivo": "preço convertido de CAIXA para PACOTE pelo fator 0.06 informado pela fonte"
+    },
+    {
+     "descricao": "Copo material: vidro, capacidade: 320, características adicionais: incolor JOGO DE COPO CO",
+     "status": "manual_review",
+     "valor": "450",
+     "motivo": "preço convertido de CAIXA para PACOTE pelo fator 0.06 informado pela fonte"
+    }
+   ]
+  },
+  {
+   "numero": 19,
+   "descricao": "ÁGUA MINERAL GARRAFÃO 20 LITROS (RECARGA)",
+   "unidade": "UNIDADE",
+   "desfecho": "pronto_para_revisao",
+   "pronto": true,
+   "preco": "12.30",
+   "na_cesta": 3,
+   "elegiveis": 3,
+   "brutas": 215,
+   "cv": "12,50%",
+   "segundos": 35.1,
+   "ocorrencias": [
+    "busca pela descrição: grupo(s) do catálogo oficial — ÁGUA MINERAL NATURAL (PDM 19555); ÁGUA COCO (PDM 944)"
+   ],
+   "cesta": [
+    {
+     "fonte": "pncp",
+     "id": "83211391000110-1-000032/2026#2#1",
+     "descricao": "ÁGUA MINERAL NATURAL, GALÃO DE 20 LITROS RETORNÁVEL (RECARGA)",
+     "unidade": "Unidade",
+     "valor": "11.91",
+     "link": "83211391000110-1-000032/2026"
+    },
+    {
+     "fonte": "pncp",
+     "id": "13110903000177-1-000017/2026#8148598#1",
+     "descricao": "ÁGUA 20L (Recarga) - Água mineral potável sem gás, envasada em garrafão PET de 20 litros, lacrados, dentro dos padrões e",
+     "unidade": "UND",
+     "valor": "14.0",
+     "link": "13110903000177-1-000017/2026"
+    },
+    {
+     "fonte": "pncp",
+     "id": "14197768000101-1-000106/2026#1#1",
+     "descricao": "ÁGUA MINERAL NATURAL – ACONDICIONADA EM EMBALAGEM RETORNÁVEL (GARRAFÃO) DE 20 LITROS, EM PLÁSTICO HIGIÊNICO, COM PROTETO",
+     "unidade": "UND",
+     "valor": "11.0",
+     "link": "14197768000101-1-000106/2026"
+    }
+   ],
+   "fora": [
+    {
+     "descricao": "ÁGUA MINERAL NATURAL, TIPO SEM GÁS, MATERIAL EMBALAGEM PLÁSTICO, TIPOEMBALAGEM DESCARTÁVEL",
+     "status": "manual_review",
+     "valor": "0.8491666666666666666666666667",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Mineral Natural material embalagem: plástico, tipo: sem gás, tipo embalagem: sistema ",
+     "status": "manual_review",
+     "valor": "0.01921568627450980392156862745",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 510.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA MINERAL NATURAL, TIPO SEM GÁS, MATERIAL EMBALAGEM PLÁSTICO, TIPOEMBALAGEM DESCARTÁVEL",
+     "status": "manual_review",
+     "valor": "0.12",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA MINERAL NATURAL, TIPO SEM GÁS, MATERIAL EMBALAGEM PLÁSTICO, TIPOEMBALAGEM RETORNÁVEL",
+     "status": "manual_review",
+     "valor": "0.1225",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA MINERAL NATURAL, TIPO SEM GÁS, MATERIAL EMBALAGEM PLÁSTICO, TIPOEMBALAGEM RETORNÁVEL",
+     "status": "manual_review",
+     "valor": "0.1241666666666666666666666667",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA MINERAL NATURAL, TIPO SEM GÁS, MATERIAL EMBALAGEM PLÁSTICO, TIPOEMBALAGEM DESCARTÁVEL",
+     "status": "manual_review",
+     "valor": "0.12",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA MINERAL NATURAL, TIPO SEM GÁS, MATERIAL EMBALAGEM PLÁSTICO, TIPOEMBALAGEM DESCARTÁVEL",
+     "status": "manual_review",
+     "valor": "0.05",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 12.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Coco material: água côco verde, prazo validade: 120 (congelado), características adic",
+     "status": "manual_review",
+     "valor": "0.03025",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 200.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Coco material: água côco verde, prazo validade: 120 (congelado), características adic",
+     "status": "manual_review",
+     "valor": "0.03025",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 200.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Coco material: água côco verde, prazo validade: 3 (aberto), características adicionai",
+     "status": "manual_review",
+     "valor": "0.00975",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 200.0 informado pela fonte"
+    },
+    {
+     "descricao": "Água Coco material: água côco verde, prazo validade: 120 (congelado), características adic",
+     "status": "manual_review",
+     "valor": "0.01215",
+     "motivo": "preço convertido de CAIXA para UNIDADE pelo fator 200.0 informado pela fonte"
+    },
+    {
+     "descricao": "ÁGUA COCO, MATERIAL ÁGUA CÔCO VERDE, PRAZO VALIDADE 3 (ABERTO) DIAS",
+     "status": "manual_review",
+     "valor": "0.0115",
+     "motivo": "preço convertido de EMBALAGEM para UNIDADE pelo fator 200.0 informado pela fonte"
+    }
+   ]
+  },
+  {
+   "numero": 20,
+   "descricao": "SERVIÇO DE RECARGA DE EXTINTOR DE INCÊNDIO PQS 4 KG",
+   "unidade": "UNIDADE",
+   "desfecho": "sem_referencia_compativel",
+   "pronto": false,
+   "preco": null,
+   "na_cesta": 0,
+   "elegiveis": 0,
+   "brutas": 11,
+   "cv": null,
+   "segundos": 35.1,
+   "ocorrencias": [
+    "nem a descrição nem o termo da busca corresponderam a um grupo do catálogo oficial (o primeiro termo deve nomear o material, ex.: \"CANETA esferográfica…\", \"ANAL"
+   ],
+   "cesta": [],
+   "fora": []
+  }
+ ]
+}

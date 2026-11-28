@@ -166,10 +166,28 @@ _SINAIS_COMERCIAIS = (
 )
 
 
+# Versão dos sinais comerciais: entra na assinatura de dados do item
+# (`cotacoes.assinatura_de_dados`), e o pendente é reavaliado uma vez.
+VERSAO_SINAIS = "2026-11-28.sinais-classe-do-produto"
+
+# "Instalação" que é a CLASSE do produto, não um serviço somado ao preço
+# (medido em produção, 28/11/2026, cotação de 383 itens: 413 referências
+# retidas para revisão por "condição comercial (instalação)" eram cabos com
+# "aplicação: instalação elétrica" e buchas "instalação predial água fria").
+# Retirado do texto ANTES de procurar os sinais. "Fornecimento e instalação",
+# "com instalação", "instalação inclusa" continuam sinal.
+_CLASSE_DO_PRODUTO = re.compile(
+    r"\bAPLICAC(?:AO|OES)\s*:?\s*(?:EM\s+|PARA\s+)?INSTALAC(?:AO|OES)\b"
+    r"|\b(?:PARA\s+|DE\s+|EM\s+)?INSTALAC(?:AO|OES)\s+(?:DE\s+|DA\s+|DO\s+)?"
+    r"(?:PREDIA\w*|ELETRIC\w*|HIDRAUL\w*|HIDROSSANITAR\w*|SANITAR\w*|AGUA\w*|ESGOTO\w*"
+    r"|GAS\b|TELEFON\w*|LOGIC\w*|RESIDENCIA\w*|INDUSTRIA\w*|EMBUTID\w*|APARENTE\w*"
+    r"|AEREA\w*|SUBTERRANEA\w*)")
+
+
 def sinais_comerciais(texto_referencia: str, texto_item: str = "") -> list[str]:
     """Condições comerciais citadas na referência e não no item."""
-    ref = " " + _sem_acento(texto_referencia) + " "
-    item = " " + _sem_acento(texto_item) + " "
+    ref = " " + _CLASSE_DO_PRODUTO.sub(" ", _sem_acento(texto_referencia)) + " "
+    item = " " + _CLASSE_DO_PRODUTO.sub(" ", _sem_acento(texto_item)) + " "
     saida = []
     for raiz, rotulo in _SINAIS_COMERCIAIS:
         # "KM" sozinho ou colado ao número ("500KM"), não dentro de palavra

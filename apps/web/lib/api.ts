@@ -558,6 +558,9 @@ export type Job = {
   criado_em: string;
   iniciado_em: string | null;
   concluido_em: string | null;
+  // O lote tem sessão própria (ADR-012): continua com o navegador fechado e
+  // com a sessão do usuário vencida. Ausente em jobs antigos.
+  continua_sem_navegador?: boolean;
   // Só exibição (0032): nome/tamanho/hash do arquivo, ou a mensagem da falha.
   resultado: {
     nome?: string;

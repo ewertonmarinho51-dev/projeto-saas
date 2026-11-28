@@ -66,6 +66,9 @@ CONTAS = (
     # Só para o E2E de usuários desativar e reativar (M7c): nenhuma outra
     # prova depende dela estar ativa.
     ("a1_alternavel", "A", "A1", "usuario", True),
+    # Só da prova da sessão do lote (ADR-012): ela encerra TODAS as sessões
+    # desta conta ("trocar a senha"), e nenhuma outra prova pode depender.
+    ("a1_lote", "A", "A1", "usuario", True),
     # Só da prova de paridade visual (paridade.spec.ts): admin para ver o menu
     # inteiro, e própria pelo mesmo limite de 120/min por usuário.
     ("admin_visual", "A", "A1", "admin", True),
@@ -97,6 +100,8 @@ CONTAS = (
     ("admin_larguras", "A", "A1", "admin", True),
     # cotação automática de ponta a ponta (importar → cotar → aceitar → PDF)
     ("cotador_a", "A", "A1", "usuario", True),
+    # Só do E2E do lote com o navegador fechado (cotacao-sem-navegador.spec.ts).
+    ("cotador_sessao", "A", "A1", "usuario", True),
     ("larguras_b", "B", "B1", "usuario", True),
     ("b1", "B", "B1", "usuario", True),
     ("a1_revogado", "A", "A1", "usuario", False),
@@ -160,6 +165,9 @@ class Pilha:
     dsn: str
     segredo_hs256: str = field(repr=False)
     contas: dict[str, Conta] = field(default_factory=dict)
+    # A chave de servidor DESCARTÁVEL da pilha (JWT legado service_role): é
+    # o que a API do E2E usa como Admin do Auth para a sessão do lote.
+    servidor: str = field(default="", repr=False)
 
 
 def faltando() -> list[str]:
@@ -246,7 +254,7 @@ def subir():
         assert [k.get("kid") for k in jwks.get("keys", [])] == [privada["kid"]], \
             "GoTrue não publicou a chave ES256"
 
-        pilha = Pilha(url=url, anon=anon, dsn=dsn, segredo_hs256=segredo)
+        pilha = Pilha(url=url, anon=anon, dsn=dsn, segredo_hs256=segredo, servidor=servidor)
         _semear(pilha, dsn, servidor)
         yield pilha
     finally:
@@ -905,7 +913,7 @@ def principal() -> int:
     parar = threading.Event()
     signal.signal(signal.SIGTERM, lambda *_: parar.set())
     with subir() as pilha:
-        estado = {"url": pilha.url, "anon": pilha.anon,
+        estado = {"url": pilha.url, "anon": pilha.anon, "servidor": pilha.servidor,
                   "precos": semear_precos(pilha),
                   "coleta": semear_coleta(pilha),
                   "emissao": semear_emissao(pilha, dono="admin_a", concluida=True),
