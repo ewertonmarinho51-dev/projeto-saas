@@ -141,3 +141,33 @@ def test_compras_gov_tem_teto_de_chamadas_simultaneas(monkeypatch):
     for t in threads:
         t.join()
     assert pico[0] == 2
+
+
+def test_indice_do_pncp_tem_teto_de_consultas_simultaneas_no_processo(monkeypatch):
+    from src.precos import repositorio
+
+    monkeypatch.setattr(repositorio, "_VAGAS_INDICE_PNCP", threading.BoundedSemaphore(2))
+    ativas, pico, trava = [0], [0], threading.Lock()
+
+    class _Rpc:
+        def execute(self):
+            with trava:
+                ativas[0] += 1
+                pico[0] = max(pico[0], ativas[0])
+            time.sleep(0.05)
+            with trava:
+                ativas[0] -= 1
+            return type("R", (), {"data": []})()
+
+    class _Cliente:
+        def rpc(self, nome, parametros):
+            return _Rpc()
+
+    monkeypatch.setattr(repositorio, "_cliente", lambda: _Cliente())
+    threads = [threading.Thread(target=repositorio.buscar_indice_pncp, args=(["cabo"],))
+               for _ in range(6)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert pico[0] == 2

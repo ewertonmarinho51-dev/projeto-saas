@@ -418,6 +418,16 @@ def revisar(pesquisa_id: str, motivo: str = "") -> str:
         raise db._traduzir_erro(exc) from exc  # noqa: SLF001
 
 
+# Consultas SIMULTÂNEAS ao índice do PNCP no processo (28/11/2026). A RPC
+# custa 1,6 s em média e até 8 s (pg_stat_statements, 2.830 chamadas): é
+# busca textual com OR de até 24 termos sobre 957 mil linhas. Com o lote em
+# paralelo, sem teto, N itens seriam N consultas pesadas ao mesmo tempo no
+# banco que atende todos os usuários. Vale também para a conferência de
+# novidades na largada do lote.
+INDICE_PNCP_SIMULTANEAS = 2
+_VAGAS_INDICE_PNCP = __import__("threading").BoundedSemaphore(INDICE_PNCP_SIMULTANEAS)
+
+
 def buscar_indice_pncp(termos: list[str], *, uf: str | None = None,
                        desde=None, ate=None, limite: int = 50) -> list[dict]:
     """
@@ -426,12 +436,13 @@ def buscar_indice_pncp(termos: list[str], *, uf: str | None = None,
     nenhuma chamada externa. Erro sobe: quem decide que índice fora não
     derruba a busca é a fonte (`pncp_indice.PNCPIndice`).
     """
-    resposta = _cliente().rpc("precos_pncp_buscar", {
-        "p_termos": [str(t) for t in termos],
-        "p_uf": (uf or None) and str(uf).upper(),
-        "p_desde": desde.isoformat() if desde else None,
-        "p_ate": ate.isoformat() if ate else None,
-        "p_limite": int(limite)}).execute()
+    with _VAGAS_INDICE_PNCP:
+        resposta = _cliente().rpc("precos_pncp_buscar", {
+            "p_termos": [str(t) for t in termos],
+            "p_uf": (uf or None) and str(uf).upper(),
+            "p_desde": desde.isoformat() if desde else None,
+            "p_ate": ate.isoformat() if ate else None,
+            "p_limite": int(limite)}).execute()
     return resposta.data
 
 

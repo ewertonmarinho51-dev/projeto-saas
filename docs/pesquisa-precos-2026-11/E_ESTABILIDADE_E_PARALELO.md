@@ -45,6 +45,8 @@ Lote A (20 itens), `scripts/medir_cotacao_lote.py --paralelo N`, Compras.gov e b
 - A busca nacional do PNCP "não respondeu" em 5 a 11 de 20 itens **em qualquer paralelo, inclusive 1**: instabilidade da fonte, não da carga. Em produção a fonte do PNCP é o índice regional no banco.
 - Prontos por rodada (4–6 de 20) variam com essas falhas da fonte, não com o paralelo.
 
+**Banco:** a RPC do índice do PNCP custa 1,6 s em média (até 8 s; 957 mil linhas, busca textual com OR de até 24 termos). Teto de 2 consultas simultâneas ao índice por processo, inclusive na conferência de novidades da largada: o paralelo dos itens não vira paralelo de consultas pesadas no banco de todos os usuários.
+
 **Jev:** as consultas ambíguas de um item correm em paralelo (3), e o teto de consultas da cotação conta as consultas em voo de outros itens (`test_teto_da_cotacao_conta_as_consultas_em_voo_de_outros_itens`).
 
 **Importador do PNCP:** `--concorrencia N` por pista (1–4). O limitador por host continua mandando no ritmo: a concorrência esconde a latência sem aumentar req/s (`test_concorrencia_nao_passa_do_ritmo_do_host`). Religar o importador continua decisão de operação: ele disputava o banco com a coleta.
