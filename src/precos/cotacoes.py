@@ -712,7 +712,10 @@ def assinatura_de_dados(item: dict, fontes, politica: str = "") -> str:
     ids = sorted(str(getattr(getattr(f, "fonte", None), "id", "") or "") for f in fontes or [])
     partes = [str(item.get(k) or "").strip().upper() for k in
               ("descricao", "unidade", "quantidade", "codigo", "tipo_catalogo")]
-    partes += [",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO]
+    from . import saneamento as _saneamento
+
+    partes += [",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
+               _saneamento.VERSAO_SINAIS]
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:24]
 
 

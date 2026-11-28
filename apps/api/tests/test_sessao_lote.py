@@ -134,7 +134,7 @@ def _admin(rotas):
 def _rotas(id_da_sessao=USUARIO_A):
     return {
         ("GET", f"/admin/users/{USUARIO_A}"): lambda: httpx.Response(
-            200, json={"id": USUARIO_A, "email": "servidor@prefeitura.gov.br"}),
+            200, json={"id": USUARIO_A, "email": "conta-do-lote@example.invalid"}),
         ("POST", "/admin/generate_link"): lambda: httpx.Response(
             200, json={"hashed_token": "hash-do-link", "action_link": "https://x/verify?t=1"}),
         ("POST", "/auth/v1/verify"): lambda: httpx.Response(
@@ -388,4 +388,4 @@ def test_sem_admin_do_auth_o_lote_roda_como_antes(emissor, banco):  # noqa: F811
     gravado = banco.corpo(next(c for c in banco.chamadas if c.method == "POST"))
     assert "sessao_propria" not in gravado["parametros"]
     assert r.json()["continua_sem_navegador"] is False
-    assert fila.avisos[0]["validade_s"] is None
+    assert "validade_s" not in fila.avisos[0]       # o aviso de sempre

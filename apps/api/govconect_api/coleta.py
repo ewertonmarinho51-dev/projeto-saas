@@ -675,9 +675,11 @@ def rotas() -> APIRouter:
         try:
             if fila is None:
                 raise RuntimeError("sem fila")
+            # `validade_s` só com sessão própria: o aviso de antes continua
+            # com os mesmos campos (o worker e as provas da pilha o repassam).
             fila.enfileirar(job_id=str(linha["id"]), token=token_da_fila, tenant_id=eu.tenant_id,
                             auth_user_id=eu.auth_user_id, secretaria_id=eu.secretaria_id,
-                            validade_s=validade)
+                            **({"validade_s": validade} if validade else {}))
         except Exception:  # noqa: BLE001 — qualquer falha da fila é a mesma para o usuário
             _log.warning("fila_indisponivel job=%s", linha["id"])
             atualizar_job(rest, eu.token, str(linha["id"]), estado="failed",
