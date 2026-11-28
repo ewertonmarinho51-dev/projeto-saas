@@ -69,13 +69,10 @@ test("lote continua com o navegador fechado e a sessão encerrada", async ({ bro
   page = segundo.page;
   await entrar(page);
   await page.goto(`/app/precos/${pesquisa}`);
+  // a página acha o lote pela cotação (`coleta/atual`) e o painel se
+  // atualiza sozinho até o fim — sem recarregar e sem `?job=`
   const progresso = page.getByTestId("progresso-coleta");
-  await expect
-    .poll(async () => {
-      await page.reload();
-      return progresso.getAttribute("data-job");
-    }, { timeout: 120_000, intervals: [2_000, 5_000] })
-    .toBe("succeeded");
+  await expect(progresso).toHaveAttribute("data-job", "succeeded", { timeout: 120_000 });
   await expect(page.getByTestId("resumo-do-lote")).toContainText(/Pronto para revisão\s*2/);
   await page.screenshot({ path: "e2e/resultados/telas/cotacao-sem-navegador-2-volta-1440.png", fullPage: true });
 
