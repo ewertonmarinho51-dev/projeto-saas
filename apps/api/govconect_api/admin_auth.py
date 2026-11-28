@@ -15,7 +15,13 @@ coisas, de propósito poucas:
 * `desfazer_criacao(uid)`: apagar a conta que ESTA requisição acabou de
   criar, quando o vínculo em `usuarios` falha. Quem chama garante isso.
 
-Não lista contas, não troca e-mail nem senha, não gera link. Erros do
+* `sessao_do_lote(uid, chave_publica)` (ADR-012): abrir uma sessão NOVA
+  do Auth para a PRÓPRIA conta que pediu o lote de cotação, já verificada
+  pela API. O link mágico nasce e morre aqui dentro (nunca é devolvido,
+  enviado por e-mail nem registrado): ele vira, na mesma chamada, o par
+  de tokens da sessão do job. O RLS continua sendo o do usuário.
+
+Não lista contas, não troca e-mail nem senha, não devolve link. Erros do
 provedor nunca carregam o corpo da resposta para cima: ele pode ecoar
 dados da conta.
 """
@@ -56,16 +62,20 @@ def _json(resposta: httpx.Response) -> dict:
 
 class AdminDoAuth:
     def __init__(self, supabase_url: str, chave: str, *,
-                 transporte: httpx.BaseTransport | None = None) -> None:
-        if not chave.startswith("sb_secret_"):
+                 transporte: httpx.BaseTransport | None = None,
+                 legado_de_teste: bool = False) -> None:
+        if not chave.startswith("sb_secret_") and not legado_de_teste:
             raise ValueError("a Admin API só aceita a chave sb_secret_")
         self._base = f"{supabase_url.rstrip('/')}/auth/v1/admin/users"
         self._http = httpx.Client(
             headers={"apikey": chave, "Authorization": f"Bearer {chave}"},
             timeout=10.0, transport=transporte)
+        # Cliente SEM a chave de servidor, para o endpoint público do Auth.
+        self._publico = httpx.Client(timeout=10.0, transport=transporte)
 
     def fechar(self) -> None:
         self._http.close()
+        self._publico.close()
 
     def _pedir(self, metodo: str, caminho: str = "", corpo: dict | None = None) -> httpx.Response:
         try:
@@ -114,6 +124,47 @@ class AdminDoAuth:
         resposta = self._pedir("PUT", f"/{uid}", {"ban_duration": BLOQUEIO if bloquear else "none"})
         if resposta.status_code != 200:
             raise ErroAdminAuth(f"bloqueio da conta: {resposta.status_code}")
+
+    def sessao_do_lote(self, uid: str, chave_publica: str) -> dict:
+        """{access_token, refresh_token} de uma sessão NOVA da conta `uid`.
+
+        Quem chama garante que `uid` é o `sub` de um token JÁ verificado
+        (o dono do pedido). Confere que a sessão aberta é dessa conta: um
+        link de outra pessoa nunca vira credencial do job."""
+        conta = self.conta(uid)
+        email = str((conta or {}).get("email") or "")
+        if not conta or not email:
+            raise ErroAdminAuth("conta sem e-mail para a sessão do lote")
+        base = self._base.rsplit("/users", 1)[0]
+        try:
+            link = self._http.post(f"{base}/generate_link",
+                                   json={"type": "magiclink", "email": email})
+        except httpx.HTTPError as exc:
+            raise ErroAdminAuth("Admin API inacessível") from exc
+        if link.status_code != 200:
+            raise ErroAdminAuth(f"sessão do lote: {link.status_code}")
+        corpo = _json(link)
+        hashed = str(corpo.get("hashed_token")
+                     or (corpo.get("properties") or {}).get("hashed_token") or "")
+        if not hashed:
+            raise ErroAdminAuth("sessão do lote sem credencial")
+        auth = base.rsplit("/admin", 1)[0]
+        try:
+            # Endpoint PÚBLICO do Auth, com a chave publicável: a chave de
+            # servidor não acompanha a troca do link pela sessão.
+            sessao = self._publico.post(f"{auth}/verify", json={"type": "magiclink", "token_hash": hashed},
+                                headers={"apikey": chave_publica})
+        except httpx.HTTPError as exc:
+            raise ErroAdminAuth("Auth inacessível") from exc
+        if sessao.status_code != 200:
+            raise ErroAdminAuth(f"troca da sessão do lote: {sessao.status_code}")
+        dados = _json(sessao)
+        if str((dados.get("user") or {}).get("id") or "") != uid:
+            raise ErroAdminAuth("sessão do lote de outra conta")
+        acesso, renovacao = dados.get("access_token"), dados.get("refresh_token")
+        if not (isinstance(acesso, str) and isinstance(renovacao, str) and acesso and renovacao):
+            raise ErroAdminAuth("sessão do lote incompleta")
+        return {"access_token": acesso, "refresh_token": renovacao}
 
     def desfazer_criacao(self, uid: str) -> None:
         resposta = self._pedir("DELETE", f"/{uid}")

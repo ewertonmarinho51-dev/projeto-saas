@@ -189,3 +189,16 @@ def sessao_da_requisicao(token: str, tenant_id: str, usuario: dict | None = None
         yield
     finally:
         _ESTADO.reset(marca)
+
+
+def trocar_token(token: str) -> None:
+    """Troca o token da requisição EM CURSO (o worker renovou a sessão do
+    lote). O estado é o mesmo dicionário que as threads do lote copiaram
+    com `contextvars.copy_context`, então todas passam a usar o token novo
+    na próxima chamada ao banco. Fora de `sessao_da_requisicao`, recusa."""
+    from . import db
+
+    dados = _ESTADO.get()
+    if dados is None:
+        raise RuntimeError("trocar_token fora de sessao_da_requisicao()")
+    dados[db.CHAVE_DA_SESSAO] = token

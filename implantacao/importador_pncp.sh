@@ -36,6 +36,7 @@ AMBIENTE_ENV="${AMBIENTE_ENV:-/etc/govdocs/indexador.env}"
 NOME="importador-pncp"
 ANTIGO="indexador-pncp"
 REQ_POR_S="${REQ_POR_S:-2}"
+CONCORRENCIA="${CONCORRENCIA:-1}"   # tarefas ao mesmo tempo por pista (1–4); o ritmo é o REQ_POR_S
 CAMPANHA_PADRAO="${CAMPANHA:-nacional-2026-11}"   # o serviço cria o plano de cada dia novo nela
 
 imagem() {
@@ -65,7 +66,7 @@ case "${1:-}" in
     docker run -d --name "$NOME" --restart unless-stopped --env-file "$AMBIENTE_ENV" \
       --read-only --tmpfs /tmp:size=32m --memory 256m \
       --log-opt max-size=10m --log-opt max-file=3 \
-      "$IMG" python -m src.precos.pncp_integral run --req-por-s "$REQ_POR_S" \
+      "$IMG" python -m src.precos.pncp_integral run --req-por-s "$REQ_POR_S" --concorrencia "$CONCORRENCIA" \
       --campanha "$CAMPANHA_PADRAO" >/dev/null
     sleep 20
     docker ps -a --filter "name=^${NOME}$" --format '{{.Names}} | {{.Image}} | {{.Status}}'

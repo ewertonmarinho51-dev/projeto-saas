@@ -22,6 +22,10 @@ AMBIENTES = ("development", "test", "staging", "production")
 AMBIENTES_PROTEGIDOS = ("staging", "production")
 
 _VERDADEIRO = ("1", "true", "on", "sim", "yes")
+# Itens do lote em paralelo: o padrão é o valor medido; o máximo protege o
+# VPS de 1 vCPU e as fontes públicas de um valor digitado errado.
+COLETA_PARALELO_PADRAO = 1
+COLETA_PARALELO_MAXIMO = 8
 
 
 class ConfiguracaoInvalida(RuntimeError):
@@ -77,6 +81,14 @@ class Configuracao:
     # Vazia = o editor abre e lê, e salvar/aprovar respondem 503 sem tocar o
     # banco. Nunca vai ao domínio fora de `escrita_documental`.
     documentos_escrita_chave: str = field(default="", repr=False)
+    # Itens do lote de cotação processados AO MESMO TEMPO no worker
+    # (28/11/2026). Cada item é quase só espera de rede; o teto por fonte
+    # protege as fontes públicas (Compras.gov, PNCP). Medido antes de subir:
+    # docs/pesquisa-precos-2026-11/E_ESTABILIDADE_E_PARALELO.md.
+    coleta_paralelo: int = 1
+    # ADR-012: chave da Admin API do Auth usada SÓ para abrir a sessão
+    # própria do lote. Em produção é a mesma `auth_admin_chave`.
+    sessao_lote_chave: str = field(default="", repr=False)
 
     @property
     def jwt_emissor(self) -> str:
@@ -229,6 +241,18 @@ def carregar(ambiente: dict[str, str] | None = None) -> Configuracao:
     if admin and not admin.startswith("sb_secret_"):
         raise ConfiguracaoInvalida("GOVCONECT_AUTH_ADMIN_KEY precisa ser uma chave sb_secret_.")
 
+    # ADR-012: a sessão própria do lote usa a MESMA chave da Admin API do
+    # Auth. Só a pilha descartável do CI (APP_ENV=test E pedido explícito)
+    # pode dar outra — o JWT legado dela —, sem ligar a gestão de usuários
+    # do E2E, que prova a tela SEM a chave.
+    sessao_lote = admin
+    pilha = _ler(env, "GOVCONECT_PILHA_SESSAO_LOTE_KEY")
+    if pilha:
+        if not (nome_ambiente == "test" and _ler(env, "GOVCONECT_PILHA_DESCARTAVEL") == "1"):
+            raise ConfiguracaoInvalida(
+                "GOVCONECT_PILHA_SESSAO_LOTE_KEY só existe na pilha descartável do CI.")
+        sessao_lote = pilha
+
     documental = _ler(env, "GOVCONECT_DOCUMENTOS_ESCRITA_KEY")
     if documental and documental == admin:
         # Uma chave, um uso (ADR-010): a da Admin API do Auth não serve aqui.
@@ -240,6 +264,14 @@ def carregar(ambiente: dict[str, str] | None = None) -> Configuracao:
         # APP_ENV=test explícito: ambiente ausente vira development, e não vale.
         raise ConfiguracaoInvalida(
             "GOVCONECT_DOCUMENTOS_ESCRITA_KEY precisa ser uma chave sb_secret_.")
+
+    try:
+        paralelo = int(_ler(env, "GOVCONECT_COLETA_PARALELO") or COLETA_PARALELO_PADRAO)
+    except ValueError:
+        raise ConfiguracaoInvalida("GOVCONECT_COLETA_PARALELO precisa ser inteiro.") from None
+    if not 1 <= paralelo <= COLETA_PARALELO_MAXIMO:
+        raise ConfiguracaoInvalida(
+            f"GOVCONECT_COLETA_PARALELO fora de 1–{COLETA_PARALELO_MAXIMO}.")
 
     contas = [c.strip().lower() for c in _ler(env, "GOVCONECT_WORDCRAFT_WORKSPACE_CONTAS").split(",") if c.strip()]
     for conta in contas:
@@ -263,4 +295,5 @@ def carregar(ambiente: dict[str, str] | None = None) -> Configuracao:
                         wordcraft_workspace=_ler(env, "GOVCONECT_WORDCRAFT_WORKSPACE").lower()
                         in _VERDADEIRO,
                         wordcraft_contas=frozenset(contas),
-                        documentos_escrita_chave=documental)
+                        documentos_escrita_chave=documental, coleta_paralelo=paralelo,
+                        sessao_lote_chave=sessao_lote)

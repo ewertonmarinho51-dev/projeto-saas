@@ -1375,6 +1375,38 @@ def parar_limpo(fila: Fila, dono: str, sair: Callable[[int], None] = os._exit):
     return tratar
 
 
+# Tarefas ao mesmo tempo por pista (28/11/2026). Cada tarefa é quase só
+# espera de rede (1–3 s por página), e a pista fazia uma chamada por vez: o
+# orçamento de req/s do host ficava ocioso. Com N executores por pista o
+# LIMITADOR (um por processo, por host) continua mandando no ritmo: a
+# concorrência esconde a latência, não aumenta a carga na fonte. O teto
+# protege o banco (cada executor tem a sua conexão) e o VPS de 1 vCPU.
+CONCORRENCIA_MAXIMA = 4
+
+
+def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
+                  campanha: str | None, req_por_s_lote: float, concorrencia: int = 1,
+                  novo_banco: Callable[[], tuple] | None = None) -> list[Servico]:
+    """As pistas do serviço, cada uma com `concorrencia` executores. O
+    primeiro executor usa o banco recebido; os demais, um cliente próprio
+    (threads não dividem conexão). Só UM executor planeja o dia."""
+    if not 1 <= concorrencia <= CONCORRENCIA_MAXIMA:
+        raise ValueError(f"concorrência fora de 1–{CONCORRENCIA_MAXIMA}")
+    servicos: list[Servico] = []
+    for n, fontes in enumerate(PISTAS):
+        for k in range(concorrencia):
+            primeiro = n == 0 and k == 0
+            fila_p, armazem_p = (fila, armazem) if primeiro or novo_banco is None                 else novo_banco()
+            http = ClienteHttp(limitador)
+            servicos.append(Servico(
+                fila=fila_p, armazem=armazem_p, dono=dono, fontes_da_pista=fontes,
+                lote=ComprasGovLote(http) if "comprasgov_lote" in fontes else None,
+                pncp=PncpItemAItem(http) if "comprasgov_lote" not in fontes else None,
+                campanha=campanha if primeiro else None,
+                req_por_s=req_por_s_lote if "comprasgov_lote" in fontes else None))
+    return servicos
+
+
 def rodar_pistas(servicos: list[Servico]) -> None:
     threads = [threading.Thread(target=s.rodar, name="+".join(s.fontes), daemon=True)
                for s in servicos]
@@ -1510,6 +1542,9 @@ def main(argv=None) -> int:
     s.add_argument("--req-por-s", type=float, default=1.0)
     s.add_argument("--campanha", default=None,
                    help="cria sozinho o plano de cada dia novo nesta campanha")
+    s.add_argument("--concorrencia", type=int, default=1,
+                   help="tarefas AO MESMO TEMPO por pista (1–%d); o ritmo por host "
+                        "continua o do limitador" % CONCORRENCIA_MAXIMA)
     s.add_argument("--req-por-s-lote", type=float, default=2.0,
                    help="orçamento do Compras.gov (medido sem 429 a 2 req/s, 14/11/2026); "
                         "o PNCP segue o `req_por_s` do controle")
@@ -1558,17 +1593,9 @@ def main(argv=None) -> int:
     if a.acao == "run":
         limitador = Limitador(a.req_por_s)
         dono = f"{socket.gethostname()}:{os.getpid()}"
-        servicos = []
-        for n, fontes in enumerate(PISTAS):
-            # um cliente de banco por pista (threads não dividem conexão)
-            fila_p, armazem_p = (fila, armazem) if n == 0 else _fila_do_banco()
-            http = ClienteHttp(limitador)
-            servicos.append(Servico(
-                fila=fila_p, armazem=armazem_p, dono=dono, fontes_da_pista=fontes,
-                lote=ComprasGovLote(http) if "comprasgov_lote" in fontes else None,
-                pncp=PncpItemAItem(http) if "comprasgov_lote" not in fontes else None,
-                campanha=a.campanha if n == 0 else None,
-                req_por_s=a.req_por_s_lote if "comprasgov_lote" in fontes else None))
+        servicos = montar_pistas(fila, armazem, limitador, dono=dono, campanha=a.campanha,
+                                 req_por_s_lote=a.req_por_s_lote,
+                                 concorrencia=a.concorrencia, novo_banco=_fila_do_banco)
         if a.uma_vez:
             for servico in servicos:
                 servico.rodar(uma_vez=True)

@@ -415,7 +415,10 @@ jobs:
           e = json.load(open(os.environ["GOVCONECT_E2E_ESTADO"]))
           print("PILHA_URL=" + e["url"])
           print("PILHA_ANON=" + e["anon"])
+          print("PILHA_SERVIDOR=" + e["servidor"])
           PY
+          # a chave DESCARTÁVEL da pilha não aparece no log
+          echo "::add-mask::$(python -c 'import json,os;print(json.load(open(os.environ["GOVCONECT_E2E_ESTADO"]))["servidor"])')"
       - name: Subir a API
         working-directory: apps/api
         shell: bash
@@ -427,6 +430,7 @@ jobs:
             GOVCONECT_LIMITE_POR_MINUTO=10000 \
             PRICE_RESEARCH_ENABLED=1 REDIS_URL=redis://127.0.0.1:6379/0 GOVCONECT_FONTES_COLETA=indice \
             GOVCONECT_GOVERNANCA_ESCRITA=1 GOVCONECT_GOVBOT=1 GOVCONECT_WORDCRAFT_WORKSPACE=1 \
+            GOVCONECT_PILHA_DESCARTAVEL=1 GOVCONECT_PILHA_SESSAO_LOTE_KEY="$PILHA_SERVIDOR" \
             OPENAI_API_KEY=motor-falso-do-ci OPENAI_MODEL=modelo-falso \
             OMNIROUTE_ENABLED=1 OMNIROUTE_BASE_URL=http://127.0.0.1:8099/v1 \
             nohup python -m uvicorn govconect_api.asgi:app --host 127.0.0.1 --port 8000 \

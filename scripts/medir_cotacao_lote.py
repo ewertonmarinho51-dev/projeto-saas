@@ -89,6 +89,8 @@ def main() -> int:
     ap.add_argument("--lote", required=True)
     ap.add_argument("--recorte", required=True)
     ap.add_argument("--saida", default="")
+    ap.add_argument("--paralelo", type=int, default=1,
+                    help="itens por passo, ao mesmo tempo (o mesmo do worker)")
     ap.add_argument("--offline", action="store_true",
                     help="só o recorte: consulta ausente vira falha da fonte")
     args = ap.parse_args()
@@ -100,7 +102,21 @@ def main() -> int:
     from src.precos import repositorio as repo
     from src.precos.compras_gov import ComprasGovAdapter
     from src.precos.pncp_nacional import PNCPNacional
-    from tests.conftest import ClientePrecosFalso
+    from tests.conftest import ClientePrecosFalso, TabelaPrecosFalsa
+
+    # O banco falso das provas não é feito para threads: com o lote em
+    # paralelo, cada operação dele passa por uma trava (o banco real é
+    # concorrente; aqui só se mede a rede das fontes).
+    import threading
+
+    _trava = threading.Lock()
+    _execute = TabelaPrecosFalsa.execute
+
+    def _execute_travado(self):
+        with _trava:
+            return _execute(self)
+
+    TabelaPrecosFalsa.execute = _execute_travado
 
     lote = json.loads(Path(args.lote).read_text(encoding="utf-8"))
     cliente = ClientePrecosFalso()
@@ -132,8 +148,9 @@ def main() -> int:
     while True:
         t0 = time.monotonic()
         resultados, restantes = cotacoes.pesquisar_em_lote(
-            ctx, cid, modo="automatico", tamanho=1, item_ids=ids,
-            ja_tentados=tentados, fontes=fontes)
+            ctx, cid, modo="automatico", tamanho=max(1, args.paralelo), item_ids=ids,
+            ja_tentados=tentados, fontes=fontes,
+            **({"paralelo": args.paralelo} if args.paralelo > 1 else {}))
         for r in resultados:
             item = repo.obter_item(r.item_id)
             refs = repo.listar_referencias(r.item_id)
@@ -148,6 +165,7 @@ def main() -> int:
                 "pronto": pronto, "preco": item.get("preco_estimado"),
                 "na_cesta": len(cesta), "elegiveis": r.elegiveis, "brutas": r.brutas,
                 "cv": barreira.get("cv_exibicao"), "segundos": round(time.monotonic() - t0, 1),
+                "ocorrencias": [str(o)[:160] for o in (r.ocorrencias or [])][:6],
                 "cesta": [{"fonte": l["fonte_id"], "id": l["id_externo"],
                            "descricao": l["descricao_original"][:120],
                            "unidade": l["unidade_original"],
@@ -174,6 +192,10 @@ def main() -> int:
         "itens": len(lote["itens"]), "processados": len(linhas),
         "prontos": prontos, "taxa": round(prontos / max(1, len(lote["itens"])), 3),
         "desfechos": desfechos, "primeira_proposta_s": primeira,
+        "paralelo": args.paralelo,
+        "falhas_de_fonte": sum(1 for l in linhas for o in l["ocorrencias"]
+                               if "HTTP" in o or "não respondeu" in o),
+        "http_429": sum(1 for l in linhas for o in l["ocorrencias"] if "429" in o),
         "duracao_s": round(time.monotonic() - inicio, 1),
         "chamadas_rede": {f.fonte.id: f.chamadas for f in fontes},
         "recorte": {"da_rede": recorte.da_rede, "do_recorte": recorte.do_recorte},

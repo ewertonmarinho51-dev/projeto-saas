@@ -439,3 +439,55 @@ Riscos aceitos:
 **Para ligar:** o operador cria a chave no painel do Supabase e a grava em
 `/etc/govdocs/api.env`; reinicia a `api`. Revogar a chave desliga a gravação
 na interface nova sem afetar o Streamlit nem a Admin API.
+
+## ADR-012 — Sessão própria do lote de cotação (extensão estreita da ADR-010)
+
+**Status:** Aceita em 28/11/2026, sob a priorização do operador ("a cotação
+deve continuar com o navegador fechado, a internet instável ou a sessão
+expirada").
+
+**Contexto, medido em produção.** O worker rodava o lote com o token do
+usuário (ADR-004), que vence em 1 h. Na cotação real de 383 itens
+(`505b4321`), todos os lotes de 9 a 27/11 pararam entre 22 e 34 itens:
+`SESSION_EXPIRED` quando o worker viu o prazo chegando, e
+`DATABASE_UNAVAILABLE` quando o token venceu no meio do item e o 401 foi
+tratado como banco fora (27/11, `e14ed832` e `89cf6e14`). A retomada
+dependia da tela aberta. Além disso, o Celery mata a tarefa em 1 h
+(`task_time_limit`): um lote longo ficava `running` sem ninguém.
+
+**Decisão.**
+1. Ao pedir um LOTE, a API abre uma sessão NOVA do Auth para a PRÓPRIA conta
+   cujo token acabou de verificar (`AdminDoAuth.sessao_do_lote`): link
+   mágico gerado pela Admin API e trocado no MESMO método pela sessão, no
+   endpoint público `verify` com a chave publicável. O link nunca é
+   devolvido, enviado nem registrado; a sessão aberta é conferida (`user.id`
+   igual à conta pedida). É a mesma chave da ADR-010 (`GOVCONECT_AUTH_ADMIN_KEY`),
+   com uma quinta capacidade; nada mais muda nela.
+2. O RLS continua sendo o do usuário: o job lê e grava com um token DO
+   usuário. Nenhuma credencial de servidor chega ao worker nem ao domínio.
+3. O par de tokens do job mora no Redis interno (mesma confiança do aviso da
+   fila, ADR-004/007), chave por job, com prazo de 12 h. O worker renova o
+   token de acesso 5 min antes de vencer e grava o par novo ANTES de usá-lo.
+   No fim do lote a sessão é encerrada no Auth (`logout?scope=local`) e
+   apagada do cofre.
+4. O lote roda em fatias de 45 min com continuação na fila; uma trava com
+   batimento garante um executor por job; falha recuperável (banco, rede,
+   Auth, 429/5xx) devolve o lote à fila com espera e não o encerra; um
+   zelador no worker retoma o lote parado sem executor.
+5. "Sair" no navegador passa a encerrar só a sessão daquele navegador
+   (`signOut({scope: "local"})`). Trocar a senha continua encerrando todas
+   (`global`), e com elas a do lote: o lote para com `SESSION_REVOKED`.
+   Conta bloqueada também não renova.
+
+**Sem a chave ou sem Redis:** o lote roda como antes (token do pedido), e a
+tela não promete que dá para fechar o navegador (`continua_sem_navegador`).
+
+**Riscos aceitos.** O token de renovação do job, no Redis, vale até 12 h
+para AQUELA conta: quem ler o Redis com a senha dele age como o usuário, como
+já valia para o token de acesso no aviso (ADR-004). A sessão aparece na lista
+de sessões do usuário no Auth enquanto o lote roda.
+
+**Provas.** `apps/api/tests/test_sessao_lote.py` (relógio controlado, mutação
+conferida), `apps/api/tests_rls/test_rls_sessao_lote.py` (GoTrue e PostgREST
+reais: sessão da própria conta, renovação, "Sair" não derruba, troca de senha
+derruba, fim encerra), `apps/web/e2e/cotacao-sem-navegador.spec.ts`.

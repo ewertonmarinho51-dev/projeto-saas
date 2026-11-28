@@ -29,6 +29,7 @@ descrição é feita aqui, sobre o que a janela devolveu.
 from __future__ import annotations
 
 import json
+import threading
 import time
 import unicodedata
 import urllib.error
@@ -59,6 +60,12 @@ FONTE_ITENS = Fonte(
 TENTATIVAS = 3
 RECUO_INICIAL_S = 1.0
 TIMEOUT_S = 30
+# Chamadas SIMULTÂNEAS ao Compras.gov no processo (28/11/2026): o lote passou
+# a processar itens em paralelo, e sem teto N itens virariam N rajadas na
+# fonte pública. O valor é o medido sem 429 nem aumento de latência
+# (docs/pesquisa-precos-2026-11/E_ESTABILIDADE_E_PARALELO.md).
+SIMULTANEAS = 4
+_VAGAS = threading.BoundedSemaphore(SIMULTANEAS)
 
 # Busca pela DESCRIÇÃO: quantos grupos do catálogo (PDM) consultar. Uma
 # página de 500 compras por PDM sai em ~1,6 s (medido em 14/10/2026: 180
@@ -152,7 +159,9 @@ class ComprasGovAdapter(FontePesquisaPreco):
         for tentativa in range(1, TENTATIVAS + 1):
             try:
                 resultado.chamadas += 1
-                dados = json.loads(self._abrir(url))
+                with _VAGAS:
+                    bruto = self._abrir(url)
+                dados = json.loads(bruto)
                 self._memoria[url] = dados
                 return dados
             except urllib.error.HTTPError as erro:

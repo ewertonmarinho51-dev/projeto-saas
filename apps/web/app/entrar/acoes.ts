@@ -44,8 +44,11 @@ export async function entrar(_anterior: EstadoDoLogin, form: FormData): Promise<
 
 export async function sair(form?: FormData) {
   const supabase = await criarClienteServidor();
-  // Encerra a sessão no Auth (revoga o refresh) e limpa os cookies.
-  await supabase.auth.signOut();
+  // Encerra ESTA sessão no Auth (revoga o refresh dela) e limpa os cookies.
+  // `local`, não o padrão `global`: sair do navegador não pode derrubar a
+  // sessão própria de um lote de cotação em andamento (ADR-012). Trocar a
+  // senha continua encerrando todas (`conta/senha`).
+  await supabase.auth.signOut({ scope: "local" });
   // Trocar de conta no meio de um link profundo: o destino sobrevive à
   // saída, e passa pela mesma validação do login.
   const proximo = destinoSeguro(form?.get("proximo"));

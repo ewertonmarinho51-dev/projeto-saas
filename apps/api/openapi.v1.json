@@ -3260,6 +3260,11 @@
             ],
             "title": "Concluido Em"
           },
+          "continua_sem_navegador": {
+            "default": false,
+            "title": "Continua Sem Navegador",
+            "type": "boolean"
+          },
           "criado_em": {
             "title": "Criado Em",
             "type": "string"

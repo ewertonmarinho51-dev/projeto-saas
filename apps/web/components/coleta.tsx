@@ -16,6 +16,7 @@ const SEM_REFERENCIA = "sem_referencia_compativel";
 /** A causa; a tela acrescenta como retomar (exceto IMMUTABLE, que não retoma). */
 const FALHAS: Record<string, string> = {
   SESSION_EXPIRED: "A coleta parou porque sua sessão estava terminando.",
+  SESSION_REVOKED: "A coleta parou porque a sessão foi encerrada (senha trocada ou conta bloqueada).",
   IMMUTABLE: "Esta pesquisa já foi aplicada ou arquivada e não recebe nova coleta.",
   DATABASE_UNAVAILABLE: "O banco não respondeu durante a coleta.",
   QUEUE_UNAVAILABLE: "A coleta não chegou a começar.",
@@ -209,7 +210,12 @@ function PainelDoLote({
         state="run"
         data-job="running"
         title="Pesquisando preços"
-        description={erro ?? "A coleta continua em segundo plano — você pode navegar pelo sistema e voltar depois."}
+        description={
+          erro ??
+          (job.continua_sem_navegador
+            ? "A coleta continua no servidor — você pode fechar o navegador e voltar depois; o progresso fica salvo."
+            : "A coleta continua em segundo plano — você pode navegar pelo sistema e voltar depois.")
+        }
         done={job.feitos}
         total={job.total}
         meta={job.total > 0 ? <>Faltam <b>{faltam}</b> {faltam === 1 ? "item" : "itens"}</> : "Contando os itens"}
