@@ -424,7 +424,11 @@ def revisar(pesquisa_id: str, motivo: str = "") -> str:
 # paralelo, sem teto, N itens seriam N consultas pesadas ao mesmo tempo no
 # banco que atende todos os usuários. Vale também para a conferência de
 # novidades na largada do lote.
-INDICE_PNCP_SIMULTANEAS = 2
+# 29/11/2026: com a 0057 (busca na tabela enxuta) a RPC caiu para 435 ms de
+# média a frio e 1,5 s no pior caso (P95 1,2 s; 546 ms com o importador
+# rodando), medidos em produção como `authenticated`. O teto de 2 virou o
+# gargalo do lote (paralelo 4): passa a acompanhar o paralelo do lote.
+INDICE_PNCP_SIMULTANEAS = 4
 _VAGAS_INDICE_PNCP = __import__("threading").BoundedSemaphore(INDICE_PNCP_SIMULTANEAS)
 
 
