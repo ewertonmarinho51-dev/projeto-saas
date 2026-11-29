@@ -1268,3 +1268,84 @@ def test_pausa_vence_a_cotacao():
     fila.ajustar_controle(cotacoes_ativas=1, saude=_saude(banco_bytes=8 * GB))
     reg, _ = _regulador(fila, sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
     assert reg.executores() == 0
+
+
+# ---------------------------------------------------------------------------
+# Idas ao banco por tarefa (29/11/2026: 10,4 s por contratação, só 3,2 s de
+# trabalho): liderar e ler o controle não se repetem a cada tarefa, e a pista
+# do PNCP reserva três por vez
+# ---------------------------------------------------------------------------
+class _FilaContada(pi.FilaEmMemoria):
+    def __init__(self):
+        super().__init__()
+        self.idas = {"liderar": 0, "controle": 0, "reservar": 0}
+
+    def liderar(self, dono, lease_s):
+        self.idas["liderar"] += 1
+        return super().liderar(dono, lease_s)
+
+    def controle(self):
+        self.idas["controle"] += 1
+        return super().controle()
+
+    def reservar(self, dono, fontes, limite, lease_s):
+        self.idas["reservar"] += 1
+        return super().reservar(dono, fontes, limite, lease_s)
+
+
+def _contratacoes(fila, n):
+    fila.criar([{"campanha": "c", "fonte": "pncp_contratacao", "prioridade": 1,
+                 "particao": f"{i:014d}-1-{i:06d}/2026"} for i in range(n)])
+
+
+def test_pista_do_pncp_reserva_tres_e_nao_repete_liderar_nem_controle(monkeypatch):
+    fila = _FilaContada()
+    _contratacoes(fila, 9)
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
+    relogio = [0.0]
+    [*_, pncp] = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
+                                  req_por_s_lote=1000)
+    pncp.relogio = lambda: relogio[0]
+    feitas = 0
+    for _ in range(3):
+        feitas += pncp.passo()
+        relogio[0] += 5
+    assert feitas == 9
+    assert fila.idas == {"liderar": 1, "controle": 1, "reservar": 3}
+
+
+def test_lideranca_e_controle_relidos_quando_vencem(monkeypatch):
+    fila = _FilaContada()
+    _contratacoes(fila, 2)
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
+    relogio = [0.0]
+    servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
+                         fontes_da_pista=("pncp_contratacao",), relogio=lambda: relogio[0])
+    servico.passo()
+    relogio[0] += pi.LEASE_S / 3 + 1
+    servico.passo()
+    assert fila.idas["liderar"] == 2 and fila.idas["controle"] == 2
+
+
+def test_pausa_vale_em_ate_trinta_segundos_e_retomar_na_hora(monkeypatch):
+    fila = _FilaContada()
+    _contratacoes(fila, 5)
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
+    relogio = [0.0]
+    servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
+                         fontes_da_pista=("pncp_contratacao",), relogio=lambda: relogio[0])
+    assert servico.passo() == 1
+    fila.ajustar_controle(pausado=True)
+    relogio[0] += 31
+    assert servico.passo() == 0
+    fila.ajustar_controle(pausado=False)
+    assert servico.passo() == 1                      # sem esperar o cache
+
+
+def test_lider_perdido_nao_trabalha_mesmo_com_cache():
+    fila = pi.FilaEmMemoria()
+    _contratacoes(fila, 1)
+    assert fila.liderar("outro", 600)
+    servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
+                         fontes_da_pista=("pncp_contratacao",))
+    assert servico.passo() == 0

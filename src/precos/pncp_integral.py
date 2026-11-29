@@ -1588,7 +1588,16 @@ class Servico:
     req_por_s: float | None = None   # orçamento próprio; None = o do controle
     regulador: "Regulador | None" = None   # controle adaptativo (cotação x madrugada)
     executor: int = 0                # posição deste executor na pista (0 = o primeiro)
+    # idas ao banco por tarefa (29/11/2026: 345 contratações/h, 10,4 s cada, só
+    # 3,2 s de trabalho; o resto era liderar + controle + reservar UMA, por
+    # HTTPS, a cada tarefa): reserva em lote, liderança renovada a cada terço
+    # do lease, controle em cache
+    reserva: int = 1                 # tarefas por reserva
+    controle_s: float = 30.0         # cache do controle (pausa vale em ≤ 30 s)
+    relogio: Callable[[], float] = time.monotonic
     _planejado_em: date | None = None
+    _lider_ate: float = float("-inf")
+    _controle: tuple = (float("-inf"), {})
 
     @property
     def fontes(self) -> list[str]:
@@ -1617,11 +1626,29 @@ class Servico:
               "novas": novas})
         return novas
 
+    def _liderar(self) -> bool:
+        agora = self.relogio()
+        if agora < self._lider_ate:
+            return True
+        if not self.fila.liderar(self.dono, LEASE_S):
+            self._lider_ate = float("-inf")
+            return False
+        self._lider_ate = agora + LEASE_S / 3
+        return True
+
+    def _ler_controle(self) -> dict:
+        lido_em, controle = self._controle
+        # pausado, relê sempre: retomar vale na hora; só a pausa espera o cache
+        if controle.get("pausado") or self.relogio() - lido_em >= self.controle_s:
+            controle = self.fila.controle()
+            self._controle = (self.relogio(), controle)
+        return controle
+
     def passo(self) -> int:
         """Um ciclo: liderar, reservar, executar. Devolve tarefas executadas."""
-        if not self.fila.liderar(self.dono, LEASE_S):
+        if not self._liderar():
             return 0
-        controle = self.fila.controle()
+        controle = self._ler_controle()
         if controle.get("pausado"):
             return 0
         self.planejar()
@@ -1640,7 +1667,7 @@ class Servico:
                 for http in self._http():
                     http.limitador.definir_ritmo(host, float(ritmo))
         feitas = 0
-        for tarefa in self.fila.reservar(self.dono, self.fontes, 1, LEASE_S):
+        for tarefa in self.fila.reservar(self.dono, self.fontes, max(1, self.reserva), LEASE_S):
             try:
                 executar(tarefa, lote=self.lote, armazem=self.armazem, fila=self.fila,
                          pncp=self.pncp)
@@ -1692,6 +1719,7 @@ def parar_limpo(fila: Fila, dono: str, sair: Callable[[int], None] = os._exit):
 # concorrência esconde a latência, não aumenta a carga na fonte. O teto
 # protege o banco (cada executor tem a sua conexão) e o VPS de 1 vCPU.
 CONCORRENCIA_MAXIMA = 4
+RESERVA_PNCP = 3       # 3 × ~6 s de contratação ≪ lease de 600 s
 
 
 def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
@@ -1715,6 +1743,9 @@ def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
                 pncp=PncpItemAItem(http) if "comprasgov_lote" not in fontes else None,
                 campanha=campanha if primeiro else None,
                 req_por_s=req_por_s_lote if "comprasgov_lote" in fontes else None,
+                # o dia do Compras.gov é longo (milhares de compras): um por vez;
+                # a contratação do PNCP é curta (3 chamadas): três por reserva
+                reserva=1 if "comprasgov_lote" in fontes else RESERVA_PNCP,
                 regulador=regulador, executor=k))
     return servicos
 
