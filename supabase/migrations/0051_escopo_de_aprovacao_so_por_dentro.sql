@@ -1,5 +1,8 @@
 -- ## 0051 — A resolução de escopo de aprovação deixa de ser RPC pública
--- ## ESTADO: aplicável; NÃO aplicada em produção ainda.
+-- ## ESTADO: APLICADA em produção em 29/11/2026 como
+-- ##   `m0051_escopo_de_aprovacao_so_por_dentro` (20261129042017), depois da 0052
+-- ##   (independentes: objetos distintos). Medido: `authenticated` sem EXECUTE,
+-- ##   `service_role` e o dono de `registrar_evento_governanca` com EXECUTE.
 -- ## ENSAIO: CI (`tests/test_migracao_0051.py`, PostgreSQL).
 --
 -- O ACHADO (27/11/2026, revisão de segurança + `get_advisors` do Supabase)

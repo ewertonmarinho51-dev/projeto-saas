@@ -1,6 +1,9 @@
 -- ## 0053 — Índice do PNCP: data de resultado impossível corrigida, com o original preservado
--- ## ESTADO: aplicável. NÃO aplicada em produção (registrar aqui data e nome
--- ##   `m0053_precos_pncp_data_resultado_plausivel` quando for).
+-- ## ESTADO: APLICADA em produção em 29/11/2026 como
+-- ##   `m0053_precos_pncp_data_resultado_plausivel`. Medido: 245 linhas corrigidas
+-- ##   (135 de 1858, 62 de 1900, 46 de 04/12/2026 — futura —, 1 de 2027, 1 de 8202),
+-- ##   todas com `dataInclusao`; 0 impossíveis depois; total (957.457) e vigentes
+-- ##   (957.142) inalterados.
 --
 -- O ACHADO (29/11/2026, produção)
 --   199 resultados com `data_resultado` impossível: 135 em 1858-11-17 (uma

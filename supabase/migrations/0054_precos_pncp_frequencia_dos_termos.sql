@@ -1,6 +1,9 @@
 -- ## 0054 — Frequência das palavras do índice do PNCP visível à busca de quem chama
--- ## ESTADO: aplicável. NÃO aplicada em produção (registrar aqui data e nome
--- ##   `m0054_precos_pncp_frequencia_dos_termos` quando for).
+-- ## ESTADO: APLICADA em produção em 29/11/2026 como
+-- ##   `m0054_precos_pncp_frequencia_dos_termos`; ANALYZE rodado à parte (8.209
+-- ##   palavras ranqueadas). 20 buscas reais como `authenticated`, desde 2025-11-29:
+-- ##   antes média 5.511 ms, P95 11.594; depois, frio, média 3.064, P95 9.597;
+-- ##   quente, média 86, P95 210. O que sobra é leitura de disco (linha larga).
 --
 -- O ACHADO (29/11/2026, produção, logo depois da 0052)
 --   A 0052 escolhe os termos RAROS pela estatística da coluna
@@ -17,7 +20,18 @@
 --     (lexema, frequência) SÓ da coluna `busca` de `precos_pncp_resultados`;
 --   * a 0052 passa a ler daí;
 --   * a estatística da coluna sobe para 1000 (≈10 mil palavras ranqueadas em vez
---     de ≈1 mil), e a coluna é reanalisada.
+--     de ≈1 mil).
+--
+-- O ANALYZE FICA FORA DESTA MIGRAÇÃO (29/11/2026, medido em produção)
+--   Com alvo 1000 ele amostra 300 mil linhas de uma tabela de 2,2 GB e passou
+--   dos 2 minutos de `statement_timeout` da aplicação de migração: a
+--   transação inteira voltou atrás. Ele não muda nada do que esta migração
+--   afirma (a busca funciona com a estatística que houver; só escolhe melhor
+--   com mais palavras), então roda depois, à parte:
+--     set statement_timeout = '15min';
+--     analyze public.precos_pncp_resultados (busca);
+--   Se não rodar, o autovacuum faz o mesmo na próxima análise automática,
+--   já com o alvo novo.
 --
 -- POR QUE O DEFINER NÃO ABRE NADA
 --   * a tabela já é legível por inteiro por `authenticated` (política
@@ -30,7 +44,6 @@
 --   * a largura da linha e a escala (ver docs/precos-escala/PROGRESSO.md).
 
 alter table public.precos_pncp_resultados alter column busca set statistics 1000;
-analyze public.precos_pncp_resultados (busca);
 
 create or replace function public.precos_pncp_frequencias()
 returns table (lexema text, frequencia real)
