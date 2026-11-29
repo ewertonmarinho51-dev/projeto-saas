@@ -1403,3 +1403,25 @@ def test_concorrencia_ate_oito():
     with pytest.raises(ValueError):
         pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
                          req_por_s_lote=1, concorrencia=9)
+
+
+def test_limitador_volta_ao_ritmo_em_poucos_sucessos_depois_de_rajada():
+    """29/11/2026: depois de 429 em rajada o intervalo ficava em 60 s e voltava
+    10% por sucesso (meia hora a 1 chamada/min). Teto de 15 s; volta à metade."""
+    lim = pi.Limitador(3.0, dormir=lambda s: None)
+    for _ in range(10):
+        lim.respeitar("pncp.gov.br", 0)
+    assert lim.intervalo("pncp.gov.br") == pi.Limitador.INTERVALO_MAXIMO_S
+    sucessos = 0
+    while lim.intervalo("pncp.gov.br") > lim.base:
+        lim.sucesso("pncp.gov.br")
+        sucessos += 1
+    assert sucessos <= 6
+
+
+def test_retry_after_longo_continua_obedecido_mesmo_com_teto_do_intervalo():
+    esperas, relogio = [], [0.0]
+    lim = pi.Limitador(1.0, relogio=lambda: relogio[0], dormir=esperas.append)
+    lim.respeitar("h", 120)
+    lim.aguardar("h")
+    assert esperas[-1] >= 119 and lim.intervalo("h") <= pi.Limitador.INTERVALO_MAXIMO_S
