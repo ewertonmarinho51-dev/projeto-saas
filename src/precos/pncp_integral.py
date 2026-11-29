@@ -127,16 +127,24 @@ class Limitador:
             return vez - agora
         return 0.0
 
+    # 29/11/2026, produção: o intervalo dobrava até 60 s e voltava só 10% por
+    # sucesso — depois de uma rajada de 429 a pista do PNCP levava mais de
+    # meia hora para sair de 1 chamada/min (contratações passavam do lease).
+    # O que o servidor pede vem no Retry-After (`_proxima`, obedecido à
+    # parte); o intervalo próprio é só cautela: teto de 15 s e volta à
+    # metade a cada sucesso.
+    INTERVALO_MAXIMO_S = 15.0
+
     def respeitar(self, host: str, espera_s: float) -> None:
         with self._trava:
             self._proxima[host] = max(self._proxima.get(host, 0.0),
                                       self._relogio() + espera_s)
-            self._intervalo[host] = min(self.intervalo(host) * 2, 60.0)
+            self._intervalo[host] = min(self.intervalo(host) * 2, self.INTERVALO_MAXIMO_S)
 
     def sucesso(self, host: str) -> None:
         with self._trava:
             self._intervalo[host] = max(self._base_host.get(host, self.base),
-                                        self.intervalo(host) * 0.9)
+                                        self.intervalo(host) * 0.5)
 
 
 def _abrir(url: str, timeout: float = 90.0) -> tuple[int, dict, bytes]:
