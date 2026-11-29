@@ -64,7 +64,7 @@ case "${1:-}" in
     docker stop -t 30 "$NOME" >/dev/null 2>&1 || true
     docker rm -f "$NOME" >/dev/null 2>&1 || true
     docker run -d --name "$NOME" --restart unless-stopped --env-file "$AMBIENTE_ENV" \
-      --read-only --tmpfs /tmp:size=32m --memory 256m \
+      --read-only --tmpfs /tmp:size=32m --memory 768m \
       --log-opt max-size=10m --log-opt max-file=3 \
       "$IMG" python -m src.precos.pncp_integral run --req-por-s "$REQ_POR_S" --concorrencia "$CONCORRENCIA" \
       --campanha "$CAMPANHA_PADRAO" >/dev/null
