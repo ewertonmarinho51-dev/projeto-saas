@@ -89,6 +89,18 @@ infraestrutura paga.
 - 29/11 — **rendimento medido**: Compras.gov ≈ 5.250 linhas/dia (1.364 dias pendentes ≈ 7 M linhas); PNCP ≈ 4,5 linhas/contratação (86 mil pendentes ≈ 0,4 M + o que as 20 mil partições de descoberta acharem). Destino ≈ 8–12 M linhas.
 - 29/11 — **disco** (decisão de custo do dono): `bruto` já comprimido (pglz 1.926 → 1.359 B); lz4 não ganha. Ele repete por item os dados da contratação (`unidadeOrgao`, `orgaoEntidade`… ≈ 450 B) e a descrição (≈ 170 B). Normalizar corta ≈ 40% da larga sem perder rastreabilidade. Sem isso, ~10 M linhas ≈ 24 GB: acima dos 8 GB incluídos (excedente do Pro ≈ US$ 0,125/GB/mês). O regulador pausa a 85% de 8 GB até o dono decidir.
 
+- 29/11 — **bancada 5/10/20 M** (frio, Postgres 17, 1 GB, datas uniformes 2023–2026 → janela de 12 meses ≈ ½ da base nas partições de 2025+2026):
+
+  | linhas | enxuta por ano média / P50 / P95 / P99 | enxuta sem partição | RUM recall |
+  |---|---|---|---|
+  | 1 M | 71 / 17 / 439 / 1.015 ms | média 143 | 0,83 |
+  | 5 M | 437 / 157 / 2.324 / 5.708 | — | 0,75 |
+  | 10 M | 2.615 / 2.932 / 5.874 / 8.261 | média 7.777 | 0,48 |
+  | 20 M | > teto (≈ 26 s por consulta) | > teto | 0,16 |
+
+  Leitura: RUM descartado. O custo segue o volume DENTRO da janela. Na vida real a janela de 12 meses ≈ 2 M linhas (Compras.gov ≈ 1,9 M/ano + PNCP), seja qual for o histórico — a faixa dos 5 M da bancada (P50 ≈ 160 ms, P95 ≈ 2,3 s). Próximo ganho sem custo: partição MENSAL (lê exatamente 12 meses). Além disso, instância maior (decisão de custo).
+- 29/11 — **produção promovida** `sha-1009a07ec8ea` (api/worker/web, api Healthy). `importador_pncp.sh` não existia no VPS: baixado fixado no commit `1009a07`. Importador recriado (`CONCORRENCIA=4`, `unless-stopped`, somente leitura, 256 MB), 101 tarefas reabertas, retomado 13:37 UTC; líder `a4d6d93a497c:1`.
+
 ## Próximas ações
 
 1. PR → merge → imagens (api/worker no push; web por dispatch) → **dono promove** no VPS.

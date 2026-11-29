@@ -1092,7 +1092,9 @@ def test_madrugada_sem_cotacao_todos_os_executores_e_mais_rapido():
     assert reg.modo() == pi.MODO_NOITE
     assert reg.executores() == 4 and reg.fator_de_ritmo() > 1
     reg_dia, _ = _regulador(fila, hora_utc=15)     # 12h em Belém
-    assert reg_dia.modo() == pi.MODO_DIA and reg_dia.executores() == 2
+    # de dia, sem cotação e sem pressão, o teto inteiro; só o ritmo é menor
+    assert reg_dia.modo() == pi.MODO_DIA and reg_dia.executores() == 4
+    assert reg_dia.fator_de_ritmo() < reg.fator_de_ritmo()
 
 
 def test_cotacao_que_comeca_reduz_no_minuto_seguinte():
@@ -1349,3 +1351,27 @@ def test_lider_perdido_nao_trabalha_mesmo_com_cache():
     servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
                          fontes_da_pista=("pncp_contratacao",))
     assert servico.passo() == 0
+
+
+def test_teto_de_executores_vem_do_controle_sem_reiniciar():
+    fila = pi.FilaEmMemoria()
+    reg, relogio = _regulador(fila, hora_utc=15)
+    assert reg.executores() == 4                       # sem teto: o do processo
+    fila.ajustar_controle(concorrencia=2)
+    relogio[0] += 61
+    assert reg.executores() == 2
+    fila.ajustar_controle(concorrencia=8)              # acima das threads abertas
+    relogio[0] += 61
+    assert reg.executores() == 4
+    fila.ajustar_controle(cotacoes_ativas=1)           # cotação vence o teto
+    relogio[0] += 61
+    assert reg.executores() == 1
+
+
+def test_concorrencia_ate_oito():
+    pistas = pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
+                              req_por_s_lote=1, concorrencia=8)
+    assert len(pistas) == 16
+    with pytest.raises(ValueError):
+        pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
+                         req_por_s_lote=1, concorrencia=9)
