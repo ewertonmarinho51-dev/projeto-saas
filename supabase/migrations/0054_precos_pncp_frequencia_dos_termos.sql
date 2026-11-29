@@ -150,14 +150,16 @@ declare
   freq constant regprocedure := 'public.precos_pncp_frequencias()'::regprocedure;
   busca constant regprocedure :=
     'public.precos_pncp_buscar(text[], text, date, date, integer)'::regprocedure;
+  v_conf text[];
 begin
+  select proconfig into v_conf from pg_proc where oid = freq;
   if not (select prosecdef from pg_proc where oid = freq) then
     faltou := faltou || ' frequencias_nao_definer';
   end if;
   if (select prosecdef from pg_proc where oid = busca) then
     faltou := faltou || ' busca_virou_definer';
   end if;
-  if not ('search_path=""' = any ((select proconfig from pg_proc where oid = freq))) then
+  if v_conf is null or not ('search_path=""' = any (v_conf)) then
     faltou := faltou || ' frequencias_search_path_aberto';
   end if;
   if (select pronargs from pg_proc where oid = freq) <> 0 then
