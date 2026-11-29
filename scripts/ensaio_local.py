@@ -223,6 +223,9 @@ SEQUENCIA_EM_ENSAIO = (
     # governança sobre `aprovacao` passam a rodar DEPOIS dela: é o que
     # mostra que a chamadora interna segue funcionando.
     "0051_escopo_de_aprovacao_so_por_dentro.sql",
+    # A 0052 troca o corpo da busca do índice do PNCP (metade dos termos,
+    # pelos raros) mantendo o contrato da 0042; confere grants e search_path.
+    "0052_precos_pncp_buscar_termos_raros.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 
