@@ -1,0 +1,49 @@
+# Bancada de carga do índice do PNCP — ISOLADA (nada aqui toca produção).
+#
+# Postgres 17 + RUM num contêiner do tamanho da instância de produção (1 GB de
+# RAM, shared_buffers 256 MB), corpus sintético a partir de descrições reais
+# (scripts/bench_indice/corpus_amostra.json.gz) e as consultas que a aplicação
+# monta para itens reais. Mede a frio (Postgres reiniciado e cache do SO
+# esvaziado) e a quente, e o recall contra a busca antiga.
+name: Bancada - índice do PNCP
+on:
+  workflow_dispatch:
+    inputs:
+      volumes:
+        description: "Volumes em linhas, separados por espaço"
+        default: "1000000 5000000 10000000 20000000"
+permissions:
+  contents: read
+jobs:
+  bancada:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Espaço em disco
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL || true
+          df -h / /mnt
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: apps/api/requirements.txt
+      - run: pip install -r apps/api/requirements.txt "psycopg[binary]==3.3.6"
+      - name: Bancada
+        env:
+          DADOS: /mnt/bench-pg
+          SAIDA: ${{ github.workspace }}/bench-resultados
+          PYTHONUTF8: "1"
+          GOVDOCS_SEM_STREAMLIT: "1"
+        run: bash scripts/bench_indice/rodar.sh "${{ inputs.volumes }}"
+      - name: Resultados
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: bench-indice-pncp
+          path: bench-resultados/
+          if-no-files-found: warn
+          retention-days: 30
