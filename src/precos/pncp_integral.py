@@ -26,8 +26,10 @@ Este módulo não decide preço nem cesta: só alimenta o índice.
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
+import shutil
 import signal
 import socket
 import threading
@@ -66,8 +68,25 @@ class FalhaTransitoria(Exception):
         self.espera_s = espera_s
 
 
+class RecursoAusente(FalhaTransitoria):
+    """404/410 da fonte. Continua transitória para quem não sabe tratar; a
+    tarefa da contratação pergunta à API de consulta o que houve."""
+
+    def __init__(self, mensagem: str, *, status: int, corpo: bytes = b"") -> None:
+        super().__init__(mensagem)
+        self.status = status
+        self.corpo = corpo or b""
+
+
+EXCLUIDA_NO_PNCP = "contratação excluída no PNCP (API de consulta: HTTP 410)"
+
+
 class RespostaParcial(Exception):
     """A fonte entregou menos do que declarou: nunca vira 'concluída'."""
+
+
+# quem observa cada falha HTTP por motivo ("429", "503", "rede"…): o regulador
+OBSERVADORES_DE_HTTP: list[Callable[[str], None]] = []
 
 
 class Limitador:
@@ -157,6 +176,8 @@ class ClienteHttp:
 
     def _falhou(self, motivo: str) -> None:
         self.falhas[motivo] = self.falhas.get(motivo, 0) + 1
+        for observar in OBSERVADORES_DE_HTTP:
+            observar(motivo)
 
     def json(self, url: str):
         host = urllib.parse.urlsplit(url).netloc
@@ -183,6 +204,11 @@ class ClienteHttp:
             if status == 204:
                 self.limitador.sucesso(host)
                 return None
+            if status in (404, 410):
+                # ausente NÃO é "excluída": quem decide é a pergunta à API de
+                # consulta (`PncpItemAItem.situacao`), não o código de resposta
+                self._falhou(str(status))
+                raise RecursoAusente(f"http {status}", status=status, corpo=corpo)
             if status != 200:
                 self._falhou(str(status))
                 raise FalhaTransitoria(f"http {status}")
@@ -448,6 +474,12 @@ class FalhaGravacao(FalhaTransitoria):
     `falhas_gravacao` nos totais."""
 
 
+# quem observa a duração de cada gravação (o regulador, no serviço)
+OBSERVADORES_DE_GRAVACAO: list[Callable[[float], None]] = []
+# quem observa cada recusa de gravação (o regulador conta os timeouts)
+OBSERVADORES_DE_FALHA_GRAVACAO: list[Callable[[str], None]] = []
+
+
 def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
     if not linhas:
         return
@@ -456,9 +488,14 @@ def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
         contagem = armazem.gravar_resultados(linhas)
     except Exception as erro:  # noqa: BLE001 — qualquer recusa do banco conta e sobe
         totais.falhas_gravacao += len(linhas)
+        for observar in OBSERVADORES_DE_FALHA_GRAVACAO:
+            observar(f"{type(erro).__name__}: {erro}")
         raise FalhaGravacao(f"gravação: {type(erro).__name__}: {str(erro)[:300]}") from erro
     finally:
-        totais.tempos["gravacao_s"] += time.monotonic() - inicio
+        duracao = time.monotonic() - inicio
+        totais.tempos["gravacao_s"] += duracao
+        for observar in OBSERVADORES_DE_GRAVACAO:
+            observar(duracao)
     totais.gravadas += len(linhas)
     if isinstance(contagem, dict):
         totais.inseridas += int(contagem.get("inseridas") or 0)
@@ -606,6 +643,25 @@ class PncpItemAItem:
             raise RespostaParcial(f"{len(itens)} de {declarado} itens")
         return itens
 
+    def situacao(self, cnpj: str, ano, sequencial) -> tuple[str, str]:
+        """O que a API de CONSULTA do PNCP diz da contratação:
+        ("excluida", mensagem) no 410 que declara exclusão, ("existe", situação)
+        no 200, ("ausente", "http 404") quando nem ela acha. Medido em
+        29/11/2026: as 404 da lista de itens respondiam 410 aqui, com "A
+        contratação informada foi excluída e não pode ser consultada"."""
+        url = f"{PNCP_CONSULTA}/orgaos/{cnpj}/compras/{ano}/{int(sequencial)}"
+        try:
+            dados = self.http.json(url) or {}
+        except RecursoAusente as erro:
+            try:
+                mensagem = str(json.loads(erro.corpo.decode("utf-8")).get("message") or "")
+            except (ValueError, UnicodeDecodeError, AttributeError):
+                mensagem = ""
+            if erro.status == 410 and "exclu" in mensagem.lower():
+                return "excluida", mensagem[:200]
+            return "ausente", f"http {erro.status}"
+        return "existe", str(dados.get("situacaoCompraNome") or "")
+
     def resultados(self, cnpj: str, ano, sequencial, numero) -> list[dict]:
         dados = self.http.json(
             f"{PNCP_API}/orgaos/{cnpj}/compras/{ano}/{sequencial}/itens/{numero}/resultados")
@@ -730,6 +786,17 @@ def executar_contratacao(tarefa: dict, *, pncp: PncpItemAItem, armazem,
     antes = pncp.http.medida()
     try:
         itens = pncp.itens(orgao, ano, sequencial)
+    except RecursoAusente:
+        # 404 não prova exclusão: pergunta à API de consulta
+        situacao, detalhe = pncp.situacao(orgao, ano, sequencial)
+        if situacao != "excluida":
+            raise FalhaTransitoria(
+                f"itens: http 404; consulta: {situacao} {detalhe}".strip()) from None
+        controle = str(cabecalho.get("numeroControlePNCP") or tarefa["particao"])
+        totais.invalidadas = armazem.invalidar(controle, manter=set(), itens=None,
+                                               motivo=EXCLUIDA_NO_PNCP)
+        return {**totais.registro(), "itens": 0, "homologados": 0, "sem_homologacao": 0,
+                "excluida_no_pncp": True, "detalhe": detalhe}
     finally:
         totais.rede(pncp.http, antes)
     itens.sort(key=lambda i: int(i.get("numeroItem") or 0))
@@ -899,6 +966,12 @@ class FilaEmMemoria:
     def controle(self):
         return dict(self.ctl)
 
+    def cotacoes_ativas(self) -> int:
+        return int(self.ctl.get("cotacoes_ativas", 0))
+
+    def saude_do_banco(self) -> dict:
+        return dict(self.ctl.get("saude", {}))
+
     def ajustar_controle(self, **campos):
         self.ctl.update(campos)
 
@@ -990,6 +1063,20 @@ class FilaSupabase:
     def controle(self):
         dados = self._c.table("precos_pncp_controle").select("*").eq("id", 1).execute().data
         return dados[0] if dados else {}
+
+    def cotacoes_ativas(self) -> int:
+        """Lotes de cotação vivos (fila ou rodando, com sinal de vida em 5 min):
+        o regulador dá preferência a eles."""
+        desde = (_agora() - timedelta(minutes=5)).isoformat()
+        resposta = (self._c.table("api_jobs").select("id", count="exact")
+                    .eq("tipo", "coleta_precos").in_("estado", ["queued", "running"])
+                    .gte("atualizado_em", desde).limit(1).execute())
+        return int(resposta.count or 0)
+
+    def saude_do_banco(self) -> dict:
+        """Contagens e tamanho do banco (`precos_pncp_saude`, 0055)."""
+        dados = self._c.rpc("precos_pncp_saude", {}).execute().data
+        return dados if isinstance(dados, dict) else {}
 
     def ajustar_controle(self, **campos):
         self._c.table("precos_pncp_controle").update(
@@ -1262,6 +1349,220 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
     return estado
 
 
+# ---------------------------------------------------------------------------
+# Controle adaptativo (29/11/2026): a cotação do usuário vem antes da carga
+# nacional. O importador e a busca da cotação dividem o MESMO banco (1 GB de
+# RAM); a pausa de 24/11 foi exatamente essa disputa. O regulador lê, a cada
+# minuto, se há lote de cotação vivo e a hora em Belém, e devolve quantos
+# executores podem trabalhar e quanto do ritmo usar. Gravação lenta no banco
+# (sinal de pressão) também reduz, por 10 minutos.
+#
+# Sinais (29/11/2026, 2ª rodada): cada um devolve None, ("pressao", motivo) ou
+# ("pausa", motivo). PAUSA para tudo (0 executores): disco do banco perto do
+# limite — no plano Pro o disco cresce sozinho além dos 8 GB e é COBRADO —, ou
+# disco local acabando. PRESSÃO reduz a 1 executor e 30% do ritmo: latência de
+# uma ida ao banco, conexões perto do máximo, consultas longas, bloqueios, CPU
+# e memória do VPS, rajada de 429 e timeouts de gravação.
+# ---------------------------------------------------------------------------
+MODO_COTACAO, MODO_DIA, MODO_NOITE, MODO_BANCO_LENTO = "cotacao", "dia", "noite", "banco_lento"
+MODO_PAUSA = "pausa"
+PRESSAO, PAUSA = "pressao", "pausa"
+Sinal = Callable[[], "tuple[str, str] | None"]
+
+
+def sinal_carga_do_host(limite_por_cpu: float = 1.5,
+                        carga: Callable[[], float] | None = None,
+                        cpus: Callable[[], int] | None = None) -> Sinal:
+    """CPU do VPS (API, worker e importador dividem a máquina): carga de 1 min
+    por CPU acima do limite é pressão. Sem `getloadavg` (Windows), cala."""
+    def ler():
+        try:
+            valor = (carga or (lambda: os.getloadavg()[0]))()
+        except (AttributeError, OSError):
+            return None
+        por_cpu = valor / max(1, (cpus or os.cpu_count)() or 1)
+        return (PRESSAO, f"cpu_host {por_cpu:.2f}/cpu") if por_cpu > limite_por_cpu else None
+    return ler
+
+
+def _memoria_livre() -> float | None:
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            campos = {l.split(":")[0]: int(l.split()[1]) for l in f if ":" in l}
+        return campos["MemAvailable"] / campos["MemTotal"]
+    except (OSError, KeyError, ValueError, ZeroDivisionError):
+        return None
+
+
+def sinal_memoria_do_host(minimo_livre: float = 0.08,
+                          livre: Callable[[], float | None] = _memoria_livre) -> Sinal:
+    def ler():
+        fracao = livre()
+        if fracao is None or fracao >= minimo_livre:
+            return None
+        return (PRESSAO, f"memoria_host {fracao:.0%} livre")
+    return ler
+
+
+def sinal_disco_local(caminho: str = "/", minimo_gb: float = 1.0,
+                      uso: Callable = shutil.disk_usage) -> Sinal:
+    def ler():
+        try:
+            livre = uso(caminho).free / 2**30
+        except OSError:
+            return None
+        return (PAUSA, f"disco_local {livre:.1f} GB livres") if livre < minimo_gb else None
+    return ler
+
+
+def sinal_saude_do_banco(fila, *, limite_disco_gb: float, fracao_pausa: float = 0.85,
+                         fracao_conexoes: float = 0.85, longas: int = 3,
+                         bloqueios: int = 5) -> Sinal:
+    """Pela `precos_pncp_saude()` (0055). Sem a função (não aplicada) ou sem
+    leitura, cala: falta de métrica não pode parar a carga para sempre."""
+    def ler():
+        try:
+            saude = fila.saude_do_banco() or {}
+        except Exception:  # noqa: BLE001
+            return None
+        if not saude:
+            return None
+        banco_gb = float(saude.get("banco_bytes") or 0) / 2**30
+        if limite_disco_gb and banco_gb >= limite_disco_gb * fracao_pausa:
+            return (PAUSA, f"disco_banco {banco_gb:.2f} de {limite_disco_gb:.0f} GB")
+        maximo = int(saude.get("max_conexoes") or 0)
+        if maximo and int(saude.get("conexoes") or 0) >= maximo * fracao_conexoes:
+            return (PRESSAO, f"conexoes {saude['conexoes']}/{maximo}")
+        if int(saude.get("consultas_longas") or 0) >= longas:
+            return (PRESSAO, f"consultas_longas {saude['consultas_longas']}")
+        if int(saude.get("esperando_bloqueio") or 0) >= bloqueios:
+            return (PRESSAO, f"bloqueios {saude['esperando_bloqueio']}")
+        return None
+    return ler
+
+
+@dataclass
+class Regulador:
+    fila: object
+    concorrencia: int = 1
+    # fator sobre o ritmo configurado, por modo
+    fator: dict = field(default_factory=lambda: {
+        MODO_COTACAO: 0.3, MODO_BANCO_LENTO: 0.3, MODO_DIA: 1.0, MODO_NOITE: 2.0})
+    noite_de: int = 22                 # hora local (Belém, UTC-3)
+    noite_ate: int = 6
+    reavaliar_s: float = 60.0
+    gravacao_lenta_s: float = 5.0      # um lote de gravação acima disto = banco sob pressão
+    latencia_lenta_s: float = 1.5      # uma ida simples ao banco acima disto = pressão
+    rajada_429: int = 5                # 429 em `janela_429_s` = pressão
+    janela_429_s: float = 300.0
+    timeouts_gravacao: int = 2         # timeouts de gravação em 10 min = pressão
+    sinais: list = field(default_factory=list)
+    relogio: Callable[[], float] = time.monotonic
+    agora: Callable[[], datetime] = _agora
+    _modo: str = MODO_DIA
+    _motivos: list = field(default_factory=list)
+    _avaliado_em: float = float("-inf")
+    _lento_ate: float = float("-inf")
+    _e429: collections.deque = field(default_factory=collections.deque)
+    _etimeout: collections.deque = field(default_factory=collections.deque)
+    _trava: threading.Lock = field(default_factory=threading.Lock)
+
+    def modo(self) -> str:
+        with self._trava:
+            if self.relogio() - self._avaliado_em >= self.reavaliar_s:
+                anterior, antes = self._modo, list(self._motivos)
+                self._modo, self._motivos = self._avaliar()
+                self._avaliado_em = self.relogio()
+                if (self._modo, self._motivos) != (anterior, antes):
+                    _log({"evento": "regulador", "modo": self._modo, "motivos": self._motivos,
+                          "executores": self._executores(self._modo),
+                          "fator": self.fator.get(self._modo, 0.0 if self._modo == MODO_PAUSA else 1.0)})
+            return self._modo
+
+    def estado(self) -> dict:
+        modo = self.modo()
+        return {"modo": modo, "motivos": list(self._motivos),
+                "executores": self._executores(modo), "fator": self.fator_de_ritmo()}
+
+    def _recentes(self, fila: collections.deque, janela: float) -> int:
+        limite = self.relogio() - janela
+        while fila and fila[0] < limite:
+            fila.popleft()
+        return len(fila)
+
+    def _avaliar(self) -> tuple[str, list]:
+        motivos: list[str] = []
+        pausa: list[str] = []
+        for sinal in self.sinais:
+            try:
+                leitura = sinal()
+            except Exception:  # noqa: BLE001 — sinal quebrado não para a carga
+                leitura = None
+            if leitura:
+                (pausa if leitura[0] == PAUSA else motivos).append(leitura[1])
+        if pausa:
+            return MODO_PAUSA, pausa + motivos
+        inicio = self.relogio()
+        try:
+            ativas = int(self.fila.cotacoes_ativas())
+        except Exception:  # noqa: BLE001 — sem leitura, prudência: trata como cotação
+            ativas = 1
+            motivos.append("banco_sem_leitura")
+        latencia = self.relogio() - inicio
+        if latencia > self.latencia_lenta_s:
+            motivos.append(f"latencia_banco {latencia:.1f}s")
+        if ativas > 0:
+            return MODO_COTACAO, [f"cotacoes {ativas}", *motivos]
+        if self.relogio() < self._lento_ate:
+            motivos.append("gravacao_lenta")
+        if self._recentes(self._e429, self.janela_429_s) >= self.rajada_429:
+            motivos.append(f"http_429 {len(self._e429)}")
+        if self._recentes(self._etimeout, 600) >= self.timeouts_gravacao:
+            motivos.append(f"timeout_gravacao {len(self._etimeout)}")
+        if motivos:
+            return MODO_BANCO_LENTO, motivos
+        hora = (self.agora() - timedelta(hours=3)).hour
+        noturno = hora >= self.noite_de or hora < self.noite_ate
+        return (MODO_NOITE if noturno else MODO_DIA), []
+
+    def executores(self) -> int:
+        return self._executores(self.modo())
+
+    def _executores(self, modo: str) -> int:
+        if modo == MODO_PAUSA:
+            return 0
+        if modo in (MODO_COTACAO, MODO_BANCO_LENTO):
+            return 1
+        if modo == MODO_DIA:
+            return max(1, (self.concorrencia + 1) // 2)
+        return self.concorrencia
+
+    def fator_de_ritmo(self) -> float:
+        modo = self.modo()
+        return 0.0 if modo == MODO_PAUSA else float(self.fator.get(modo, 1.0))
+
+    def registrar_http(self, motivo: str) -> None:
+        if motivo == "429":
+            with self._trava:
+                self._e429.append(self.relogio())
+                if len(self._e429) >= self.rajada_429:
+                    self._avaliado_em = float("-inf")
+
+    def registrar_falha_gravacao(self, mensagem: str) -> None:
+        texto = mensagem.lower()
+        if "timeout" in texto or "57014" in texto or "canceling statement" in texto:
+            with self._trava:
+                self._etimeout.append(self.relogio())
+                self._avaliado_em = float("-inf")
+
+    def registrar_gravacao(self, segundos: float) -> None:
+        """Lote de gravação lento: 10 min de ritmo reduzido."""
+        if segundos > self.gravacao_lenta_s:
+            with self._trava:
+                self._lento_ate = self.relogio() + 600
+                self._avaliado_em = float("-inf")
+
+
 PISTAS = (("comprasgov_lote",), ("pncp_contratacao", "pncp_descoberta"))
 
 
@@ -1285,7 +1586,18 @@ class Servico:
     fontes_da_pista: tuple | None = None
     campanha: str | None = None      # com campanha, esta pista cria o plano do dia
     req_por_s: float | None = None   # orçamento próprio; None = o do controle
+    regulador: "Regulador | None" = None   # controle adaptativo (cotação x madrugada)
+    executor: int = 0                # posição deste executor na pista (0 = o primeiro)
+    # idas ao banco por tarefa (29/11/2026: 345 contratações/h, 10,4 s cada, só
+    # 3,2 s de trabalho; o resto era liderar + controle + reservar UMA, por
+    # HTTPS, a cada tarefa): reserva em lote, liderança renovada a cada terço
+    # do lease, controle em cache
+    reserva: int = 1                 # tarefas por reserva
+    controle_s: float = 30.0         # cache do controle (pausa vale em ≤ 30 s)
+    relogio: Callable[[], float] = time.monotonic
     _planejado_em: date | None = None
+    _lider_ate: float = float("-inf")
+    _controle: tuple = (float("-inf"), {})
 
     @property
     def fontes(self) -> list[str]:
@@ -1314,23 +1626,48 @@ class Servico:
               "novas": novas})
         return novas
 
+    def _liderar(self) -> bool:
+        agora = self.relogio()
+        if agora < self._lider_ate:
+            return True
+        if not self.fila.liderar(self.dono, LEASE_S):
+            self._lider_ate = float("-inf")
+            return False
+        self._lider_ate = agora + LEASE_S / 3
+        return True
+
+    def _ler_controle(self) -> dict:
+        lido_em, controle = self._controle
+        # pausado, relê sempre: retomar vale na hora; só a pausa espera o cache
+        if controle.get("pausado") or self.relogio() - lido_em >= self.controle_s:
+            controle = self.fila.controle()
+            self._controle = (self.relogio(), controle)
+        return controle
+
     def passo(self) -> int:
         """Um ciclo: liderar, reservar, executar. Devolve tarefas executadas."""
-        if not self.fila.liderar(self.dono, LEASE_S):
+        if not self._liderar():
             return 0
-        controle = self.fila.controle()
+        controle = self._ler_controle()
         if controle.get("pausado"):
             return 0
         self.planejar()
+        fator = 1.0
+        if self.regulador is not None:
+            # cotação de usuário rodando: menos executores e ritmo menor; de
+            # madrugada, todos e mais rápido (o regulador decide, por minuto)
+            if self.executor >= self.regulador.executores():
+                return 0
+            fator = self.regulador.fator_de_ritmo()
         # ritmo por host: a pista com orçamento próprio (`req_por_s`) usa o
         # dela; as demais, o do controle (ajustável sem reiniciar)
-        ritmo = self.req_por_s or controle.get("req_por_s")
+        ritmo = (self.req_por_s or controle.get("req_por_s") or 0) * fator
         if ritmo:
             for host in self._hosts():
                 for http in self._http():
                     http.limitador.definir_ritmo(host, float(ritmo))
         feitas = 0
-        for tarefa in self.fila.reservar(self.dono, self.fontes, 1, LEASE_S):
+        for tarefa in self.fila.reservar(self.dono, self.fontes, max(1, self.reserva), LEASE_S):
             try:
                 executar(tarefa, lote=self.lote, armazem=self.armazem, fila=self.fila,
                          pncp=self.pncp)
@@ -1382,11 +1719,13 @@ def parar_limpo(fila: Fila, dono: str, sair: Callable[[int], None] = os._exit):
 # concorrência esconde a latência, não aumenta a carga na fonte. O teto
 # protege o banco (cada executor tem a sua conexão) e o VPS de 1 vCPU.
 CONCORRENCIA_MAXIMA = 4
+RESERVA_PNCP = 3       # 3 × ~6 s de contratação ≪ lease de 600 s
 
 
 def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
                   campanha: str | None, req_por_s_lote: float, concorrencia: int = 1,
-                  novo_banco: Callable[[], tuple] | None = None) -> list[Servico]:
+                  novo_banco: Callable[[], tuple] | None = None,
+                  regulador: "Regulador | None" = None) -> list[Servico]:
     """As pistas do serviço, cada uma com `concorrencia` executores. O
     primeiro executor usa o banco recebido; os demais, um cliente próprio
     (threads não dividem conexão). Só UM executor planeja o dia."""
@@ -1403,7 +1742,11 @@ def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
                 lote=ComprasGovLote(http) if "comprasgov_lote" in fontes else None,
                 pncp=PncpItemAItem(http) if "comprasgov_lote" not in fontes else None,
                 campanha=campanha if primeiro else None,
-                req_por_s=req_por_s_lote if "comprasgov_lote" in fontes else None))
+                req_por_s=req_por_s_lote if "comprasgov_lote" in fontes else None,
+                # o dia do Compras.gov é longo (milhares de compras): um por vez;
+                # a contratação do PNCP é curta (3 chamadas): três por reserva
+                reserva=1 if "comprasgov_lote" in fontes else RESERVA_PNCP,
+                regulador=regulador, executor=k))
     return servicos
 
 
@@ -1542,6 +1885,12 @@ def main(argv=None) -> int:
     s.add_argument("--req-por-s", type=float, default=1.0)
     s.add_argument("--campanha", default=None,
                    help="cria sozinho o plano de cada dia novo nesta campanha")
+    s.add_argument("--sem-regulador", action="store_true",
+                   help="desliga o controle adaptativo (cotação primeiro, madrugada mais rápida)")
+    s.add_argument("--limite-disco-gb", type=float,
+                   default=float(os.environ.get("GOVCONECT_DB_DISCO_LIMITE_GB", "8")),
+                   help="disco incluído no plano do banco; a carga PAUSA em 85%% dele "
+                        "(no Pro o excedente cresce sozinho e é cobrado)")
     s.add_argument("--concorrencia", type=int, default=1,
                    help="tarefas AO MESMO TEMPO por pista (1–%d); o ritmo por host "
                         "continua o do limitador" % CONCORRENCIA_MAXIMA)
@@ -1593,9 +1942,21 @@ def main(argv=None) -> int:
     if a.acao == "run":
         limitador = Limitador(a.req_por_s)
         dono = f"{socket.gethostname()}:{os.getpid()}"
+        regulador = None
+        if not a.sem_regulador:
+            regulador = Regulador(fila, concorrencia=a.concorrencia, sinais=[
+                sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb),
+                sinal_disco_local(),
+                sinal_carga_do_host(),
+                sinal_memoria_do_host(),
+            ])
+            OBSERVADORES_DE_GRAVACAO.append(regulador.registrar_gravacao)
+            OBSERVADORES_DE_FALHA_GRAVACAO.append(regulador.registrar_falha_gravacao)
+            OBSERVADORES_DE_HTTP.append(regulador.registrar_http)
         servicos = montar_pistas(fila, armazem, limitador, dono=dono, campanha=a.campanha,
                                  req_por_s_lote=a.req_por_s_lote,
-                                 concorrencia=a.concorrencia, novo_banco=_fila_do_banco)
+                                 concorrencia=a.concorrencia, novo_banco=_fila_do_banco,
+                                 regulador=regulador)
         if a.uma_vez:
             for servico in servicos:
                 servico.rodar(uma_vez=True)

@@ -163,10 +163,13 @@ def test_filtros_de_uf_e_janela(banco, cenario):
 
 @requer_pg
 def test_busca_tem_teto_de_termos(banco, cenario):
-    # 24 termos no máximo: o 25º não alcança a busca (custo da RPC exposta)
+    # 24 termos no máximo: o 25º não alcança a busca (custo da RPC exposta).
+    # Desde a 0052 a linha precisa de metade dos termos: "cimento" sozinho
+    # entre 24 não basta; "cimento" + "cp" com 2 inexistentes (2 de 4) basta.
     vinte_e_quatro = [f"inexistente{n}" for n in range(24)]
-    assert _como(banco, BUSCA, (vinte_e_quatro + ["cimento"], None, None, None, 10)) == (None, [])
-    erro, linhas = _como(banco, BUSCA, (vinte_e_quatro[:23] + ["cimento"], None, None, None, 10))
+    assert _como(banco, BUSCA, (vinte_e_quatro + ["cimento", "cp"], None, None, None, 10))         == (None, [])
+    erro, linhas = _como(banco, BUSCA, (["cimento", "cp"] + vinte_e_quatro[:2],
+                                        None, None, None, 10))
     assert erro is None and len(linhas) == 2
     erro, linhas = _como(banco, BUSCA, (["x" * 5000], None, None, None, 10))
     assert erro is None and linhas == []

@@ -75,7 +75,8 @@ from decimal import Decimal
 
 from .fontes import (Capacidade, Consulta, FontePesquisaPreco,
                      ResultadoBusca)
-from .modelo import Fonte, NaturezaValor, Referencia, para_data, para_decimal
+from .modelo import (Fonte, NaturezaValor, Referencia, data_do_resultado, para_data,
+                     para_decimal)
 
 BASE = "https://pncp.gov.br/api/consulta/v1"
 
@@ -402,6 +403,7 @@ def _referencia_do_resultado(contratacao: dict, item: dict,
     controle = str(contratacao.get("numeroControlePNCP") or "")
     unidade_orgao = contratacao.get("unidadeOrgao") or {}
     numero = item.get("numeroItem")
+    data_resultado, correcao_da_data = data_do_resultado(linha)
     bruto = {
         "numeroControlePNCP": controle,
         # o sistema que publicou a contratação no PNCP: com o link de
@@ -415,6 +417,8 @@ def _referencia_do_resultado(contratacao: dict, item: dict,
             "materialOuServico", "catalogoCodigoItem",
             "criterioJulgamentoNome", "situacaoCompraItemNome")},
         "resultado": linha,
+        # data informada impossível: qual foi e o que valeu no lugar
+        **({"data_resultado_corrigida": correcao_da_data} if correcao_da_data else {}),
     }
     return Referencia(
         fonte=FONTE_PNCP,
@@ -432,8 +436,8 @@ def _referencia_do_resultado(contratacao: dict, item: dict,
         ni_fornecedor=str(linha.get("niFornecedor") or "") or None,
         criterio_julgamento=item.get("criterioJulgamentoNome"),
         modalidade=contratacao.get("modalidadeNome"),
-        data_compra=para_data(linha.get("dataResultado")),
-        data_resultado=para_data(linha.get("dataResultado")),
+        data_compra=data_resultado,
+        data_resultado=data_resultado,
         referencia_externa=controle or None,
         # a natureza vem do CAMPO lido (`valorUnitarioHomologado`),
         # conferido contra quantidade e total — não do nome do endpoint

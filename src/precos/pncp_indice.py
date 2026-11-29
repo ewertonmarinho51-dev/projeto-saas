@@ -230,6 +230,8 @@ def linha_do_resultado(contratacao: dict, item: dict, resultado: dict
         "valor_total": str(resultado.get("valorTotalHomologado")),
         "data_resultado": referencia.data_resultado.isoformat()
         if referencia.data_resultado else None,
+        # a data publicada era impossível: qual foi e o que valeu (0053)
+        "data_resultado_corrigida": referencia.bruto.get("data_resultado_corrigida"),
         "uf": referencia.uf, "municipio": referencia.municipio,
         "orgao": referencia.orgao,
         "orgao_cnpj": resumo["orgaoEntidade"].get("cnpj"),

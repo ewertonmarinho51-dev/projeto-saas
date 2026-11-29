@@ -223,6 +223,22 @@ SEQUENCIA_EM_ENSAIO = (
     # governança sobre `aprovacao` passam a rodar DEPOIS dela: é o que
     # mostra que a chamadora interna segue funcionando.
     "0051_escopo_de_aprovacao_so_por_dentro.sql",
+    # A 0052 troca o corpo da busca do índice do PNCP (metade dos termos,
+    # pelos raros) mantendo o contrato da 0042; confere grants e search_path.
+    "0052_precos_pncp_buscar_termos_raros.sql",
+    # A 0053 corrige data de resultado impossível no índice (original
+    # preservado) e confere que a coluna nova não ganhou escrita de usuário.
+    "0053_precos_pncp_data_resultado_plausivel.sql",
+    # A 0054 expõe a frequência das palavras da busca (definer estreito, sem
+    # argumento) e a 0052 passa a lê-la: `pg_stats` some para quem tem RLS.
+    "0054_precos_pncp_frequencia_dos_termos.sql",
+    # A 0055 dá ao regulador do importador a saúde do banco (só contagens e
+    # tamanho; definer estreito, EXECUTE só de `service_role`).
+    "0055_precos_pncp_saude_do_banco.sql",
+    # A 0056 cria a busca enxuta (schema `precos_interno`, por ano, gatilho);
+    # a 0057 troca a busca para ela e recusa enxuta incompleta.
+    "0056_precos_pncp_busca_enxuta.sql",
+    "0057_precos_pncp_buscar_na_enxuta.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

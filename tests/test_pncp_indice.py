@@ -558,3 +558,36 @@ def test_linha_ja_indexada_por_desconto_e_recusada_na_leitura():
     # e a consulta por contratação (#187) também recusa
     assert pncp._referencia_do_resultado(CONTRATACAO_DESCONTO, DIESEL_POR_DESCONTO["item"],
                                          DIESEL_POR_DESCONTO["resultado"]) is None
+
+
+# ---------------------------------------------------------------------------
+# Data impossível na origem (produção, 29/11/2026: 199 resultados com 1858,
+# 1900, 8202 e futuro, como o PNCP os publicou)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("informada", ["1858-11-17", "1900-01-01", "8202-01-18", "2099-02-12"])
+def test_data_impossivel_usa_a_data_de_inclusao_e_registra_a_correcao(informada):
+    from datetime import date
+
+    from src.precos import pncp
+
+    contratacao = {"numeroControlePNCP": "87564381000110-1-000379/2025",
+                   "unidadeOrgao": {"ufSigla": "PA"}}
+    item = {"numeroItem": 67, "descricao": "ADESIVO PLASTICO PVC 17G", "unidadeMedida": "UN"}
+    linha = {"valorUnitarioHomologado": 7, "quantidadeHomologada": 1, "valorTotalHomologado": 7,
+             "dataResultado": informada, "dataInclusao": "2025-11-27T05:23:51",
+             "sequencialResultado": 1}
+    ref = pncp._referencia_do_resultado(contratacao, item, linha)
+    assert ref.data_resultado == date(2025, 11, 27)
+    assert ref.bruto["data_resultado_corrigida"] == {"informada": informada, "usada": "dataInclusao"}
+    assert ref.bruto["resultado"]["dataResultado"] == informada      # original preservado
+
+
+def test_data_plausivel_nao_e_tocada():
+    from datetime import date
+
+    from src.precos.modelo import data_do_resultado
+
+    assert data_do_resultado({"dataResultado": "2026-03-10", "dataInclusao": "2026-03-12"}) == \
+        (date(2026, 3, 10), None)
+    assert data_do_resultado({"dataResultado": "1900-01-01"}) == \
+        (None, {"informada": "1900-01-01", "usada": ""})

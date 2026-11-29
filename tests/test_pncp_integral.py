@@ -1017,3 +1017,335 @@ def test_concorrencia_fora_do_teto_e_recusada():
     with pytest.raises(ValueError):
         pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
                          req_por_s_lote=2, concorrencia=pi.CONCORRENCIA_MAXIMA + 1)
+
+
+# ---------------------------------------------------------------------------
+# 404 não prova exclusão (29/11/2026): as 68 contratações em `falha` com
+# "http 404" nos itens respondiam 410 na API de CONSULTA, com "A contratação
+# informada foi excluída e não pode ser consultada".
+# ---------------------------------------------------------------------------
+def _portal_404(consulta_status, consulta_corpo):
+    def abrir(url):
+        if "/api/consulta/v1/orgaos/" in url:
+            return consulta_status, {}, json.dumps(consulta_corpo).encode()
+        return 404, {}, b'{"status":"404","error":"404 NOT_FOUND"}'
+    return abrir
+
+
+def test_404_com_exclusao_confirmada_invalida_o_indice_e_conclui():
+    itens, resultados = _careacu()
+    controle = "17935388000115-1-000108/2026"
+    armazem = pncp_indice.ArmazemEmMemoria()
+    linha, _ = pncp_indice.linha_do_resultado(
+        pncp_indice.resumo_da_contratacao(_contr_pncp(controle)), itens[1], resultados[2][0])
+    armazem.gravar_resultados([linha])
+    fila = pi.FilaEmMemoria()
+    tarefa = _tarefa_careacu(fila)
+    abrir = _portal_404(410, {"message": "A contratação informada foi excluída e não pode "
+                                         "ser consultada.", "status": "410"})
+    totais = pi.executar_contratacao(tarefa, pncp=_pncp(abrir), armazem=armazem)
+    assert totais["excluida_no_pncp"] is True and totais["invalidadas"] == 1
+    guardado = armazem.resultados[linha["id_externo"]]
+    assert guardado["vigente"] is False                       # guardado, fora da busca
+    assert "excluída no PNCP" in guardado["invalidado_motivo"]
+
+
+def test_404_com_contratacao_existente_tenta_de_novo_sem_invalidar():
+    fila = pi.FilaEmMemoria()
+    armazem = pncp_indice.ArmazemEmMemoria()
+    tarefa = _tarefa_careacu(fila)
+    abrir = _portal_404(200, {"situacaoCompraNome": "Divulgada no PNCP"})
+    with pytest.raises(pi.FalhaTransitoria, match="consulta: existe"):
+        pi.executar_contratacao(tarefa, pncp=_pncp(abrir), armazem=armazem)
+
+
+def test_404_nas_duas_apis_nao_e_declarado_exclusao():
+    fila = pi.FilaEmMemoria()
+    tarefa = _tarefa_careacu(fila)
+    with pytest.raises(pi.FalhaTransitoria, match="consulta: ausente http 404"):
+        pi.executar_contratacao(tarefa, pncp=_pncp(_portal_404(404, {"status": "404"})),
+                                armazem=pncp_indice.ArmazemEmMemoria())
+
+
+# ---------------------------------------------------------------------------
+# Controle adaptativo: a cotação do usuário vem antes da carga nacional
+# ---------------------------------------------------------------------------
+def _regulador(fila, hora_utc=15, **kw):
+    relogio = [0.0]
+    agora = datetime(2026, 11, 29, hora_utc, 0, tzinfo=timezone.utc)
+    reg = pi.Regulador(fila, concorrencia=4, relogio=lambda: relogio[0],
+                       agora=lambda: agora, **kw)
+    return reg, relogio
+
+
+def test_com_cotacao_rodando_um_executor_e_ritmo_reduzido():
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(cotacoes_ativas=1)
+    reg, _ = _regulador(fila)
+    assert reg.modo() == pi.MODO_COTACAO
+    assert reg.executores() == 1 and reg.fator_de_ritmo() < 1
+
+
+def test_madrugada_sem_cotacao_todos_os_executores_e_mais_rapido():
+    fila = pi.FilaEmMemoria()
+    reg, _ = _regulador(fila, hora_utc=5)          # 02h em Belém
+    assert reg.modo() == pi.MODO_NOITE
+    assert reg.executores() == 4 and reg.fator_de_ritmo() > 1
+    reg_dia, _ = _regulador(fila, hora_utc=15)     # 12h em Belém
+    assert reg_dia.modo() == pi.MODO_DIA and reg_dia.executores() == 2
+
+
+def test_cotacao_que_comeca_reduz_no_minuto_seguinte():
+    fila = pi.FilaEmMemoria()
+    reg, relogio = _regulador(fila, hora_utc=5)
+    assert reg.executores() == 4
+    fila.ajustar_controle(cotacoes_ativas=2)
+    assert reg.executores() == 4                   # ainda no mesmo minuto
+    relogio[0] += 61
+    assert reg.executores() == 1
+
+
+def test_gravacao_lenta_reduz_por_dez_minutos():
+    fila = pi.FilaEmMemoria()
+    reg, relogio = _regulador(fila, hora_utc=5)
+    reg.registrar_gravacao(9.0)
+    assert reg.modo() == pi.MODO_BANCO_LENTO and reg.executores() == 1
+    relogio[0] += 601
+    assert reg.modo() == pi.MODO_NOITE
+
+
+def test_sem_leitura_das_cotacoes_trata_como_cotacao():
+    class Quebrada(pi.FilaEmMemoria):
+        def cotacoes_ativas(self):
+            raise RuntimeError("banco fora")
+    reg, _ = _regulador(Quebrada(), hora_utc=5)
+    assert reg.modo() == pi.MODO_COTACAO
+
+
+def test_executor_excedente_fica_parado_enquanto_ha_cotacao(monkeypatch):
+    fila = _fila_com([DIA])
+    fila.ajustar_controle(cotacoes_ativas=1, req_por_s=1000)
+    reg, _ = _regulador(fila)
+    chamadas = []
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: chamadas.append(tarefa))
+    servicos = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
+                                req_por_s_lote=1000, concorrencia=4, regulador=reg)
+    lote = [s for s in servicos if s.fontes == ["comprasgov_lote"]]
+    assert [s.passo() for s in lote[1:]] == [0, 0, 0]       # só o executor 0 trabalha
+    assert lote[0].passo() == 1 and len(chamadas) == 1
+
+
+# ---------------------------------------------------------------------------
+# Sinais do regulador (29/11/2026): disco do banco pausa (o excedente do Pro é
+# cobrado); latência, conexões, CPU/memória do VPS, 429 e timeout reduzem
+# ---------------------------------------------------------------------------
+GB = 2**30
+
+
+def _saude(**kw):
+    base = {"conexoes": 10, "max_conexoes": 60, "banco_bytes": 3 * GB,
+            "consultas_longas": 0, "esperando_bloqueio": 0}
+    return {**base, **kw}
+
+
+def test_disco_do_banco_perto_do_limite_pausa_tudo(monkeypatch):
+    fila = _fila_com([DIA])
+    fila.ajustar_controle(req_por_s=1000, saude=_saude(banco_bytes=int(6.9 * GB)))
+    reg, _ = _regulador(fila, hora_utc=5,
+                        sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.modo() == pi.MODO_PAUSA and reg.executores() == 0 and reg.fator_de_ritmo() == 0
+    assert "disco_banco" in reg.estado()["motivos"][0]
+    chamadas = []
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: chamadas.append(tarefa))
+    servicos = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
+                                req_por_s_lote=1000, concorrencia=4, regulador=reg)
+    assert all(s.passo() == 0 for s in servicos) and chamadas == []
+
+
+def test_disco_abaixo_do_limite_nao_pausa():
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(saude=_saude(banco_bytes=int(6.7 * GB)))   # < 85% de 8
+    reg, _ = _regulador(fila, hora_utc=5,
+                        sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.modo() == pi.MODO_NOITE
+
+
+@pytest.mark.parametrize("saude, motivo", [
+    (_saude(conexoes=52), "conexoes"),
+    (_saude(consultas_longas=3), "consultas_longas"),
+    (_saude(esperando_bloqueio=6), "bloqueios"),
+])
+def test_banco_sob_pressao_reduz(saude, motivo):
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(saude=saude)
+    reg, _ = _regulador(fila, hora_utc=5,
+                        sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.modo() == pi.MODO_BANCO_LENTO and reg.executores() == 1
+    assert reg.estado()["motivos"][0].startswith(motivo)
+
+
+def test_sem_funcao_de_saude_nao_para_a_carga():
+    class SemSaude(pi.FilaEmMemoria):
+        def saude_do_banco(self):
+            raise RuntimeError("PGRST202: function not found")
+    fila = SemSaude()
+    reg, _ = _regulador(fila, hora_utc=5,
+                        sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.modo() == pi.MODO_NOITE
+
+
+def test_latencia_do_banco_alta_reduz():
+    relogio = [0.0]
+
+    class Lenta(pi.FilaEmMemoria):
+        def cotacoes_ativas(self):
+            relogio[0] += 2.0
+            return 0
+    agora = datetime(2026, 11, 29, 5, 0, tzinfo=timezone.utc)
+    reg = pi.Regulador(Lenta(), concorrencia=4, relogio=lambda: relogio[0], agora=lambda: agora)
+    assert reg.modo() == pi.MODO_BANCO_LENTO
+    assert reg.estado()["motivos"][0].startswith("latencia_banco")
+
+
+def test_cpu_e_memoria_do_host():
+    assert pi.sinal_carga_do_host(carga=lambda: 7.0, cpus=lambda: 4)()[0] == pi.PRESSAO
+    assert pi.sinal_carga_do_host(carga=lambda: 3.0, cpus=lambda: 4)() is None
+    assert pi.sinal_memoria_do_host(livre=lambda: 0.05)()[0] == pi.PRESSAO
+    assert pi.sinal_memoria_do_host(livre=lambda: 0.30)() is None
+    assert pi.sinal_memoria_do_host(livre=lambda: None)() is None
+
+
+def test_disco_local_acabando_pausa():
+    class Uso:
+        def __init__(self, livre):
+            self.free = livre
+    assert pi.sinal_disco_local(uso=lambda _: Uso(0.5 * GB))()[0] == pi.PAUSA
+    assert pi.sinal_disco_local(uso=lambda _: Uso(5 * GB))() is None
+
+
+def test_rajada_de_429_reduz_e_passa():
+    fila = pi.FilaEmMemoria()
+    reg, relogio = _regulador(fila, hora_utc=5)
+    for _ in range(4):
+        reg.registrar_http("429")
+    reg.registrar_http("503")
+    assert reg.modo() == pi.MODO_NOITE            # 4 não é rajada
+    reg.registrar_http("429")
+    assert reg.modo() == pi.MODO_BANCO_LENTO and "http_429" in reg.estado()["motivos"][0]
+    relogio[0] += 301
+    assert reg.modo() == pi.MODO_NOITE
+
+
+def test_429_do_cliente_chega_ao_regulador(monkeypatch):
+    fila = pi.FilaEmMemoria()
+    reg, _ = _regulador(fila, hora_utc=5)
+    monkeypatch.setattr(pi, "OBSERVADORES_DE_HTTP", [reg.registrar_http])
+    http = pi.ClienteHttp(pi.Limitador(1000, dormir=lambda s: None),
+                          abrir=lambda url: (429, {"Retry-After": "0"}, b""))
+    for _ in range(2):
+        with pytest.raises(pi.FalhaTransitoria):
+            http.json("https://pncp.gov.br/api/x")
+    assert len(reg._e429) == 2 * pi.TENTATIVAS_HTTP
+
+
+def test_timeout_de_gravacao_reduz(monkeypatch):
+    fila = pi.FilaEmMemoria()
+    reg, _ = _regulador(fila, hora_utc=5)
+    monkeypatch.setattr(pi, "OBSERVADORES_DE_FALHA_GRAVACAO", [reg.registrar_falha_gravacao])
+
+    class Recusa:
+        def gravar_resultados(self, linhas):
+            raise RuntimeError("canceling statement due to statement timeout (57014)")
+    for _ in range(2):
+        with pytest.raises(pi.FalhaGravacao):
+            pi.gravar(Recusa(), [{"id_externo": "x"}], pi.Totais())
+    assert reg.modo() == pi.MODO_BANCO_LENTO
+    assert reg.estado()["motivos"][0].startswith("timeout_gravacao")
+
+
+def test_pausa_vence_a_cotacao():
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(cotacoes_ativas=1, saude=_saude(banco_bytes=8 * GB))
+    reg, _ = _regulador(fila, sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.executores() == 0
+
+
+# ---------------------------------------------------------------------------
+# Idas ao banco por tarefa (29/11/2026: 10,4 s por contratação, só 3,2 s de
+# trabalho): liderar e ler o controle não se repetem a cada tarefa, e a pista
+# do PNCP reserva três por vez
+# ---------------------------------------------------------------------------
+class _FilaContada(pi.FilaEmMemoria):
+    def __init__(self):
+        super().__init__()
+        self.idas = {"liderar": 0, "controle": 0, "reservar": 0}
+
+    def liderar(self, dono, lease_s):
+        self.idas["liderar"] += 1
+        return super().liderar(dono, lease_s)
+
+    def controle(self):
+        self.idas["controle"] += 1
+        return super().controle()
+
+    def reservar(self, dono, fontes, limite, lease_s):
+        self.idas["reservar"] += 1
+        return super().reservar(dono, fontes, limite, lease_s)
+
+
+def _contratacoes(fila, n):
+    fila.criar([{"campanha": "c", "fonte": "pncp_contratacao", "prioridade": 1,
+                 "particao": f"{i:014d}-1-{i:06d}/2026"} for i in range(n)])
+
+
+def test_pista_do_pncp_reserva_tres_e_nao_repete_liderar_nem_controle(monkeypatch):
+    fila = _FilaContada()
+    _contratacoes(fila, 9)
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
+    relogio = [0.0]
+    [*_, pncp] = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
+                                  req_por_s_lote=1000)
+    pncp.relogio = lambda: relogio[0]
+    feitas = 0
+    for _ in range(3):
+        feitas += pncp.passo()
+        relogio[0] += 5
+    assert feitas == 9
+    assert fila.idas == {"liderar": 1, "controle": 1, "reservar": 3}
+
+
+def test_lideranca_e_controle_relidos_quando_vencem(monkeypatch):
+    fila = _FilaContada()
+    _contratacoes(fila, 2)
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
+    relogio = [0.0]
+    servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
+                         fontes_da_pista=("pncp_contratacao",), relogio=lambda: relogio[0])
+    servico.passo()
+    relogio[0] += pi.LEASE_S / 3 + 1
+    servico.passo()
+    assert fila.idas["liderar"] == 2 and fila.idas["controle"] == 2
+
+
+def test_pausa_vale_em_ate_trinta_segundos_e_retomar_na_hora(monkeypatch):
+    fila = _FilaContada()
+    _contratacoes(fila, 5)
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
+    relogio = [0.0]
+    servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
+                         fontes_da_pista=("pncp_contratacao",), relogio=lambda: relogio[0])
+    assert servico.passo() == 1
+    fila.ajustar_controle(pausado=True)
+    relogio[0] += 31
+    assert servico.passo() == 0
+    fila.ajustar_controle(pausado=False)
+    assert servico.passo() == 1                      # sem esperar o cache
+
+
+def test_lider_perdido_nao_trabalha_mesmo_com_cache():
+    fila = pi.FilaEmMemoria()
+    _contratacoes(fila, 1)
+    assert fila.liderar("outro", 600)
+    servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
+                         fontes_da_pista=("pncp_contratacao",))
+    assert servico.passo() == 0
