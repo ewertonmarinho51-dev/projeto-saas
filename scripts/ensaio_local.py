@@ -235,6 +235,10 @@ SEQUENCIA_EM_ENSAIO = (
     # A 0055 dá ao regulador do importador a saúde do banco (só contagens e
     # tamanho; definer estreito, EXECUTE só de `service_role`).
     "0055_precos_pncp_saude_do_banco.sql",
+    # A 0056 cria a busca enxuta (schema `precos_interno`, por ano, gatilho);
+    # a 0057 troca a busca para ela e recusa enxuta incompleta.
+    "0056_precos_pncp_busca_enxuta.sql",
+    "0057_precos_pncp_buscar_na_enxuta.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

@@ -45,9 +45,36 @@ infraestrutura paga.
 - 29/11 — **controle adaptativo** (`Regulador`): cotação viva → 1 executor e 30% do ritmo; madrugada (22h–6h Belém) → todos e 200%; dia → metade; gravação > 5 s → 10 min reduzido; leitura falhou → trata como cotação.
 - 29/11 — **bancada** isolada (`scripts/bench_indice`, workflow `bench-indice-pncp.yml`, ramo `bench/indice-pncp`): rodando 1/5/10/20 M.
 
+- 29/11 — **ordem no histórico do Supabase**: a 0051 (oráculo de existência entre prefeituras, PR #236) estava mesclada e **não aplicada**. Conferida no catálogo (única chamadora: `registrar_evento_governanca`, definer) e aplicada (`m0051…`, 20261129042017). Fica depois da 0052 no histórico; são independentes (objetos distintos). Depois: 0053 e 0054, em ordem de arquivo.
+- 29/11 — **0053 aplicada**: 245 linhas corrigidas (135×1858, 62×1900, 46×04/12/2026 — futura —, 1×2027, 1×8202), todas por `dataInclusao`; 0 impossíveis; total/vigentes inalterados.
+- 29/11 — **0054 aplicada**. O `ANALYZE` com alvo 1000 passou dos 2 min da aplicação de migração e derrubou a transação (conferido: nada ficou pela metade). Saiu da migração, rodou à parte: 8.209 palavras ranqueadas (eram 1.000).
+- 29/11 — **busca em produção como `authenticated`**, 20 itens reais, janela de 12 meses:
+
+  | momento | média | P50 | P95 | máx |
+  |---|---|---|---|---|
+  | antes da 0054 | 5.511 ms | 4.806 | 11.594 | 14.376 |
+  | 0054, frio | 3.064 ms | 2.160 | 9.597 | 13.505 |
+  | 0054, quente | **86 ms** | 70 | 210 | 240 |
+
+  Antes, metade passava do teto de 8 s do `authenticated`. Depois, o algoritmo está resolvido (quente) e o que sobra é **ler disco**: linha de 2,2 KB, tabela de 2,2 GB, 1 GB de RAM.
+- 29/11 — **bancada, 1ª rodada** (cancelada no 5 M para virar matriz; resultado parcial):
+
+  | desenho | 1M frio P50/P95 | 5M frio P50/P95 | recall |
+  |---|---|---|---|
+  | larga, antiga | 2.293 / 5.813 ms | 8.655 / 14.503 ms | ref. |
+  | larga, raros (= produção) | 536 / 1.897 ms | — | 1,0 |
+  | enxuta, raros | 25 / 603 ms | 2.400 / 6.139 ms | 1,0 |
+  | enxuta + RUM | 33 / 438 ms | — | **0,83** → descartado |
+  | enxuta por ano, raros | 13 / 291 ms | (2ª rodada) | 1,0 |
+
+  Na enxuta a 5 M, quente ≈ frio: o custo virou **CPU por candidato**, não disco. O que escala é o **recorte por data** (a cotação olha 12 meses): com partição o custo segue a janela, não o histórico.
+- 29/11 — bancada virou matriz (um job por volume, tetos por fase, média/P99, CPU, memória, blocos lidos; variante `enxuta+larga` = custo real de buscar na enxuta e ler as 50 linhas inteiras).
+- 29/11 — **custo de disco**: plano **Pro**, 8 GB incluídos; o excedente cresce sozinho e é **cobrado**. Banco em 3,1 GB. Na largura atual, ~2 M linhas a mais estouram. Regulador **pausa a 85% do limite** (`--limite-disco-gb`, padrão 8). Passar disso é decisão do dono (custo).
+- 29/11 — **regulador, sinais** (0055 `precos_pncp_saude()`, só `service_role`, só contagens): pausa por disco do banco ou disco local; pressão por latência > 1,5 s, conexões ≥ 85%, ≥ 3 consultas > 30 s, ≥ 5 bloqueios, CPU do VPS > 1,5/CPU, memória < 8%, ≥ 5×429 em 5 min, ≥ 2 timeouts de gravação em 10 min. Provas com mutação.
+
 ## Próximas ações
 
-1. CI verde da 0054 → aplicar em produção → medir como `authenticated`.
-2. Bancada: escolher desenho estrutural (enxuta / RUM / por ano) pelo dado.
-3. 0053 em produção, depois deploy do código (0053 antes).
-4. Reabrir as 68 tarefas 404 e religar o importador com regulador; rampa de ritmo.
+1. Bancada matriz: decidir o desenho (enxuta particionada por data?) e escrever a migração com sincronização.
+2. CI verde → PR → merge → imagens → promover (dono) → aplicar 0055.
+3. Reabrir as 68 falhas (410) e religar o importador com regulador; rampa.
+4. Medir contratações/h, referências/h, impacto na cotação; previsões.
