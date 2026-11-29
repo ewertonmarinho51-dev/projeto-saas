@@ -72,9 +72,27 @@ infraestrutura paga.
 - 29/11 — **custo de disco**: plano **Pro**, 8 GB incluídos; o excedente cresce sozinho e é **cobrado**. Banco em 3,1 GB. Na largura atual, ~2 M linhas a mais estouram. Regulador **pausa a 85% do limite** (`--limite-disco-gb`, padrão 8). Passar disso é decisão do dono (custo).
 - 29/11 — **regulador, sinais** (0055 `precos_pncp_saude()`, só `service_role`, só contagens): pausa por disco do banco ou disco local; pressão por latência > 1,5 s, conexões ≥ 85%, ≥ 3 consultas > 30 s, ≥ 5 bloqueios, CPU do VPS > 1,5/CPU, memória < 8%, ≥ 5×429 em 5 min, ≥ 2 timeouts de gravação em 10 min. Provas com mutação.
 
+- 29/11 — **bancada 1 M completa** (frio; recall contra a antiga): larga/raros (= produção até hoje) média 1.082 ms, P95 2.754, P99 6.609, 470 mil blocos, 8,4 s de CPU; enxuta+larga média 159, P95 956; **enxuta por ano média 71, P95 439, P99 1.015, 15 mil blocos, 1,0 s de CPU**, quente média 11 ms; RUM recall 0,83 (descartado). 5/10/20 M em curso.
+- 29/11 — **0055** aplicada (saúde do banco, só `service_role`).
+- 29/11 — **0056** aplicada (`precos_interno.busca`, por ano, gatilho AFTER, ninguém escreve direto) e preenchida em 4 fatias: 957.457 = larga, **0 divergentes** linha a linha; ~420 MB (a larga tem 2,4 GB).
+- 29/11 — **0057**: antes de aplicar, a versão nova foi comparada EM PRODUÇÃO com a 0054: **22 de 22 consultas iguais, na mesma ordem** (1.093 linhas; com/sem janela, com/sem UF, como `authenticated`). Aplicada.
+
+  | busca em produção, `authenticated`, 20 itens, 12 meses | média | P50 | P95 | máx | > 8 s |
+  |---|---|---|---|---|---|
+  | manhã de 29/11 (antes da 0054) | 5.511 ms | 4.806 | 11.594 | 14.376 | metade |
+  | 0054, frio | 2.106 | 2.142 | 3.912 | 4.899 | 0 |
+  | **0057, frio** | **435** | **208** | **1.156** | 1.502 | 0 |
+  | 0057, quente | 46 | 37 | 82 | 93 | 0 |
+
+- 29/11 — **contenção**: o inventário REST tomava `precos_interno.busca` por uma tabela `precos_interno` (e, no 1º conserto, por `if`). Extrator captura schema+nome; schema interno tem prova própria (`ESQUEMAS_INTERNOS`).
+- 29/11 — **idas ao banco por tarefa**: antes da pausa, 345 contratações/h = 10,4 s cada, só 3,2 s de trabalho. Liderança renovada a cada terço do lease, controle em cache de 30 s (retomar vale na hora), reserva de 3 por vez na pista do PNCP.
+- 29/11 — **rendimento medido**: Compras.gov ≈ 5.250 linhas/dia (1.364 dias pendentes ≈ 7 M linhas); PNCP ≈ 4,5 linhas/contratação (86 mil pendentes ≈ 0,4 M + o que as 20 mil partições de descoberta acharem). Destino ≈ 8–12 M linhas.
+- 29/11 — **disco** (decisão de custo do dono): `bruto` já comprimido (pglz 1.926 → 1.359 B); lz4 não ganha. Ele repete por item os dados da contratação (`unidadeOrgao`, `orgaoEntidade`… ≈ 450 B) e a descrição (≈ 170 B). Normalizar corta ≈ 40% da larga sem perder rastreabilidade. Sem isso, ~10 M linhas ≈ 24 GB: acima dos 8 GB incluídos (excedente do Pro ≈ US$ 0,125/GB/mês). O regulador pausa a 85% de 8 GB até o dono decidir.
+
 ## Próximas ações
 
-1. Bancada matriz: decidir o desenho (enxuta particionada por data?) e escrever a migração com sincronização.
-2. CI verde → PR → merge → imagens → promover (dono) → aplicar 0055.
-3. Reabrir as 68 falhas (410) e religar o importador com regulador; rampa.
-4. Medir contratações/h, referências/h, impacto na cotação; previsões.
+1. PR → merge → imagens (api/worker no push; web por dispatch) → **dono promove** no VPS.
+2. **Dono** recria o importador com a imagem nova (`subir`), reabre as 68 falhas (410) e retoma; rampa de concorrência.
+3. Medir contratações/h, referências/h, req/s sustentado e impacto na cotação; previsões 12 meses e desde 2023.
+4. Teste com agente (Playwright) de importação + cotação simultâneas.
+5. Bancada 5/10/20 M: confirmar o desenho por ano em escala.

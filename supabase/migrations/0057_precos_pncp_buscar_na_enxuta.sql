@@ -1,7 +1,11 @@
 -- ## 0057 — A busca do índice do PNCP filtra e ranqueia na tabela enxuta (0056)
--- ## ESTADO: aplicável DEPOIS do preenchimento da 0056. NÃO aplicada em
--- ##   produção (registrar aqui data e nome `m0057_precos_pncp_buscar_na_enxuta`
--- ##   quando for).
+-- ## ESTADO: APLICADA em produção em 29/11/2026 como
+-- ##   `m0057_precos_pncp_buscar_na_enxuta`, depois de provar EM PRODUÇÃO que a
+-- ##   versão nova devolve a mesma lista, na mesma ordem, que a 0054 (22 de 22
+-- ##   consultas, 1.093 linhas, com e sem janela e UF, como `authenticated`).
+-- ##   20 itens reais, como `authenticated`, janela de 12 meses, a frio: média
+-- ##   2.106 → 435 ms, P95 3.912 → 1.156, máx 4.899 → 1.502; quente: média 46,
+-- ##   P95 82. Antes da 0054 (mesmo dia): média 5.511, P95 11.594.
 -- ## ENSAIO: CI (`tests/test_migracao_0057.py`, PostgreSQL).
 --
 -- O QUE FAZ

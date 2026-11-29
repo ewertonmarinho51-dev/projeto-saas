@@ -1,6 +1,7 @@
 -- ## 0055 — Saúde do banco para o regulador do importador do PNCP
--- ## ESTADO: aplicável. NÃO aplicada em produção (registrar aqui data e nome
--- ##   `m0055_precos_pncp_saude_do_banco` quando for).
+-- ## ESTADO: APLICADA em produção em 29/11/2026 como
+-- ##   `m0055_precos_pncp_saude_do_banco`. Medido como `service_role`: 6 conexões
+-- ##   de 60, 3,28 GB, 0 consultas longas, 0 bloqueios.
 -- ## ENSAIO: CI (`tests/test_migracao_0055.py`, PostgreSQL).
 --
 -- O ACHADO (29/11/2026)

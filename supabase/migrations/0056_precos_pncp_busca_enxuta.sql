@@ -1,6 +1,8 @@
 -- ## 0056 — Índice do PNCP: tabela de BUSCA enxuta, particionada por ano, sincronizada por gatilho
--- ## ESTADO: aplicável. NÃO aplicada em produção (registrar aqui data e nome
--- ##   `m0056_precos_pncp_busca_enxuta` quando for).
+-- ## ESTADO: APLICADA em produção em 29/11/2026 como
+-- ##   `m0056_precos_pncp_busca_enxuta`; preenchida em 4 fatias (≤ 2025, 1º sem.,
+-- ##   3º tri. e 4º tri. de 2026): 957.457 linhas = larga, 0 divergentes
+-- ##   (id, dia, vigente e busca conferidos linha a linha); ~420 MB.
 -- ## ENSAIO: CI (`tests/test_migracao_0056.py`, PostgreSQL).
 --
 -- O ACHADO (29/11/2026, produção e bancada isolada)
