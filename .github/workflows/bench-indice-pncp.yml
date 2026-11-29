@@ -7,6 +7,9 @@
 # esvaziado) e a quente, e o recall contra a busca antiga.
 name: Bancada - índice do PNCP
 on:
+  # push no ramo dedicado roda a bancada (o disparo manual só existe na main)
+  push:
+    branches: [bench/indice-pncp]
   workflow_dispatch:
     inputs:
       volumes:
@@ -38,7 +41,7 @@ jobs:
           SAIDA: ${{ github.workspace }}/bench-resultados
           PYTHONUTF8: "1"
           GOVDOCS_SEM_STREAMLIT: "1"
-        run: bash scripts/bench_indice/rodar.sh "${{ inputs.volumes }}"
+        run: bash scripts/bench_indice/rodar.sh "${{ inputs.volumes || '1000000 5000000 10000000 20000000' }}"
       - name: Resultados
         if: always()
         uses: actions/upload-artifact@v4
