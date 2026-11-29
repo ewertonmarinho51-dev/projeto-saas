@@ -501,7 +501,8 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
             # mesma execução os pega no fim, sem refazer o que já fez.
             for _ in range(RODADAS_EXTRAS if modo == "automatico" else 0):
                 ja = set(item_ids) | set(desfechos)
-                novos = [i for i in cotacoes.recorte_do_lote(pesquisa_id, modo=modo, **opcoes)
+                novos = [i for i in cotacoes.recorte_do_lote(pesquisa_id, modo=modo,
+                                                             excluir=ja, **opcoes)
                          if i not in ja]
                 if not novos:
                     break

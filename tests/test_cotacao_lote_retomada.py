@@ -273,3 +273,17 @@ def test_preco_proposto_pela_automatica_com_regra_antiga_volta_uma_vez(monkeypat
                                                item_ids=[i1], fontes=[fonte])
     assert [r.item_id for r in resultados] == [i1]
     assert cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte]) == []
+
+
+def test_rodada_do_fim_do_lote_nao_reconsulta_o_que_o_lote_ja_fez(monkeypatch):
+    # produção, 29/11/2026: a rodada final reconferia no índice os ~350
+    # pendentes recém-pesquisados (~18 min) só para achar zero item novo
+    cliente, cid, (i1, i2) = _cotacao(monkeypatch)
+    fonte = _Fonte(("24.90",))
+    cotacoes.pesquisar_em_lote(CTX, cid, modo="automatico", tamanho=5, fontes=[fonte])
+    conferidos = []
+    monkeypatch.setattr(cotacoes, "_novidades_em_paralelo",
+                        lambda pares, fontes: conferidos.extend(pares) or set())
+    assert cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte],
+                                    excluir={i1, i2}) == []
+    assert conferidos == []

@@ -31,7 +31,7 @@ import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-VERSAO = "2026-11-28.equivalencia.4"
+VERSAO = "2026-11-29.equivalencia.5"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -187,6 +187,21 @@ _CABO_NU = re.compile(r"(?<![A-Z])(NU|NUS)(?![A-Z])")
 _ISOLADO = re.compile(r"(?<![A-Z])(ISOLAC|ISOLAD|ANTICHAMA|ANTI-CHAMA|BWF|PVC)")
 _LARGURA_CADEADO = re.compile(
     r"LARGURA\s*(?:DE\s*)?:?\s*(\d{2,3})(?:\s*MM)?(?![\d,.])|TAMANHO\s*:?\s*(\d{2})\s*MM")
+# Lâmpada e haste (cotação real, 29/11/2026): o item "LÂMPADA LED 40W, BASE
+# E27" ficou pronto com tubos LED de 18 W base G13 cuja descrição dizia
+# "equivalência: fluorescente de 40w"; a haste de aço de 6 m recebeu hastes
+# de 2,4 e 3 m.
+_EQUIVALENCIA_LAMPADA = re.compile(
+    r"EQUIVAL\w*\s*:?\s*(?:A\s+)?(?:UMA?\s+)?(?:LAMPADA\s+)?"
+    r"(?:FLUORESCENTE|INCANDESCENTE|HALOGEN\w*|TUBULAR|COMPACTA|CONVENCIONAL)?\s*"
+    r"(?:DE\s+)?\d{1,3}(?:[.,]\d)?\s*W(?![A-Z])")
+_POTENCIA_ROTULADA = re.compile(
+    r"POTENCIA(?:\s+NOMINAL)?\s*:?\s*(\d{1,3}(?:[.,]\d)?)(?!\d|[.,]\d|\s*(?:V|%|MM|CM|LM|K\b))")
+_BASE_LAMPADA = re.compile(
+    r"(?<![A-Z0-9])(E\s?27|E\s?14|E\s?40|G\s?13|G\s?5|GU\s?10|GU\s?5[.,]3|G\s?9|B\s?22|R7S|G\s?24)(?![A-Z0-9])")
+_COMPRIMENTO_HASTE = re.compile(
+    r"(?<![\d,.])(\d[.]\d{3}|\d{3,4}|\d{1,2}(?:[.,]\d{1,2})?)\s*(MM|M|METROS?)?(?=\s*(?:DE\s+)?COMPRIMENTO)"
+    r"|COMPRIMENTO\s*:?\s*(?:DE\s+)?(\d[.]\d{3}|\d{3,4}|\d{1,2}(?:[.,]\d{1,2})?)\s*(MM|M|METROS?)?(?![\d])")
 _PEGA = re.compile(r"(?<![A-Z])(ACELERADOR DE PEGA|PEGA\s+(?:ULTRA\s*-?\s*RAPIDA|ULTRARRAPIDA|RAPIDA|NORMAL))")
 
 _RUIDO = {"DE", "DA", "DO", "DAS", "DOS", "PARA", "COM", "SEM", "EM", "E",
@@ -336,6 +351,11 @@ def atributos(*textos) -> dict[str, frozenset]:
     saida: dict[str, set] = {}
     for texto in textos:
         limpo = _norm(texto)
+        if "LAMPADA" in limpo:
+            # "equivalência: fluorescente de 40w" descreve O QUE o produto
+            # substitui, não a potência dele (produção, 29/11/2026: tubo LED
+            # de 18 W na cesta da lâmpada de 40 W)
+            limpo = _EQUIVALENCIA_LAMPADA.sub(" ", limpo)
         for numero, sigla in _QUANTIFICADO.findall(limpo):
             valor = _numero(numero)
             if valor is None or valor <= 0:
@@ -434,6 +454,19 @@ def atributos(*textos) -> dict[str, frozenset]:
                 saida.setdefault("isolamento", set()).add("nu")
             elif _ISOLADO.search(limpo):
                 saida.setdefault("isolamento", set()).add("isolado")
+        if "LAMPADA" in limpo:
+            if "potencia" not in saida:
+                for valor in _POTENCIA_ROTULADA.findall(limpo):
+                    numero = _numero(valor)
+                    if numero and numero > 0:
+                        saida.setdefault("potencia", set()).add(numero.normalize())
+            for base in _BASE_LAMPADA.findall(limpo):
+                saida.setdefault("base_lampada", set()).add(base.replace(" ", ""))
+        if "HASTE" in limpo:
+            for a, b, c, d in _COMPRIMENTO_HASTE.findall(limpo):
+                metros = _metros(a or c, b or d)
+                if metros:
+                    saida.setdefault("comprimento", set()).add(metros)
         if "CADEADO" in limpo:
             for rotulada, tamanho in _LARGURA_CADEADO.findall(limpo):
                 numero = _numero(rotulada or tamanho)
@@ -446,6 +479,20 @@ def atributos(*textos) -> dict[str, frozenset]:
                         else "normal")
                 saida.setdefault("pega", set()).add(tipo)
     return {k: frozenset(v) for k, v in saida.items()}
+
+
+def _metros(valor: str, unidade: str) -> Decimal | None:
+    """Comprimento em metros: "6,00 M" → 6; "2.400 MM" → 2,4; "3.000" sem
+    unidade (catálogo em mm) → 3."""
+    texto = valor
+    if "." in texto and len(texto.split(".")[-1]) == 3:
+        texto = texto.replace(".", "")
+    numero = _numero(texto)
+    if numero is None or numero <= 0:
+        return None
+    if unidade == "MM" or numero >= 100:
+        numero = numero / 1000
+    return numero.normalize() if 0 < numero <= 50 else None
 
 
 def _fracao(inteiro: str, num: str, den: str, num_so: str, den_so: str) -> Decimal | None:
@@ -472,7 +519,8 @@ _NOME = {"gramatura": "gramatura", "massa": "massa", "volume": "volume",
          "comprimento": "comprimento", "cor": "cor", "diametro": "diâmetro",
          "tipo_reducao": "redução", "categoria_aco": "categoria do aço",
          "bitola_aco": "bitola do aço", "superficie": "superfície",
-         "condutores": "condutores", "isolamento": "isolamento", "pega": "pega"}
+         "condutores": "condutores", "isolamento": "isolamento", "pega": "pega",
+         "base_lampada": "base"}
 
 
 def _texto(valor: Decimal) -> str:
