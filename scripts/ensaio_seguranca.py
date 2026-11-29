@@ -336,10 +336,42 @@ def marcador_de_canario() -> str:
     """Marcador único desta execução — jamais reaproveitado."""
     return f"{PREFIXO_CANARIO}-{uuid.uuid4().hex}"
 
+# Só `public` (ou sem schema) entra no inventário: ele é a SUPERFÍCIE REST —
+# cada nome é sondado por PostgREST. Schema e nome são capturados JUNTOS e
+# filtrados depois: um `(?!\.)` no nome fazia a expressão recuar e capturar
+# `if` em `create table if not exists outro.tabela` (29/11/2026, o mesmo
+# defeito da 0025 por outro caminho). Tabela fora de `public` tem prova
+# própria: `tabelas_fora_de_public` + `ESQUEMAS_INTERNOS` na suíte.
 _RE_CREATE_TABLE = re.compile(
-    r"create\s+table\s+(?:if\s+not\s+exists\s+)?(?:public\.)?"
-    r"([a-z_][a-z_0-9]*)",
+    r"create\s+table\s+(?:if\s+not\s+exists\s+)?"
+    r"(?:([a-z_][a-z_0-9]*)\s*\.\s*)?([a-z_][a-z_0-9]*)",
     re.IGNORECASE)
+_RE_CREATE_SCHEMA = re.compile(
+    r"create\s+schema\s+(?:if\s+not\s+exists\s+)?([a-z_][a-z_0-9]*)", re.IGNORECASE)
+
+
+def _sql_sem_comentario(arquivo) -> str:
+    return "\n".join(linha for linha in arquivo.read_text(encoding="utf-8").splitlines()
+                     if not linha.lstrip().startswith("--"))
+
+
+def tabelas_fora_de_public() -> dict[str, set[str]]:
+    """{schema: {tabelas}} criadas pelas migrações fora de `public`."""
+    saida: dict[str, set[str]] = {}
+    for arquivo in sorted(MIGRACOES.glob("*.sql")):
+        for m in _RE_CREATE_TABLE.finditer(_sql_sem_comentario(arquivo)):
+            if m.group(1) and m.group(1).lower() != "public":
+                saida.setdefault(m.group(1).lower(), set()).add(m.group(2).lower())
+    return saida
+
+
+def schemas_criados() -> dict[str, str]:
+    """{schema: arquivo} dos `create schema` das migrações."""
+    saida: dict[str, str] = {}
+    for arquivo in sorted(MIGRACOES.glob("*.sql")):
+        for m in _RE_CREATE_SCHEMA.finditer(_sql_sem_comentario(arquivo)):
+            saida.setdefault(m.group(1).lower(), arquivo.name)
+    return saida
 
 
 def tabelas_do_inventario() -> list[str]:
@@ -369,8 +401,9 @@ def tabelas_do_inventario() -> list[str]:
             linha for linha in arquivo.read_text(encoding="utf-8").splitlines()
             if not linha.lstrip().startswith("--")
         )
-        nomes.update(m.group(1).lower()
-                     for m in _RE_CREATE_TABLE.finditer(sql))
+        nomes.update(m.group(2).lower()
+                     for m in _RE_CREATE_TABLE.finditer(sql)
+                     if (m.group(1) or "public").lower() == "public")
     nomes.discard("as")          # artefato de `create table … as select`
     return sorted(nomes)
 

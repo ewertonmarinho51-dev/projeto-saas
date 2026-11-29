@@ -1727,6 +1727,45 @@ def test_o_inventario_nao_le_comentario_como_comando():
         assert nome not in ("not", "exists", "table", "public"), nome
 
 
+# Schemas fora de `public` (29/11/2026, 0056). O inventário acima é a
+# superfície REST; estes NÃO são expostos pelo PostgREST (o painel do Supabase
+# expõe `public`) e cada um precisa de matriz própria, escrita na migração que
+# o cria. Tabela nova num schema interno entra AQUI, nominalmente, ou esta
+# prova reprova — o mesmo princípio do inventário: o que não está listado foi
+# esquecido, não é "sem risco".
+ESQUEMAS_INTERNOS = {
+    "precos_interno": {
+        "migracao": "0056_precos_pncp_busca_enxuta.sql",
+        "tabelas": {"busca", "busca_antes", "busca_2023", "busca_2024", "busca_2025",
+                    "busca_2026", "busca_2027", "busca_2028", "busca_depois"},
+    },
+}
+
+
+def test_o_inventario_rest_nao_toma_schema_por_tabela():
+    from ensaio_seguranca import tabelas_fora_de_public
+
+    for schema in tabelas_fora_de_public():
+        assert schema not in TABELAS_PRIVADAS, (
+            f"`{schema}.…` entrou no inventário REST como tabela `{schema}`")
+
+
+def test_todo_schema_interno_e_declarado_e_fechado_ao_anon():
+    from ensaio_seguranca import MIGRACOES, schemas_criados, tabelas_fora_de_public
+
+    criados = schemas_criados()
+    assert set(criados) == set(ESQUEMAS_INTERNOS), criados
+    assert tabelas_fora_de_public() == {s: d["tabelas"] for s, d in ESQUEMAS_INTERNOS.items()}
+    for schema, dados in ESQUEMAS_INTERNOS.items():
+        assert criados[schema] == dados["migracao"]
+        sql = (MIGRACOES / dados["migracao"]).read_text(encoding="utf-8").lower()
+        # o schema nasce fechado ao anon, com RLS na tabela e conferência
+        assert f"revoke all on schema {schema} from public, anon" in sql
+        assert "enable row level security" in sql
+        assert "não cumpriu o que afirma" in sql and "anon_alcanca" in sql
+        assert not re.search(rf"grant\s+usage\s+on\s+schema\s+{schema}\s+to\s+[^;]*\banon\b", sql)
+
+
 def test_as_migracoes_de_contencao_declaram_que_foram_aplicadas():
     """
     A premissa desta prova MUDOU, e mudar era o ponto.
