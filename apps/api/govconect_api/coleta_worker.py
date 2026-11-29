@@ -113,6 +113,11 @@ def executar_coleta(*, job_id: str, token: str, tenant_id: str, auth_user_id: st
             continuar(credencial.token())
             return estado
         return estado
+    except coleta.ErroGravacaoDoJob as exc:
+        _log.error("job_recusado_pelo_banco job=%s erro=%s", job_id, exc)
+        estado = "failed"
+        _gravar_falha(rest, credencial, job_id, "JOB_STATE_REJECTED")
+        return estado
     except SessaoEncerrada as exc:
         _log.warning("sessao_lote_encerrada job=%s motivo=%s", job_id, exc)
         estado = "failed"

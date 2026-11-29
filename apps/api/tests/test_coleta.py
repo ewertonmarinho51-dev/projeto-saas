@@ -437,13 +437,43 @@ def test_contratacao_canonica_le_so_digitos():
 # ---------------------------------------------------------------------------
 # Lote: recorte fixo, desfecho por item, retomada e "Reprocessar pendentes"
 # ---------------------------------------------------------------------------
+def _itens(resultado, ordem):
+    return coleta.desfechos_do_registro(resultado, ordem)[0]
+
+
+def _tentativas(resultado, ordem):
+    return coleta.desfechos_do_registro(resultado, ordem)[1]
+
+
+def test_progresso_de_383_itens_cabe_nos_4_kb_da_coluna():
+    """Produção, 28/11/2026: o mapa {uuid: desfecho} passava de 4 KB por volta
+    do 33º item, o banco recusava (`api_jobs_resultado_objeto`) e o lote
+    parava. O progresso compacto de 383 itens, sem compressão, cabe."""
+    import uuid
+
+    ordem = [str(uuid.uuid4()) for _ in range(383)]
+    desfechos = {i: coleta.DESFECHOS_DO_LOTE_ORDEM[n % len(coleta.DESFECHOS_DO_LOTE_ORDEM)]
+                 for n, i in enumerate(ordem)}
+    tentativas = {i: 1 + n % 3 for n, i in enumerate(ordem)}
+    registro = coleta.registro_do_lote(desfechos, tentativas, ordem)
+    assert len(json.dumps(registro).encode()) < 4096
+    assert coleta.desfechos_do_registro(registro, ordem) == (desfechos, tentativas)
+
+
+def test_job_recusado_pelo_banco_nao_e_falha_transitoria(banco):
+    banco.responder("PATCH", "api_jobs", 400, {"code": "23514"})
+    with pytest.raises(coleta.ErroGravacaoDoJob):
+        coleta.atualizar_job(banco.cliente(), "token", JOB, feitos=1)
+
+
 def test_lote_grava_o_desfecho_de_cada_item_e_o_resumo(banco, dominio):
     banco.responder("GET", "api_jobs", 200, [_job(parametros={
         "modo": "automatico", "item_ids": ["i1", "i2", "i3"]})])
     assert _processar(banco, _token(time.time() + 3600), fontes=[]) == "succeeded"
     final = _patches(banco)[-1]["resultado"]
-    assert final["itens"] == {"i1": "pronto_para_revisao", "i2": "revisar_cv",
-                              "i3": "amostra_insuficiente"}
+    assert _itens(final, ["i1", "i2", "i3"]) == {
+        "i1": "pronto_para_revisao", "i2": "revisar_cv", "i3": "amostra_insuficiente"}
+    assert final["progresso"] == "PCI"          # compacto: 1 caractere por item
     assert final["resumo"] == {"pronto_para_revisao": 1, "revisar_cv": 1,
                                "amostra_insuficiente": 1}
     # cada item contado uma vez: processados = soma do resumo = total do recorte
@@ -463,8 +493,8 @@ def test_reentrega_retoma_sem_refazer_o_que_tem_desfecho(banco, dominio):
     # o que já tinha desfecho chega ao domínio como já tentado
     assert {"a", "b"} <= dominio["vistos"][0] and "x" not in dominio["vistos"][0]
     final = _patches(banco)[-1]["resultado"]
-    assert final["itens"] == {"a": "pronto_para_revisao", "b": "amostra_insuficiente",
-                              "i1": "pronto_para_revisao"}
+    assert _itens(final, ["a", "b", "i1"]) == {
+        "a": "pronto_para_revisao", "b": "amostra_insuficiente", "i1": "pronto_para_revisao"}
     assert final["processados"] == 3
 
 
@@ -475,7 +505,7 @@ def test_item_do_recorte_resolvido_no_meio_conta_uma_vez(banco, dominio):
         "modo": "automatico", "item_ids": ["i1", "aceito"]})])
     assert _processar(banco, _token(time.time() + 3600), fontes=[]) == "succeeded"
     final = _patches(banco)[-1]["resultado"]
-    assert final["itens"]["aceito"] == coleta.JA_RESOLVIDO
+    assert _itens(final, ["i1", "aceito"])["aceito"] == coleta.JA_RESOLVIDO
     assert final["processados"] == 2 and final["pendentes"] == 0
 
 
@@ -501,8 +531,8 @@ def test_falha_transitoria_e_retentada_com_limite_e_espera(banco, dominio):
     assert _processar(banco, _token(time.time() + 3600), fontes=[],
                       dormir=esperas.append) == "succeeded"
     final = _patches(banco)[-1]["resultado"]
-    assert final["itens"]["i3"] == "pronto_para_revisao"
-    assert final["tentativas"]["i3"] == coleta.TENTATIVAS_POR_ITEM
+    assert _itens(final, ["i1", "i2", "i3"])["i3"] == "pronto_para_revisao"
+    assert _tentativas(final, ["i1", "i2", "i3"])["i3"] == coleta.TENTATIVAS_POR_ITEM
     assert esperas == list(coleta.ESPERA_ENTRE_TENTATIVAS_S)
 
 
@@ -514,8 +544,8 @@ def test_falha_que_persiste_para_no_limite(banco, dominio):
         "modo": "automatico", "item_ids": ["i1", "i2", "i3"]})])
     assert _processar(banco, _token(time.time() + 3600), fontes=[]) == "succeeded"
     final = _patches(banco)[-1]["resultado"]
-    assert final["itens"]["i3"] == "falha_tecnica"
-    assert final["tentativas"]["i3"] == coleta.TENTATIVAS_POR_ITEM
+    assert _itens(final, ["i1", "i2", "i3"])["i3"] == "falha_tecnica"
+    assert _tentativas(final, ["i1", "i2", "i3"])["i3"] == coleta.TENTATIVAS_POR_ITEM
 
 
 def test_resumo_exibivel_so_com_motivos_conhecidos():
@@ -553,7 +583,8 @@ def test_reentrega_nao_retenta_alem_do_limite(banco, dominio):
                    "tentativas": {"i1": 1, "i2": 1, "i3": coleta.TENTATIVAS_POR_ITEM}})])
     assert _processar(banco, _token(time.time() + 3600), fontes=[],
                       dormir=esperas.append) == "succeeded"
-    assert esperas == [] and _patches(banco)[-1]["resultado"]["itens"]["i3"] == "falha_tecnica"
+    assert esperas == []
+    assert _itens(_patches(banco)[-1]["resultado"], ["i1", "i2", "i3"])["i3"] == "falha_tecnica"
 
 
 

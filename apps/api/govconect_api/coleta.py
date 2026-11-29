@@ -190,17 +190,68 @@ ESPERA_ENTRE_TENTATIVAS_S = (5, 20)
 RODADAS_EXTRAS = 2
 
 
+# O progresso de CADA item mora no job em forma COMPACTA (28/11/2026): um
+# caractere por item, na ordem do recorte (`parametros.item_ids`). A coluna
+# `resultado` aceita no máximo 4 KB (`api_jobs_resultado_objeto`); o mapa
+# {uuid: desfecho} passava disso por volta do 33º item, o banco recusava a
+# gravação e o lote parava. Foi a causa das quedas com 22–34 itens em
+# produção (27 e 28/11/2026), antes atribuídas ao token.
+_CODIGO = {"pronto_para_revisao": "P", "revisar_similaridade": "S", "revisar_cv": "C",
+           "revisar_atipico": "A", "amostra_insuficiente": "I",
+           "sem_referencia_compativel": "N", "consulta_parcial": "Q", "falha_tecnica": "F",
+           JA_RESOLVIDO: "R"}
+_DESFECHO = {v: k for k, v in _CODIGO.items()}
+DESFECHOS_DO_LOTE_ORDEM = tuple(_CODIGO)
+_SEM_DESFECHO = "."
+
+
 def registro_do_lote(desfechos: dict[str, str],
-                     tentativas: dict[str, int] | None = None) -> dict:
+                     tentativas: dict[str, int] | None = None,
+                     ordem: list[str] | None = None) -> dict:
     """O que o job do lote grava: o desfecho de CADA item (ponto de
-    retomada), as tentativas e o resumo que conta cada item uma vez."""
+    retomada), as tentativas e o resumo que conta cada item uma vez —
+    compacto, na `ordem` do recorte, para caber nos 4 KB da coluna."""
+    tentativas = tentativas or {}
     resumo: dict[str, int] = {}
     for motivo in desfechos.values():
         resumo[motivo] = resumo.get(motivo, 0) + 1
-    return {"itens": dict(desfechos), "tentativas": dict(tentativas or {}),
+    ordem = list(ordem or [])
+    vistos = set(ordem)
+    ordem += [i for i in desfechos if i not in vistos]
+    return {"progresso": "".join(_CODIGO.get(desfechos.get(i, ""), _SEM_DESFECHO)
+                                 for i in ordem),
+            "tentativas_por_item": "".join(str(min(9, int(tentativas.get(i, 0))))
+                                           for i in ordem),
             "resumo": resumo,
             "processados": len(desfechos),
             "pendentes": sum(1 for m in desfechos.values() if m in cotacoes.PENDENTES)}
+
+
+def desfechos_do_registro(resultado, ordem: list[str]) -> tuple[dict[str, str], dict[str, int]]:
+    """(desfechos, tentativas) gravados no job — o formato compacto ou o
+    mapa antigo (job gravado antes de 28/11/2026)."""
+    if not isinstance(resultado, dict):
+        return {}, {}
+    progresso = resultado.get("progresso")
+    if isinstance(progresso, str):
+        cont = resultado.get("tentativas_por_item")
+        cont = cont if isinstance(cont, str) else ""
+        desfechos, tentativas = {}, {}
+        for posicao, item in enumerate(ordem):
+            codigo = progresso[posicao] if posicao < len(progresso) else _SEM_DESFECHO
+            if codigo in _DESFECHO:
+                desfechos[item] = _DESFECHO[codigo]
+            if posicao < len(cont) and cont[posicao].isdigit() and cont[posicao] != "0":
+                tentativas[item] = int(cont[posicao])
+        return desfechos, tentativas
+    itens = resultado.get("itens")
+    desfechos = ({str(k): str(v) for k, v in itens.items() if str(v) in DESFECHOS_DO_LOTE}
+                 if isinstance(itens, dict) else {})
+    gravadas = resultado.get("tentativas")
+    tentativas = ({str(k): int(v) for k, v in gravadas.items()
+                   if isinstance(v, int) and not isinstance(v, bool)}
+                  if isinstance(gravadas, dict) else {})
+    return desfechos, tentativas
 
 
 def _resultado_exibivel(bruto) -> dict:
@@ -248,6 +299,11 @@ class ErroTransitorio(Exception):
     """Banco/rede: vale tentar de novo (o worker decide quantas vezes)."""
 
 
+class ErroGravacaoDoJob(Exception):
+    """O banco recusou o conteúdo gravado no job (400/422): não é
+    transitório, e tentar de novo não muda o resultado."""
+
+
 def _agora_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
@@ -271,6 +327,10 @@ def atualizar_job(rest: ClienteRest, token, job_id: str, **campos) -> None:
         r = _patch(credencial.token(forcar=True))
     if r.status == 401 and renovavel:
         r = _patch(credencial.token(forcar=True))
+    if r.status in (400, 422):
+        # o banco recusou o CONTEÚDO (restrição da tabela): repetir não muda
+        # nada — era assim que o lote girava em falso (28/11/2026)
+        raise ErroGravacaoDoJob(f"job recusado pelo banco ({r.status})")
     if r.status not in (200, 204):
         raise ErroTransitorio(f"job não atualizado ({r.status})")
 
@@ -388,14 +448,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                 total = len(item_ids)
                 atualizar_job(rest, credencial, job_id, total=total,
                               parametros={**parametros, "item_ids": item_ids})
-            anteriores = job.get("resultado") or {}
-            itens_gravados = anteriores.get("itens") if isinstance(anteriores, dict) else None
-            desfechos = {str(k): str(v) for k, v in (itens_gravados or {}).items()
-                         if str(v) in DESFECHOS_DO_LOTE} if isinstance(itens_gravados, dict) else {}
-            gravadas = anteriores.get("tentativas") if isinstance(anteriores, dict) else None
-            tentativas = {str(k): int(v) for k, v in (gravadas or {}).items()
-                          if isinstance(v, int) and not isinstance(v, bool)} \
-                if isinstance(gravadas, dict) else {}
+            desfechos, tentativas = desfechos_do_registro(job.get("resultado"), item_ids)
             tentados |= set(desfechos)
 
             def rodar(alvo: list[str], ja: set[str]) -> str | None:
@@ -406,7 +459,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                             atualizar_job(rest, credencial, job_id, estado="failed",
                                           erro_codigo="SESSION_EXPIRED",
                                           concluido_em=_agora_iso(),
-                                          resultado=registro_do_lote(desfechos, tentativas))
+                                          resultado=registro_do_lote(desfechos, tentativas, item_ids))
                             return "failed"
                     else:
                         if fatia_s is not None and agora() - inicio_da_fatia >= fatia_s:
@@ -425,7 +478,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                         tentativas[chave] = tentativas.get(chave, 0) + 1
                     feitos = min(len(desfechos), total) if total else len(desfechos)
                     atualizar_job(rest, credencial, job_id, feitos=feitos,
-                                  resultado=registro_do_lote(desfechos, tentativas))
+                                  resultado=registro_do_lote(desfechos, tentativas, item_ids))
                     if restantes == 0 or not resultados:
                         return None
 
@@ -475,7 +528,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
         raise ErroTransitorio("banco") from exc
     atualizar_job(rest, credencial, job_id, estado="succeeded", concluido_em=_agora_iso(),
                   feitos=total if total else len(tentados),
-                  resultado=registro_do_lote(desfechos, tentativas))
+                  resultado=registro_do_lote(desfechos, tentativas, item_ids))
     return "succeeded"
 
 

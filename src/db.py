@@ -494,8 +494,29 @@ def _transporte_do_supabase():
     """
     import httpx
 
-    return httpx.HTTPTransport(http2=True, limits=httpx.Limits(
+    # HTTP/1.1, não HTTP/2 (28/11/2026). Em produção, com os itens do lote
+    # em paralelo dividindo UMA conexão HTTP/2, o servidor encerrou a conexão
+    # e ela ficou no pool: toda consulta seguinte do processo falhava com
+    # "connection" e o lote parou com 32 de 383 itens. Com HTTP/1.1 cada
+    # thread usa a sua conexão do pool, e o reaproveitamento (o ganho medido
+    # de 1.100 → 26 ms) continua o mesmo.
+    return httpx.HTTPTransport(http2=False, limits=httpx.Limits(
         max_connections=20, max_keepalive_connections=10, keepalive_expiry=120))
+
+
+def descartar_transporte() -> None:
+    """Joga fora o pool de conexões: a próxima consulta abre um novo. Chamado
+    em erro de conexão — pool quebrado não pode sobreviver no processo."""
+    try:
+        antigo = _transporte_do_supabase()
+    except Exception:  # noqa: BLE001
+        antigo = None
+    _transporte_do_supabase.clear()
+    if antigo is not None:
+        try:
+            antigo.close()
+        except Exception:  # noqa: BLE001 — fechar o que já quebrou pode falhar
+            pass
 
 
 def sessao_do_usuario() -> str | None:
@@ -637,6 +658,7 @@ def _traduzir_erro(exc: Exception) -> ErroBanco:
     texto = str(exc).lower()
     correlacao = registrar_incidente(exc)
     if "connection" in texto or "timeout" in texto or "resolve" in texto:
+        descartar_transporte()
         return ErroBanco(
             "Não foi possível conectar ao Supabase. Verifique sua internet "
             "e se o projeto está ativo (projetos gratuitos pausam por "
