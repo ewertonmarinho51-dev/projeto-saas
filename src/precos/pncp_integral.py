@@ -466,6 +466,10 @@ class FalhaGravacao(FalhaTransitoria):
     `falhas_gravacao` nos totais."""
 
 
+# quem observa a duração de cada gravação (o regulador, no serviço)
+OBSERVADORES_DE_GRAVACAO: list[Callable[[float], None]] = []
+
+
 def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
     if not linhas:
         return
@@ -476,7 +480,10 @@ def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
         totais.falhas_gravacao += len(linhas)
         raise FalhaGravacao(f"gravação: {type(erro).__name__}: {str(erro)[:300]}") from erro
     finally:
-        totais.tempos["gravacao_s"] += time.monotonic() - inicio
+        duracao = time.monotonic() - inicio
+        totais.tempos["gravacao_s"] += duracao
+        for observar in OBSERVADORES_DE_GRAVACAO:
+            observar(duracao)
     totais.gravadas += len(linhas)
     if isinstance(contagem, dict):
         totais.inseridas += int(contagem.get("inseridas") or 0)
@@ -947,6 +954,9 @@ class FilaEmMemoria:
     def controle(self):
         return dict(self.ctl)
 
+    def cotacoes_ativas(self) -> int:
+        return int(self.ctl.get("cotacoes_ativas", 0))
+
     def ajustar_controle(self, **campos):
         self.ctl.update(campos)
 
@@ -1038,6 +1048,15 @@ class FilaSupabase:
     def controle(self):
         dados = self._c.table("precos_pncp_controle").select("*").eq("id", 1).execute().data
         return dados[0] if dados else {}
+
+    def cotacoes_ativas(self) -> int:
+        """Lotes de cotação vivos (fila ou rodando, com sinal de vida em 5 min):
+        o regulador dá preferência a eles."""
+        desde = (_agora() - timedelta(minutes=5)).isoformat()
+        resposta = (self._c.table("api_jobs").select("id", count="exact")
+                    .eq("tipo", "coleta_precos").in_("estado", ["queued", "running"])
+                    .gte("atualizado_em", desde).limit(1).execute())
+        return int(resposta.count or 0)
 
     def ajustar_controle(self, **campos):
         self._c.table("precos_pncp_controle").update(
@@ -1310,6 +1329,74 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
     return estado
 
 
+# ---------------------------------------------------------------------------
+# Controle adaptativo (29/11/2026): a cotação do usuário vem antes da carga
+# nacional. O importador e a busca da cotação dividem o MESMO banco (1 GB de
+# RAM); a pausa de 24/11 foi exatamente essa disputa. O regulador lê, a cada
+# minuto, se há lote de cotação vivo e a hora em Belém, e devolve quantos
+# executores podem trabalhar e quanto do ritmo usar. Gravação lenta no banco
+# (sinal de pressão) também reduz, por 10 minutos.
+# ---------------------------------------------------------------------------
+MODO_COTACAO, MODO_DIA, MODO_NOITE, MODO_BANCO_LENTO = "cotacao", "dia", "noite", "banco_lento"
+
+
+@dataclass
+class Regulador:
+    fila: object
+    concorrencia: int = 1
+    # fator sobre o ritmo configurado, por modo
+    fator: dict = field(default_factory=lambda: {
+        MODO_COTACAO: 0.3, MODO_BANCO_LENTO: 0.3, MODO_DIA: 1.0, MODO_NOITE: 2.0})
+    noite_de: int = 22                 # hora local (Belém, UTC-3)
+    noite_ate: int = 6
+    reavaliar_s: float = 60.0
+    gravacao_lenta_s: float = 5.0      # um lote de gravação acima disto = banco sob pressão
+    relogio: Callable[[], float] = time.monotonic
+    agora: Callable[[], datetime] = _agora
+    _modo: str = MODO_DIA
+    _avaliado_em: float = float("-inf")
+    _lento_ate: float = float("-inf")
+    _trava: threading.Lock = field(default_factory=threading.Lock)
+
+    def modo(self) -> str:
+        with self._trava:
+            if self.relogio() - self._avaliado_em >= self.reavaliar_s:
+                self._modo = self._avaliar()
+                self._avaliado_em = self.relogio()
+            return self._modo
+
+    def _avaliar(self) -> str:
+        try:
+            ativas = int(self.fila.cotacoes_ativas())
+        except Exception:  # noqa: BLE001 — sem leitura, prudência: trata como cotação
+            ativas = 1
+        if ativas > 0:
+            return MODO_COTACAO
+        if self.relogio() < self._lento_ate:
+            return MODO_BANCO_LENTO
+        hora = (self.agora() - timedelta(hours=3)).hour
+        noturno = hora >= self.noite_de or hora < self.noite_ate
+        return MODO_NOITE if noturno else MODO_DIA
+
+    def executores(self) -> int:
+        modo = self.modo()
+        if modo in (MODO_COTACAO, MODO_BANCO_LENTO):
+            return 1
+        if modo == MODO_DIA:
+            return max(1, (self.concorrencia + 1) // 2)
+        return self.concorrencia
+
+    def fator_de_ritmo(self) -> float:
+        return float(self.fator.get(self.modo(), 1.0))
+
+    def registrar_gravacao(self, segundos: float) -> None:
+        """Lote de gravação lento: 10 min de ritmo reduzido."""
+        if segundos > self.gravacao_lenta_s:
+            with self._trava:
+                self._lento_ate = self.relogio() + 600
+                self._avaliado_em = float("-inf")
+
+
 PISTAS = (("comprasgov_lote",), ("pncp_contratacao", "pncp_descoberta"))
 
 
@@ -1333,6 +1420,8 @@ class Servico:
     fontes_da_pista: tuple | None = None
     campanha: str | None = None      # com campanha, esta pista cria o plano do dia
     req_por_s: float | None = None   # orçamento próprio; None = o do controle
+    regulador: "Regulador | None" = None   # controle adaptativo (cotação x madrugada)
+    executor: int = 0                # posição deste executor na pista (0 = o primeiro)
     _planejado_em: date | None = None
 
     @property
@@ -1370,9 +1459,16 @@ class Servico:
         if controle.get("pausado"):
             return 0
         self.planejar()
+        fator = 1.0
+        if self.regulador is not None:
+            # cotação de usuário rodando: menos executores e ritmo menor; de
+            # madrugada, todos e mais rápido (o regulador decide, por minuto)
+            if self.executor >= self.regulador.executores():
+                return 0
+            fator = self.regulador.fator_de_ritmo()
         # ritmo por host: a pista com orçamento próprio (`req_por_s`) usa o
         # dela; as demais, o do controle (ajustável sem reiniciar)
-        ritmo = self.req_por_s or controle.get("req_por_s")
+        ritmo = (self.req_por_s or controle.get("req_por_s") or 0) * fator
         if ritmo:
             for host in self._hosts():
                 for http in self._http():
@@ -1434,7 +1530,8 @@ CONCORRENCIA_MAXIMA = 4
 
 def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
                   campanha: str | None, req_por_s_lote: float, concorrencia: int = 1,
-                  novo_banco: Callable[[], tuple] | None = None) -> list[Servico]:
+                  novo_banco: Callable[[], tuple] | None = None,
+                  regulador: "Regulador | None" = None) -> list[Servico]:
     """As pistas do serviço, cada uma com `concorrencia` executores. O
     primeiro executor usa o banco recebido; os demais, um cliente próprio
     (threads não dividem conexão). Só UM executor planeja o dia."""
@@ -1451,7 +1548,8 @@ def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
                 lote=ComprasGovLote(http) if "comprasgov_lote" in fontes else None,
                 pncp=PncpItemAItem(http) if "comprasgov_lote" not in fontes else None,
                 campanha=campanha if primeiro else None,
-                req_por_s=req_por_s_lote if "comprasgov_lote" in fontes else None))
+                req_por_s=req_por_s_lote if "comprasgov_lote" in fontes else None,
+                regulador=regulador, executor=k))
     return servicos
 
 
@@ -1590,6 +1688,8 @@ def main(argv=None) -> int:
     s.add_argument("--req-por-s", type=float, default=1.0)
     s.add_argument("--campanha", default=None,
                    help="cria sozinho o plano de cada dia novo nesta campanha")
+    s.add_argument("--sem-regulador", action="store_true",
+                   help="desliga o controle adaptativo (cotação primeiro, madrugada mais rápida)")
     s.add_argument("--concorrencia", type=int, default=1,
                    help="tarefas AO MESMO TEMPO por pista (1–%d); o ritmo por host "
                         "continua o do limitador" % CONCORRENCIA_MAXIMA)
@@ -1641,9 +1741,13 @@ def main(argv=None) -> int:
     if a.acao == "run":
         limitador = Limitador(a.req_por_s)
         dono = f"{socket.gethostname()}:{os.getpid()}"
+        regulador = None if a.sem_regulador else Regulador(fila, concorrencia=a.concorrencia)
+        if regulador is not None:
+            OBSERVADORES_DE_GRAVACAO.append(regulador.registrar_gravacao)
         servicos = montar_pistas(fila, armazem, limitador, dono=dono, campanha=a.campanha,
                                  req_por_s_lote=a.req_por_s_lote,
-                                 concorrencia=a.concorrencia, novo_banco=_fila_do_banco)
+                                 concorrencia=a.concorrencia, novo_banco=_fila_do_banco,
+                                 regulador=regulador)
         if a.uma_vez:
             for servico in servicos:
                 servico.rodar(uma_vez=True)

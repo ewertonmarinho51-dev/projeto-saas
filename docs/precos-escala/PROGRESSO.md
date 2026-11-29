@@ -37,3 +37,17 @@ infraestrutura paga.
 ## Diário
 
 - 29/11 — linha de base medida (acima). PR #239 mesclado (lâmpada/haste, rodada final).
+- 29/11 — **achado principal**: a aplicação manda as PALAVRAS de cada variante e a RPC as juntava com OU; o banco ranqueava toda linha com qualquer palavra (39.477 blocos, **12.083 ms** num item) e a aplicação descartava depois o que não tinha metade dos termos. É a causa dos 62 timeouts do lote real.
+- 29/11 — **0052** (metade dos termos no banco, pelos termos raros — casa dos pombos): recall provado (antigas aproveitáveis ⊆ novas) em corpus real, CI com ensaio obrigatório verde (6.053 provas). **Aplicada em produção** (`m0052_precos_pncp_buscar_termos_raros`). Medida como `authenticated`: 6.263 ms (antes: cortada em 8 s). Como `postgres` era 899 ms: `pg_stats` some para quem tem RLS → escolha dos raros virava alfabética.
+- 29/11 — **0054**: `precos_pncp_frequencias()` (definer estreito, sem argumento) + estatística 1000. O ensaio do CI recusou a 1ª versão (conferência com `any((select …))`); corrigida; aguardando CI para aplicar.
+- 29/11 — **datas impossíveis**: 199 linhas (135 em 1858 de uma plataforma, 62 em 1900, 1 em 8202, 1 no futuro), publicadas assim no PNCP. Regra `modelo.data_do_resultado` na origem comum (importador e leitura da cotação) + **0053** (coluna `data_resultado_corrigida`, correção das existentes, bruto intacto, rollback no cabeçalho). Ordem: 0053 antes do código.
+- 29/11 — **404**: as 68 contratações em falha respondem **410 "A contratação informada foi excluída"** na API de consulta (68 de 68, conferido uma a uma). Importador agora pergunta à consulta antes de concluir: excluída → invalida no índice (guardado, com motivo) e conclui; existe → tenta de novo; ausente nas duas → falha explícita.
+- 29/11 — **controle adaptativo** (`Regulador`): cotação viva → 1 executor e 30% do ritmo; madrugada (22h–6h Belém) → todos e 200%; dia → metade; gravação > 5 s → 10 min reduzido; leitura falhou → trata como cotação.
+- 29/11 — **bancada** isolada (`scripts/bench_indice`, workflow `bench-indice-pncp.yml`, ramo `bench/indice-pncp`): rodando 1/5/10/20 M.
+
+## Próximas ações
+
+1. CI verde da 0054 → aplicar em produção → medir como `authenticated`.
+2. Bancada: escolher desenho estrutural (enxuta / RUM / por ano) pelo dado.
+3. 0053 em produção, depois deploy do código (0053 antes).
+4. Reabrir as 68 tarefas 404 e religar o importador com regulador; rampa de ritmo.

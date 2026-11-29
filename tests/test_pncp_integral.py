@@ -1065,3 +1065,71 @@ def test_404_nas_duas_apis_nao_e_declarado_exclusao():
     with pytest.raises(pi.FalhaTransitoria, match="consulta: ausente http 404"):
         pi.executar_contratacao(tarefa, pncp=_pncp(_portal_404(404, {"status": "404"})),
                                 armazem=pncp_indice.ArmazemEmMemoria())
+
+
+# ---------------------------------------------------------------------------
+# Controle adaptativo: a cotação do usuário vem antes da carga nacional
+# ---------------------------------------------------------------------------
+def _regulador(fila, hora_utc=15, **kw):
+    relogio = [0.0]
+    agora = datetime(2026, 11, 29, hora_utc, 0, tzinfo=timezone.utc)
+    reg = pi.Regulador(fila, concorrencia=4, relogio=lambda: relogio[0],
+                       agora=lambda: agora, **kw)
+    return reg, relogio
+
+
+def test_com_cotacao_rodando_um_executor_e_ritmo_reduzido():
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(cotacoes_ativas=1)
+    reg, _ = _regulador(fila)
+    assert reg.modo() == pi.MODO_COTACAO
+    assert reg.executores() == 1 and reg.fator_de_ritmo() < 1
+
+
+def test_madrugada_sem_cotacao_todos_os_executores_e_mais_rapido():
+    fila = pi.FilaEmMemoria()
+    reg, _ = _regulador(fila, hora_utc=5)          # 02h em Belém
+    assert reg.modo() == pi.MODO_NOITE
+    assert reg.executores() == 4 and reg.fator_de_ritmo() > 1
+    reg_dia, _ = _regulador(fila, hora_utc=15)     # 12h em Belém
+    assert reg_dia.modo() == pi.MODO_DIA and reg_dia.executores() == 2
+
+
+def test_cotacao_que_comeca_reduz_no_minuto_seguinte():
+    fila = pi.FilaEmMemoria()
+    reg, relogio = _regulador(fila, hora_utc=5)
+    assert reg.executores() == 4
+    fila.ajustar_controle(cotacoes_ativas=2)
+    assert reg.executores() == 4                   # ainda no mesmo minuto
+    relogio[0] += 61
+    assert reg.executores() == 1
+
+
+def test_gravacao_lenta_reduz_por_dez_minutos():
+    fila = pi.FilaEmMemoria()
+    reg, relogio = _regulador(fila, hora_utc=5)
+    reg.registrar_gravacao(9.0)
+    assert reg.modo() == pi.MODO_BANCO_LENTO and reg.executores() == 1
+    relogio[0] += 601
+    assert reg.modo() == pi.MODO_NOITE
+
+
+def test_sem_leitura_das_cotacoes_trata_como_cotacao():
+    class Quebrada(pi.FilaEmMemoria):
+        def cotacoes_ativas(self):
+            raise RuntimeError("banco fora")
+    reg, _ = _regulador(Quebrada(), hora_utc=5)
+    assert reg.modo() == pi.MODO_COTACAO
+
+
+def test_executor_excedente_fica_parado_enquanto_ha_cotacao(monkeypatch):
+    fila = _fila_com([DIA])
+    fila.ajustar_controle(cotacoes_ativas=1, req_por_s=1000)
+    reg, _ = _regulador(fila)
+    chamadas = []
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: chamadas.append(tarefa))
+    servicos = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
+                                req_por_s_lote=1000, concorrencia=4, regulador=reg)
+    lote = [s for s in servicos if s.fontes == ["comprasgov_lote"]]
+    assert [s.passo() for s in lote[1:]] == [0, 0, 0]       # só o executor 0 trabalha
+    assert lote[0].passo() == 1 and len(chamadas) == 1
