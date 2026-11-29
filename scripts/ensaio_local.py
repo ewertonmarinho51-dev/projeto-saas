@@ -239,6 +239,8 @@ SEQUENCIA_EM_ENSAIO = (
     # a 0057 troca a busca para ela e recusa enxuta incompleta.
     "0056_precos_pncp_busca_enxuta.sql",
     "0057_precos_pncp_buscar_na_enxuta.sql",
+    # A 0058 põe a concorrência do importador no controle (rampa sem reiniciar).
+    "0058_precos_pncp_controle_concorrencia.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

@@ -1461,6 +1461,7 @@ class Regulador:
     agora: Callable[[], datetime] = _agora
     _modo: str = MODO_DIA
     _motivos: list = field(default_factory=list)
+    _teto_controle: int = 0
     _avaliado_em: float = float("-inf")
     _lento_ate: float = float("-inf")
     _e429: collections.deque = field(default_factory=collections.deque)
@@ -1502,6 +1503,10 @@ class Regulador:
                 (pausa if leitura[0] == PAUSA else motivos).append(leitura[1])
         if pausa:
             return MODO_PAUSA, pausa + motivos
+        try:
+            self._teto_controle = int((self.fila.controle() or {}).get("concorrencia") or 0)
+        except Exception:  # noqa: BLE001 — sem leitura, fica o último teto lido
+            pass
         inicio = self.relogio()
         try:
             ativas = int(self.fila.cotacoes_ativas())
@@ -1533,9 +1538,17 @@ class Regulador:
             return 0
         if modo in (MODO_COTACAO, MODO_BANCO_LENTO):
             return 1
-        if modo == MODO_DIA:
-            return max(1, (self.concorrencia + 1) // 2)
-        return self.concorrencia
+        # dia e noite usam o teto inteiro: quem freia é o USO real (cotação viva,
+        # pressão no banco/VPS, 429), não o relógio (29/11/2026: domingo de
+        # manhã, sem cotação, metade dos executores parada). A noite só
+        # acelera o ritmo (`fator`).
+        return self.teto()
+
+    def teto(self) -> int:
+        """Executores por pista: o do controle (0058, ajustável sem
+        reiniciar), nunca acima das threads que o processo abriu."""
+        teto = self._teto_controle or self.concorrencia
+        return max(1, min(self.concorrencia, int(teto)))
 
     def fator_de_ritmo(self) -> float:
         modo = self.modo()
@@ -1718,7 +1731,7 @@ def parar_limpo(fila: Fila, dono: str, sair: Callable[[int], None] = os._exit):
 # LIMITADOR (um por processo, por host) continua mandando no ritmo: a
 # concorrência esconde a latência, não aumenta a carga na fonte. O teto
 # protege o banco (cada executor tem a sua conexão) e o VPS de 1 vCPU.
-CONCORRENCIA_MAXIMA = 4
+CONCORRENCIA_MAXIMA = 8
 RESERVA_PNCP = 3       # 3 × ~6 s de contratação ≪ lease de 600 s
 
 

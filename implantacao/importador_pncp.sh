@@ -36,7 +36,7 @@ AMBIENTE_ENV="${AMBIENTE_ENV:-/etc/govdocs/indexador.env}"
 NOME="importador-pncp"
 ANTIGO="indexador-pncp"
 REQ_POR_S="${REQ_POR_S:-2}"
-CONCORRENCIA="${CONCORRENCIA:-1}"   # tarefas ao mesmo tempo por pista (1–4); o ritmo é o REQ_POR_S
+CONCORRENCIA="${CONCORRENCIA:-8}"   # threads por pista (1–8); quantas TRABALHAM decide o controle (0058) e o regulador
 CAMPANHA_PADRAO="${CAMPANHA:-nacional-2026-11}"   # o serviço cria o plano de cada dia novo nela
 
 imagem() {
