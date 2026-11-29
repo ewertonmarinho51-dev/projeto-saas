@@ -89,6 +89,40 @@ def _p(valores, q):
     return round(ordenados[min(len(ordenados) - 1, int(q * len(ordenados)))], 1)
 
 
+def _resumo(valores: list[float], prefixo: str) -> dict:
+    """média, P50, P95, P99 e máximo (com 40 consultas o P99 é o 40º valor)."""
+    return {f"{prefixo}_media_ms": round(statistics.mean(valores), 1) if valores else None,
+            f"{prefixo}_p50_ms": _p(valores, 0.5), f"{prefixo}_p95_ms": _p(valores, 0.95),
+            f"{prefixo}_p99_ms": _p(valores, 0.99), f"{prefixo}_max_ms": _p(valores, 1.0)}
+
+
+def _cgroup(conteiner: str) -> dict:
+    """CPU (µs acumulados) e memória do contêiner do PostgreSQL, pelo cgroup v2."""
+    if not conteiner:
+        return {}
+    try:
+        saida = subprocess.run(
+            ["docker", "exec", conteiner, "sh", "-c",
+             "cat /sys/fs/cgroup/cpu.stat; echo mem $(cat /sys/fs/cgroup/memory.current);"
+             " echo pico $(cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo 0)"],
+            capture_output=True, text=True, timeout=20, check=True).stdout
+    except Exception:  # noqa: BLE001 — recurso é informação, não requisito
+        return {}
+    campos = dict(linha.split()[:2] for linha in saida.splitlines() if len(linha.split()) >= 2)
+    return {"cpu_us": int(campos.get("usage_usec", 0)), "mem_bytes": int(campos.get("mem", 0)),
+            "pico_bytes": int(campos.get("pico", 0))}
+
+
+def _blocos(c) -> dict:
+    linha = c.execute("select blks_read, blks_hit, temp_bytes from pg_stat_database "
+                      "where datname = current_database()").fetchone()
+    return {"lidos_disco": int(linha[0]), "cache": int(linha[1]), "temp_bytes": int(linha[2])}
+
+
+def _delta(antes: dict, depois: dict) -> dict:
+    return {k: depois[k] - antes[k] for k in antes if k in depois and k not in ("mem_bytes", "pico_bytes")}
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--dsn", default=os.environ.get("BENCH_DSN", ""))
@@ -100,6 +134,10 @@ def main() -> int:
     ap.add_argument("--limpar", default="", help="comando que esvazia o cache do SO")
     ap.add_argument("--reiniciar", default="", help="comando que reinicia o PostgreSQL (zera o shared_buffers)")
     ap.add_argument("--saida", required=True)
+    ap.add_argument("--conteiner", default=os.environ.get("BENCH_CONTEINER", ""),
+                    help="contêiner do PostgreSQL, para CPU e memória pelo cgroup")
+    ap.add_argument("--limite-s", type=float, default=float(os.environ.get("BENCH_LIMITE_S", 1500)),
+                    help="teto de tempo por variante; estourou, a variante fica marcada como interrompida")
     args = ap.parse_args()
     import psycopg
 
@@ -128,15 +166,28 @@ def main() -> int:
         tabela, modo = variante.split(":")
         esvaziar()
         c = conectar()
+        # `modo+largo`: depois da busca na enxuta, busca as 50 linhas inteiras
+        # na larga pela chave — o custo real do desenho com tabela de busca
+        modo, _, buscar_linha = modo.partition("+")
         medida = {"frio_ms": [], "quente_ms": [], "timeouts": 0, "linhas": []}
+        recursos = {}
         listas = []
+        inicio_variante = time.monotonic()
+        interrompida = False
         for rodada in ("frio_ms", "quente_ms"):
-            for _item, termos in consultas:
+            antes = {**_blocos(c), **_cgroup(args.conteiner)}
+            for n, (_item, termos) in enumerate(consultas, 1):
+                if time.monotonic() - inicio_variante > args.limite_s:
+                    interrompida = True
+                    break
                 t0 = time.perf_counter()
                 try:
                     linhas = c.execute(
                         "select id_externo from bench_buscar(%s, %s::text[], %s::date, 50, %s)",
                         (tabela, termos, args.desde, modo)).fetchall()
+                    if buscar_linha and linhas:
+                        c.execute(f"select length(bruto) from {buscar_linha} where id_externo = any(%s)",
+                                  ([l[0] for l in linhas],)).fetchall()
                 except psycopg.errors.QueryCanceled:
                     medida["timeouts"] += 1
                     linhas = []
@@ -144,6 +195,18 @@ def main() -> int:
                 if rodada == "frio_ms":
                     listas.append({l[0] for l in linhas})
                     medida["linhas"].append(len(linhas))
+                if n % 10 == 0:
+                    print(f"    [{time.strftime('%H:%M:%S')}] {variante} {rodada} {n}/{len(consultas)}"
+                          f" média {statistics.mean(medida[rodada]):.0f} ms", flush=True)
+            depois = {**_blocos(c), **_cgroup(args.conteiner)}
+            recursos[rodada.replace("_ms", "")] = {
+                **_delta(antes, depois),
+                "mem_mb": round(depois.get("mem_bytes", 0) / 2**20),
+                "pico_mb": round(depois.get("pico_bytes", 0) / 2**20)}
+            if interrompida:
+                break
+        while len(listas) < len(consultas):
+            listas.append(set())
         if variante == args.referencia:
             # o que a aplicação aproveitava: metade dos termos, contado no banco
             aproveitaveis = []
@@ -166,10 +229,10 @@ def main() -> int:
         perdidas = sum(len(a - b) for a, b in zip(base, listas))
         total = sum(len(a) for a in base)
         resultado["variantes"][variante] = {
-            "frio_p50_ms": _p(medida["frio_ms"], 0.5), "frio_p95_ms": _p(medida["frio_ms"], 0.95),
-            "frio_max_ms": _p(medida["frio_ms"], 1.0),
-            "quente_p50_ms": _p(medida["quente_ms"], 0.5), "quente_p95_ms": _p(medida["quente_ms"], 0.95),
-            "quente_max_ms": _p(medida["quente_ms"], 1.0),
+            **_resumo(medida["frio_ms"], "frio"), **_resumo(medida["quente_ms"], "quente"),
+            "consultas_medidas": [len(medida["frio_ms"]), len(medida["quente_ms"])],
+            "interrompida_por_limite": interrompida,
+            "recursos": recursos,
             "timeouts_60s": medida["timeouts"],
             "aproveitaveis_da_antiga": total, "perdidas": perdidas,
             "recall": round(1 - perdidas / total, 4) if total else None,

@@ -11,16 +11,19 @@ on:
   push:
     branches: [bench/indice-pncp]
   workflow_dispatch:
-    inputs:
-      volumes:
-        description: "Volumes em linhas, separados por espaço"
-        default: "1000000 5000000 10000000 20000000"
 permissions:
   contents: read
 jobs:
   bancada:
+    # um job por volume, em paralelo: cada um tem teto e artefato próprios, e o
+    # resultado do 1M não espera o 20M terminar
+    strategy:
+      fail-fast: false
+      matrix:
+        volume: [1000000, 5000000, 10000000, 20000000]
+    name: bancada ${{ matrix.volume }}
     runs-on: ubuntu-24.04
-    timeout-minutes: 340
+    timeout-minutes: 330
     steps:
       - uses: actions/checkout@v4
         with:
@@ -41,12 +44,14 @@ jobs:
           SAIDA: ${{ github.workspace }}/bench-resultados
           PYTHONUTF8: "1"
           GOVDOCS_SEM_STREAMLIT: "1"
-        run: bash scripts/bench_indice/rodar.sh "${{ inputs.volumes || '1000000 5000000 10000000 20000000' }}"
+          TETO_CARGA: "170"
+          TETO_MEDIDA: "35"
+        run: bash scripts/bench_indice/rodar.sh "${{ matrix.volume }}"
       - name: Resultados
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: bench-indice-pncp
+          name: bench-indice-pncp-${{ matrix.volume }}
           path: bench-resultados/
           if-no-files-found: warn
           retention-days: 30
