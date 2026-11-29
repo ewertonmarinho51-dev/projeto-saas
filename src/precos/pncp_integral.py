@@ -86,7 +86,7 @@ class RespostaParcial(Exception):
 
 
 # quem observa cada falha HTTP por motivo ("429", "503", "rede"…): o regulador
-OBSERVADORES_DE_HTTP: list[Callable[[str], None]] = []
+OBSERVADORES_DE_HTTP: list[Callable[[str, str], None]] = []   # (motivo, host)
 
 
 class Limitador:
@@ -174,10 +174,10 @@ class ClienteHttp:
     def medida(self) -> tuple[int, float, float]:
         return self.chamadas, self.espera_s, self.requisicao_s
 
-    def _falhou(self, motivo: str) -> None:
+    def _falhou(self, motivo: str, host: str = "") -> None:
         self.falhas[motivo] = self.falhas.get(motivo, 0) + 1
         for observar in OBSERVADORES_DE_HTTP:
-            observar(motivo)
+            observar(motivo, host)
 
     def json(self, url: str):
         host = urllib.parse.urlsplit(url).netloc
@@ -190,7 +190,7 @@ class ClienteHttp:
                 status, cabecalhos, corpo = self._abrir(url)
             except FalhaTransitoria as e:
                 self.requisicao_s += time.monotonic() - inicio
-                self._falhou("rede")
+                self._falhou("rede", host)
                 self.limitador.respeitar(host, 5.0)
                 erro = e
                 continue
@@ -198,7 +198,7 @@ class ClienteHttp:
             if status == 429 or status >= 500:
                 espera = _retry_after(cabecalhos) or (30.0 if status == 429 else 10.0)
                 self.limitador.respeitar(host, espera)
-                self._falhou(str(status))
+                self._falhou(str(status), host)
                 erro = FalhaTransitoria(f"http {status}", espera)
                 continue
             if status == 204:
@@ -207,15 +207,15 @@ class ClienteHttp:
             if status in (404, 410):
                 # ausente NÃO é "excluída": quem decide é a pergunta à API de
                 # consulta (`PncpItemAItem.situacao`), não o código de resposta
-                self._falhou(str(status))
+                self._falhou(str(status), host)
                 raise RecursoAusente(f"http {status}", status=status, corpo=corpo)
             if status != 200:
-                self._falhou(str(status))
+                self._falhou(str(status), host)
                 raise FalhaTransitoria(f"http {status}")
             try:
                 dados = json.loads(corpo.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
-                self._falhou("json")
+                self._falhou("json", host)
                 raise FalhaTransitoria("json inválido") from None
             self.limitador.sucesso(host)
             return dados
@@ -475,7 +475,7 @@ class FalhaGravacao(FalhaTransitoria):
 
 
 # quem observa a duração de cada gravação (o regulador, no serviço)
-OBSERVADORES_DE_GRAVACAO: list[Callable[[float], None]] = []
+OBSERVADORES_DE_GRAVACAO: list[Callable[[float, int], None]] = []   # (segundos, linhas)
 # quem observa cada recusa de gravação (o regulador conta os timeouts)
 OBSERVADORES_DE_FALHA_GRAVACAO: list[Callable[[str], None]] = []
 
@@ -495,7 +495,7 @@ def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
         duracao = time.monotonic() - inicio
         totais.tempos["gravacao_s"] += duracao
         for observar in OBSERVADORES_DE_GRAVACAO:
-            observar(duracao)
+            observar(duracao, len(linhas))
     totais.gravadas += len(linhas)
     if isinstance(contagem, dict):
         totais.inseridas += int(contagem.get("inseridas") or 0)
@@ -1464,7 +1464,7 @@ class Regulador:
     _teto_controle: int = 0
     _avaliado_em: float = float("-inf")
     _lento_ate: float = float("-inf")
-    _e429: collections.deque = field(default_factory=collections.deque)
+    _e429: dict = field(default_factory=dict)      # host -> deque de instantes
     _etimeout: collections.deque = field(default_factory=collections.deque)
     _trava: threading.Lock = field(default_factory=threading.Lock)
 
@@ -1520,8 +1520,9 @@ class Regulador:
             return MODO_COTACAO, [f"cotacoes {ativas}", *motivos]
         if self.relogio() < self._lento_ate:
             motivos.append("gravacao_lenta")
-        if self._recentes(self._e429, self.janela_429_s) >= self.rajada_429:
-            motivos.append(f"http_429 {len(self._e429)}")
+        # 429 NAO entra aqui: e de UMA fonte e freia so a pista dela
+        # (`executores(host)`). 29/11/2026: o 429 do Compras.gov punha as duas
+        # pistas em 1 executor e o PNCP, sem 429 nenhum, parava junto.
         if self._recentes(self._etimeout, 600) >= self.timeouts_gravacao:
             motivos.append(f"timeout_gravacao {len(self._etimeout)}")
         if motivos:
@@ -1530,8 +1531,15 @@ class Regulador:
         noturno = hora >= self.noite_de or hora < self.noite_ate
         return (MODO_NOITE if noturno else MODO_DIA), []
 
-    def executores(self) -> int:
-        return self._executores(self.modo())
+    def executores(self, host: str | None = None) -> int:
+        base = self._executores(self.modo())
+        return min(base, 1) if host and self.rajada(host) else base
+
+    def rajada(self, host: str) -> bool:
+        """429 em rajada nesta fonte (>= `rajada_429` em `janela_429_s`)."""
+        with self._trava:
+            fila = self._e429.get(host)
+            return bool(fila) and self._recentes(fila, self.janela_429_s) >= self.rajada_429
 
     def _executores(self, modo: str) -> int:
         if modo == MODO_PAUSA:
@@ -1550,16 +1558,23 @@ class Regulador:
         teto = self._teto_controle or self.concorrencia
         return max(1, min(self.concorrencia, int(teto)))
 
-    def fator_de_ritmo(self) -> float:
+    def fator_de_ritmo(self, host: str | None = None) -> float:
         modo = self.modo()
-        return 0.0 if modo == MODO_PAUSA else float(self.fator.get(modo, 1.0))
+        if modo == MODO_PAUSA:
+            return 0.0
+        fator = float(self.fator.get(modo, 1.0))
+        if host and self.rajada(host):
+            fator = min(fator, float(self.fator.get(MODO_BANCO_LENTO, 0.3)))
+        return fator
 
-    def registrar_http(self, motivo: str) -> None:
+    def registrar_http(self, motivo: str, host: str = "") -> None:
         if motivo == "429":
             with self._trava:
-                self._e429.append(self.relogio())
-                if len(self._e429) >= self.rajada_429:
-                    self._avaliado_em = float("-inf")
+                fila = self._e429.setdefault(host, collections.deque())
+                fila.append(self.relogio())
+                if len(fila) == self.rajada_429:
+                    _log({"evento": "regulador", "rajada_429": host,
+                          "janela_s": self.janela_429_s})
 
     def registrar_falha_gravacao(self, mensagem: str) -> None:
         texto = mensagem.lower()
@@ -1568,9 +1583,11 @@ class Regulador:
                 self._etimeout.append(self.relogio())
                 self._avaliado_em = float("-inf")
 
-    def registrar_gravacao(self, segundos: float) -> None:
-        """Lote de gravação lento: 10 min de ritmo reduzido."""
-        if segundos > self.gravacao_lenta_s:
+    def registrar_gravacao(self, segundos: float, linhas: int = 0) -> None:
+        """Lote de gravação lento: 10 min de ritmo reduzido. O limite cresce
+        com o lote (20 ms por linha): 500 linhas com o gatilho da enxuta não
+        são banco lento a 6 s (29/11/2026, produção)."""
+        if segundos > max(self.gravacao_lenta_s, 0.02 * linhas):
             with self._trava:
                 self._lento_ate = self.relogio() + 600
                 self._avaliado_em = float("-inf")
@@ -1669,9 +1686,10 @@ class Servico:
         if self.regulador is not None:
             # cotação de usuário rodando: menos executores e ritmo menor; de
             # madrugada, todos e mais rápido (o regulador decide, por minuto)
-            if self.executor >= self.regulador.executores():
+            host = (self._hosts() or [None])[0]
+            if self.executor >= self.regulador.executores(host):
                 return 0
-            fator = self.regulador.fator_de_ritmo()
+            fator = self.regulador.fator_de_ritmo(host)
         # ritmo por host: a pista com orçamento próprio (`req_por_s`) usa o
         # dela; as demais, o do controle (ajustável sem reiniciar)
         ritmo = (self.req_por_s or controle.get("req_por_s") or 0) * fator

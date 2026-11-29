@@ -1225,20 +1225,24 @@ def test_disco_local_acabando_pausa():
     assert pi.sinal_disco_local(uso=lambda _: Uso(5 * GB))() is None
 
 
-def test_rajada_de_429_reduz_e_passa():
+def test_rajada_de_429_freia_so_a_fonte_dela():
     fila = pi.FilaEmMemoria()
     reg, relogio = _regulador(fila, hora_utc=5)
     for _ in range(4):
-        reg.registrar_http("429")
-    reg.registrar_http("503")
-    assert reg.modo() == pi.MODO_NOITE            # 4 não é rajada
-    reg.registrar_http("429")
-    assert reg.modo() == pi.MODO_BANCO_LENTO and "http_429" in reg.estado()["motivos"][0]
-    relogio[0] += 301
+        reg.registrar_http("429", "dadosabertos.compras.gov.br")
+    reg.registrar_http("503", "dadosabertos.compras.gov.br")
+    assert reg.executores("dadosabertos.compras.gov.br") == 4                 # 4 nao e rajada
+    reg.registrar_http("429", "dadosabertos.compras.gov.br")
+    assert reg.executores("dadosabertos.compras.gov.br") == 1
+    assert reg.fator_de_ritmo("dadosabertos.compras.gov.br") <= 0.3
+    # o PNCP, sem 429, segue com o teto inteiro e o ritmo da noite
+    assert reg.executores("pncp.gov.br") == 4 and reg.fator_de_ritmo("pncp.gov.br") == 2.0
     assert reg.modo() == pi.MODO_NOITE
+    relogio[0] += 301
+    assert reg.executores("dadosabertos.compras.gov.br") == 4
 
 
-def test_429_do_cliente_chega_ao_regulador(monkeypatch):
+def test_429_do_cliente_chega_ao_regulador_com_a_fonte(monkeypatch):
     fila = pi.FilaEmMemoria()
     reg, _ = _regulador(fila, hora_utc=5)
     monkeypatch.setattr(pi, "OBSERVADORES_DE_HTTP", [reg.registrar_http])
@@ -1247,7 +1251,31 @@ def test_429_do_cliente_chega_ao_regulador(monkeypatch):
     for _ in range(2):
         with pytest.raises(pi.FalhaTransitoria):
             http.json("https://pncp.gov.br/api/x")
-    assert len(reg._e429) == 2 * pi.TENTATIVAS_HTTP
+    assert len(reg._e429["pncp.gov.br"]) == 2 * pi.TENTATIVAS_HTTP
+    assert reg.executores("pncp.gov.br") == 1 and reg.executores("outra") == 4
+
+
+def test_gravacao_lenta_proporcional_ao_lote():
+    fila = pi.FilaEmMemoria()
+    reg, _ = _regulador(fila, hora_utc=5)
+    reg.registrar_gravacao(8.0, 500)          # 16 ms/linha: normal
+    assert reg.modo() == pi.MODO_NOITE
+    reg.registrar_gravacao(12.0, 500)         # 24 ms/linha: lenta
+    assert reg.modo() == pi.MODO_BANCO_LENTO
+
+
+def test_servico_passa_a_fonte_ao_regulador(monkeypatch):
+    fila = _fila_com([DIA])
+    fila.ajustar_controle(req_por_s=1000)
+    reg, _ = _regulador(fila, hora_utc=5)
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
+    servicos = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
+                                req_por_s_lote=1000, concorrencia=4, regulador=reg)
+    lote = [s for s in servicos if s.fontes == ["comprasgov_lote"]]
+    host = lote[0]._hosts()[0]
+    for _ in range(5):
+        reg.registrar_http("429", host)
+    assert [s.passo() for s in lote[1:]] == [0, 0, 0]       # rajada: so o executor 0
 
 
 def test_timeout_de_gravacao_reduz(monkeypatch):
