@@ -226,6 +226,9 @@ SEQUENCIA_EM_ENSAIO = (
     # A 0052 troca o corpo da busca do índice do PNCP (metade dos termos,
     # pelos raros) mantendo o contrato da 0042; confere grants e search_path.
     "0052_precos_pncp_buscar_termos_raros.sql",
+    # A 0053 corrige data de resultado impossível no índice (original
+    # preservado) e confere que a coluna nova não ganhou escrita de usuário.
+    "0053_precos_pncp_data_resultado_plausivel.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

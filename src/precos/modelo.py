@@ -26,7 +26,7 @@ from __future__ import annotations
 import hashlib
 import json
 from dataclasses import dataclass, field
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import Enum
 from typing import Any
@@ -121,6 +121,33 @@ def para_decimal(valor: Any) -> Decimal | None:
         return Decimal(str(valor).strip().replace(",", "."))
     except (InvalidOperation, ValueError, TypeError):
         return None
+
+
+# Data de resultado plausível (29/11/2026). O PNCP publica o que as
+# plataformas mandam: 135 resultados com 1858-11-17 (uma plataforma), 62 com
+# 1900-01-01 (a data "vazia" de outra), 1 em 8202 e 1 no futuro. Fora desta
+# faixa a data não pode ser a do resultado; vale a data em que o resultado
+# entrou no PNCP (`dataInclusao`), que não é anterior a ele.
+DATA_MINIMA_PLAUSIVEL = date(2015, 1, 1)
+CAMPOS_DE_DATA_ALTERNATIVA = ("dataInclusao", "dataInclusaoPncp", "dataAtualizacao")
+
+
+def data_do_resultado(registro: dict, campo: str = "dataResultado", *,
+                      hoje: date | None = None) -> tuple[date | None, dict | None]:
+    """(data usada, correção) do resultado. Correção é `None` quando a data
+    informada é plausível; senão diz a data informada e o campo usado no
+    lugar (vazio se nenhum serviu). O registro original não é alterado."""
+    teto = (hoje or date.today()) + timedelta(days=1)
+    informada = para_data(registro.get(campo))
+    if informada and DATA_MINIMA_PLAUSIVEL <= informada <= teto:
+        return informada, None
+    correcao = {"informada": str(registro.get(campo) or ""), "usada": ""}
+    for alternativo in CAMPOS_DE_DATA_ALTERNATIVA:
+        data = para_data(registro.get(alternativo))
+        if data and DATA_MINIMA_PLAUSIVEL <= data <= teto:
+            correcao["usada"] = alternativo
+            return data, correcao
+    return None, correcao
 
 
 def para_data(valor: Any) -> date | None:

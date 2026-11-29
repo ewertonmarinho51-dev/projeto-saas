@@ -39,7 +39,7 @@ from datetime import date, timedelta
 
 from .fontes import (PAGINA_MAXIMA, PAGINA_MINIMA, Consulta,
                      FontePesquisaPreco, ResultadoBusca)
-from .modelo import (Fonte, NaturezaValor, Referencia, para_data,
+from .modelo import (Fonte, NaturezaValor, Referencia, data_do_resultado, para_data,
                      para_decimal)
 
 BASE = "https://dadosabertos.compras.gov.br"
@@ -479,7 +479,7 @@ def _referencia_de_preco_praticado(bruto: dict) -> Referencia:
         criterio_julgamento=_texto(bruto.get("criterioJulgamento")),
         modalidade=_texto(bruto.get("modalidade")),
         data_compra=para_data(bruto.get("dataCompra")),
-        data_resultado=para_data(bruto.get("dataResultado")),
+        data_resultado=data_do_resultado(bruto)[0],
         referencia_externa=_texto(bruto.get("idCompra")),
         # O módulo "Preços Praticados" publica o que a Administração
         # efetivamente pagou — é o nome e o propósito do endpoint, e
@@ -540,7 +540,7 @@ def _referencia_de_item_contratado(bruto: dict) -> Referencia:
         fornecedor=bruto.get("nomeFornecedor"),
         ni_fornecedor=_texto(bruto.get("codFornecedor")),
         criterio_julgamento=bruto.get("criterioJulgamentoNome"),
-        data_resultado=para_data(bruto.get("dataResultado")),
+        data_resultado=data_do_resultado(bruto)[0],
         data_compra=para_data(bruto.get("dataInclusaoPncp")),
         referencia_externa=_texto(bruto.get("numeroControlePNCPCompra")),
         natureza_valor=natureza,
