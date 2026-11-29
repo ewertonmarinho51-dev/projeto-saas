@@ -66,6 +66,19 @@ class FalhaTransitoria(Exception):
         self.espera_s = espera_s
 
 
+class RecursoAusente(FalhaTransitoria):
+    """404/410 da fonte. Continua transitória para quem não sabe tratar; a
+    tarefa da contratação pergunta à API de consulta o que houve."""
+
+    def __init__(self, mensagem: str, *, status: int, corpo: bytes = b"") -> None:
+        super().__init__(mensagem)
+        self.status = status
+        self.corpo = corpo or b""
+
+
+EXCLUIDA_NO_PNCP = "contratação excluída no PNCP (API de consulta: HTTP 410)"
+
+
 class RespostaParcial(Exception):
     """A fonte entregou menos do que declarou: nunca vira 'concluída'."""
 
@@ -183,6 +196,11 @@ class ClienteHttp:
             if status == 204:
                 self.limitador.sucesso(host)
                 return None
+            if status in (404, 410):
+                # ausente NÃO é "excluída": quem decide é a pergunta à API de
+                # consulta (`PncpItemAItem.situacao`), não o código de resposta
+                self._falhou(str(status))
+                raise RecursoAusente(f"http {status}", status=status, corpo=corpo)
             if status != 200:
                 self._falhou(str(status))
                 raise FalhaTransitoria(f"http {status}")
@@ -606,6 +624,25 @@ class PncpItemAItem:
             raise RespostaParcial(f"{len(itens)} de {declarado} itens")
         return itens
 
+    def situacao(self, cnpj: str, ano, sequencial) -> tuple[str, str]:
+        """O que a API de CONSULTA do PNCP diz da contratação:
+        ("excluida", mensagem) no 410 que declara exclusão, ("existe", situação)
+        no 200, ("ausente", "http 404") quando nem ela acha. Medido em
+        29/11/2026: as 404 da lista de itens respondiam 410 aqui, com "A
+        contratação informada foi excluída e não pode ser consultada"."""
+        url = f"{PNCP_CONSULTA}/orgaos/{cnpj}/compras/{ano}/{int(sequencial)}"
+        try:
+            dados = self.http.json(url) or {}
+        except RecursoAusente as erro:
+            try:
+                mensagem = str(json.loads(erro.corpo.decode("utf-8")).get("message") or "")
+            except (ValueError, UnicodeDecodeError, AttributeError):
+                mensagem = ""
+            if erro.status == 410 and "exclu" in mensagem.lower():
+                return "excluida", mensagem[:200]
+            return "ausente", f"http {erro.status}"
+        return "existe", str(dados.get("situacaoCompraNome") or "")
+
     def resultados(self, cnpj: str, ano, sequencial, numero) -> list[dict]:
         dados = self.http.json(
             f"{PNCP_API}/orgaos/{cnpj}/compras/{ano}/{sequencial}/itens/{numero}/resultados")
@@ -730,6 +767,17 @@ def executar_contratacao(tarefa: dict, *, pncp: PncpItemAItem, armazem,
     antes = pncp.http.medida()
     try:
         itens = pncp.itens(orgao, ano, sequencial)
+    except RecursoAusente:
+        # 404 não prova exclusão: pergunta à API de consulta
+        situacao, detalhe = pncp.situacao(orgao, ano, sequencial)
+        if situacao != "excluida":
+            raise FalhaTransitoria(
+                f"itens: http 404; consulta: {situacao} {detalhe}".strip()) from None
+        controle = str(cabecalho.get("numeroControlePNCP") or tarefa["particao"])
+        totais.invalidadas = armazem.invalidar(controle, manter=set(), itens=None,
+                                               motivo=EXCLUIDA_NO_PNCP)
+        return {**totais.registro(), "itens": 0, "homologados": 0, "sem_homologacao": 0,
+                "excluida_no_pncp": True, "detalhe": detalhe}
     finally:
         totais.rede(pncp.http, antes)
     itens.sort(key=lambda i: int(i.get("numeroItem") or 0))

@@ -1017,3 +1017,51 @@ def test_concorrencia_fora_do_teto_e_recusada():
     with pytest.raises(ValueError):
         pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
                          req_por_s_lote=2, concorrencia=pi.CONCORRENCIA_MAXIMA + 1)
+
+
+# ---------------------------------------------------------------------------
+# 404 não prova exclusão (29/11/2026): as 68 contratações em `falha` com
+# "http 404" nos itens respondiam 410 na API de CONSULTA, com "A contratação
+# informada foi excluída e não pode ser consultada".
+# ---------------------------------------------------------------------------
+def _portal_404(consulta_status, consulta_corpo):
+    def abrir(url):
+        if "/api/consulta/v1/orgaos/" in url:
+            return consulta_status, {}, json.dumps(consulta_corpo).encode()
+        return 404, {}, b'{"status":"404","error":"404 NOT_FOUND"}'
+    return abrir
+
+
+def test_404_com_exclusao_confirmada_invalida_o_indice_e_conclui():
+    itens, resultados = _careacu()
+    controle = "17935388000115-1-000108/2026"
+    armazem = pncp_indice.ArmazemEmMemoria()
+    linha, _ = pncp_indice.linha_do_resultado(
+        pncp_indice.resumo_da_contratacao(_contr_pncp(controle)), itens[1], resultados[2][0])
+    armazem.gravar_resultados([linha])
+    fila = pi.FilaEmMemoria()
+    tarefa = _tarefa_careacu(fila)
+    abrir = _portal_404(410, {"message": "A contratação informada foi excluída e não pode "
+                                         "ser consultada.", "status": "410"})
+    totais = pi.executar_contratacao(tarefa, pncp=_pncp(abrir), armazem=armazem)
+    assert totais["excluida_no_pncp"] is True and totais["invalidadas"] == 1
+    guardado = armazem.resultados[linha["id_externo"]]
+    assert guardado["vigente"] is False                       # guardado, fora da busca
+    assert "excluída no PNCP" in guardado["invalidado_motivo"]
+
+
+def test_404_com_contratacao_existente_tenta_de_novo_sem_invalidar():
+    fila = pi.FilaEmMemoria()
+    armazem = pncp_indice.ArmazemEmMemoria()
+    tarefa = _tarefa_careacu(fila)
+    abrir = _portal_404(200, {"situacaoCompraNome": "Divulgada no PNCP"})
+    with pytest.raises(pi.FalhaTransitoria, match="consulta: existe"):
+        pi.executar_contratacao(tarefa, pncp=_pncp(abrir), armazem=armazem)
+
+
+def test_404_nas_duas_apis_nao_e_declarado_exclusao():
+    fila = pi.FilaEmMemoria()
+    tarefa = _tarefa_careacu(fila)
+    with pytest.raises(pi.FalhaTransitoria, match="consulta: ausente http 404"):
+        pi.executar_contratacao(tarefa, pncp=_pncp(_portal_404(404, {"status": "404"})),
+                                armazem=pncp_indice.ArmazemEmMemoria())
