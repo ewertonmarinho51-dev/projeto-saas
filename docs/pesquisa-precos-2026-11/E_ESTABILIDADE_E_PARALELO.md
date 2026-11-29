@@ -81,3 +81,33 @@ Revalidação: item com preço proposto pela automática sob regra antiga volta 
 | Rastreabilidade total | cada referência guarda fonte, id externo e link; a trilha guarda a busca | conferir no relatório emitido |
 
 **Nota sobre os 90%.** A meta é boa como norte, mas o número precisa de denominador honesto. Serviços sem preço público (recarga de extintor, limpeza de caixa d'água) e itens com especificação que as fontes não declaram (espessura, número de condutores) não chegam a três referências comprovadas por nenhum método lícito. Forçar o CV para baixo escolhendo o subconjunto de menor dispersão é o que a régua proíbe. A proposta: medir a taxa sobre os itens com pelo menos 3 referências comparáveis nas fontes, e listar os demais com a causa e a ação (cotação direta, SINAPI, catálogo).
+
+## 7. Lote real em produção (28–29/11/2026)
+
+Cotação `505b4321`, 383 itens, job `d856024e`. O servidor iniciou a cotação automática e **fechou o navegador**. Imagens `sha-20c8f0463623` e, depois, `sha-d643b536d2da`.
+
+| Medida | Valor |
+|---|---|
+| Sessão própria do lote | `parametros.sessao_propria = true` |
+| Fim | `succeeded`, 383/383, 01:49:39 UTC, `erro_codigo` vazio |
+| Ritmo | ~6 itens/min (antes: ~0,4 item/min) |
+| Troca de fatia (45 min) | `tentativas` 32 → 33 e seguiu; sem perda |
+| Falhas de item depois da correção | 0 `busca_falhou` |
+| Rastreabilidade | 275 referências na cesta, todas com id externo e link |
+
+**Interrupção achada e corrigida no caminho (PR #238).** O lote parou em 32 itens às 22:49. Log do Postgres: `api_jobs violates check constraint "api_jobs_resultado_objeto"` — a coluna `resultado` aceita 4 KB, e o mapa {uuid: desfecho} passava disso por volta do 33º item. O 400 era tratado como transitório e o lote girava em falso. Era também a causa das quedas de 27/11 com 33 e 34 itens, antes atribuídas ao token. Correção: progresso compacto (1 caractere por item; 383 itens < 4 KB) e 400 ao gravar o job vira falha com código. Depois da promoção, o lote retomou do item 33 sem refazer nada.
+
+**Desfechos (383 itens):** pronto 30 · revisar CV 128 · revisar similaridade 114 · sem referência compatível 76 · revisar atípico 24 · amostra insuficiente 10 · já resolvido 1.
+
+**Auditoria das cestas refeitas.** 248 pares distintos item × referência na cesta, pelo classificador. Duas referências falsas produzidas por este lote, sem mão humana:
+- "LÂMPADA LED 40W, base E27" marcada pronta com tubos LED 18 W base G13: a fonte dizia "equivalência: fluorescente de 40w", lido como a potência do produto;
+- haste de aço de 6 m com hastes de 2,4 e 3 m.
+
+Correção (equivalência 2026-11-29.5): "equivalência a … W" não é a potência; "potência nominal: 18" sem unidade é lida; base da lâmpada (E27 × G13); comprimento da haste. Os pares entraram no gabarito (agora 34 falsas e 10 válidas).
+
+**Rodada do fim do lote.** Levou ~18 min reconferindo no índice os ~350 pendentes recém-pesquisados para achar zero item novo. Agora ela olha só os itens que não estavam no lote.
+
+**Qualidade (o critério dos 90%).** Por desfecho, nos itens processados: "revisar similaridade" tem ~107 referências similares por item e ~0,6 elegível — as fontes não declaram a especificação essencial; "revisar CV" tem ~13 elegíveis e CV médio de 50% — dispersão real do preço no Brasil inteiro em 12 meses; "revisar atípico" já tem CV de 12% e espera decisão sobre um preço atípico. Caminhos, com o que cada um exige:
+1. recorte geográfico (UF/região) e janela menor na cotação — reduz a dispersão; decisão de política da prefeitura;
+2. exclusão automática do preço atípico com critério documentado (IN 65/2021, art. 6º) quando a cesta restante fica com ≥ 3 preços e CV < 25% — decisão jurídica do operador;
+3. busca pelo código CATMAT do item quando a planilha o traz — prova documental da especificação.

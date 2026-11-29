@@ -151,7 +151,7 @@ def test_motivo_da_exclusao_aponta_o_atributo_do_registro():
     r = equivalencia.classificar("BUCHA DE NYLON SEM ABA S6", "BUCHA DE NYLON SEM ABA S8",
                                  semelhanca=Decimal("0.5"))
     assert r.divergem == ("tamanho S8 na fonte, S6 no item",)
-    assert equivalencia.VERSAO == "2026-11-28.equivalencia.4"
+    assert equivalencia.VERSAO == "2026-11-29.equivalencia.5"
 
 
 def test_serie_de_tamanhos_misturados_vira_cesta_so_do_tamanho_pedido(monkeypatch):

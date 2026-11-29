@@ -1333,9 +1333,21 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
 
 
 def recorte_do_lote(cotacao_id: str, *, modo: str, item_ids=None,
-                    **opcoes) -> list[str]:
+                    excluir=None, **opcoes) -> list[str]:
     """Os ids que uma rodada processaria agora — o worker fixa este
-    recorte no job na largada (reentrega não muda a rodada)."""
+    recorte no job na largada (reentrega não muda a rodada).
+
+    `excluir`: itens que NÃO entram na conta (os que o lote já fez). Na
+    rodada do fim do lote, sem isso, cada pendente recém-pesquisado voltava
+    a consultar o índice do PNCP: ~18 min só para descobrir que não havia
+    item novo (produção, 29/11/2026, 350 pendentes)."""
+    if excluir:
+        fora = set(map(str, excluir))
+        todos = ativos(repo.listar_itens(cotacao_id))
+        item_ids = [str(i["id"]) for i in todos if str(i["id"]) not in fora
+                    and (item_ids is None or str(i["id"]) in set(map(str, item_ids)))]
+        if not item_ids:
+            return []
     fila, _ = _preparar_lote(cotacao_id, modo, item_ids, opcoes)
     return [str(i["id"]) for i in fila]
 
