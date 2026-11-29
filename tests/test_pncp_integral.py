@@ -1133,3 +1133,138 @@ def test_executor_excedente_fica_parado_enquanto_ha_cotacao(monkeypatch):
     lote = [s for s in servicos if s.fontes == ["comprasgov_lote"]]
     assert [s.passo() for s in lote[1:]] == [0, 0, 0]       # só o executor 0 trabalha
     assert lote[0].passo() == 1 and len(chamadas) == 1
+
+
+# ---------------------------------------------------------------------------
+# Sinais do regulador (29/11/2026): disco do banco pausa (o excedente do Pro é
+# cobrado); latência, conexões, CPU/memória do VPS, 429 e timeout reduzem
+# ---------------------------------------------------------------------------
+GB = 2**30
+
+
+def _saude(**kw):
+    base = {"conexoes": 10, "max_conexoes": 60, "banco_bytes": 3 * GB,
+            "consultas_longas": 0, "esperando_bloqueio": 0}
+    return {**base, **kw}
+
+
+def test_disco_do_banco_perto_do_limite_pausa_tudo(monkeypatch):
+    fila = _fila_com([DIA])
+    fila.ajustar_controle(req_por_s=1000, saude=_saude(banco_bytes=int(6.9 * GB)))
+    reg, _ = _regulador(fila, hora_utc=5,
+                        sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.modo() == pi.MODO_PAUSA and reg.executores() == 0 and reg.fator_de_ritmo() == 0
+    assert "disco_banco" in reg.estado()["motivos"][0]
+    chamadas = []
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: chamadas.append(tarefa))
+    servicos = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
+                                req_por_s_lote=1000, concorrencia=4, regulador=reg)
+    assert all(s.passo() == 0 for s in servicos) and chamadas == []
+
+
+def test_disco_abaixo_do_limite_nao_pausa():
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(saude=_saude(banco_bytes=int(6.7 * GB)))   # < 85% de 8
+    reg, _ = _regulador(fila, hora_utc=5,
+                        sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.modo() == pi.MODO_NOITE
+
+
+@pytest.mark.parametrize("saude, motivo", [
+    (_saude(conexoes=52), "conexoes"),
+    (_saude(consultas_longas=3), "consultas_longas"),
+    (_saude(esperando_bloqueio=6), "bloqueios"),
+])
+def test_banco_sob_pressao_reduz(saude, motivo):
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(saude=saude)
+    reg, _ = _regulador(fila, hora_utc=5,
+                        sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.modo() == pi.MODO_BANCO_LENTO and reg.executores() == 1
+    assert reg.estado()["motivos"][0].startswith(motivo)
+
+
+def test_sem_funcao_de_saude_nao_para_a_carga():
+    class SemSaude(pi.FilaEmMemoria):
+        def saude_do_banco(self):
+            raise RuntimeError("PGRST202: function not found")
+    fila = SemSaude()
+    reg, _ = _regulador(fila, hora_utc=5,
+                        sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.modo() == pi.MODO_NOITE
+
+
+def test_latencia_do_banco_alta_reduz():
+    relogio = [0.0]
+
+    class Lenta(pi.FilaEmMemoria):
+        def cotacoes_ativas(self):
+            relogio[0] += 2.0
+            return 0
+    agora = datetime(2026, 11, 29, 5, 0, tzinfo=timezone.utc)
+    reg = pi.Regulador(Lenta(), concorrencia=4, relogio=lambda: relogio[0], agora=lambda: agora)
+    assert reg.modo() == pi.MODO_BANCO_LENTO
+    assert reg.estado()["motivos"][0].startswith("latencia_banco")
+
+
+def test_cpu_e_memoria_do_host():
+    assert pi.sinal_carga_do_host(carga=lambda: 7.0, cpus=lambda: 4)()[0] == pi.PRESSAO
+    assert pi.sinal_carga_do_host(carga=lambda: 3.0, cpus=lambda: 4)() is None
+    assert pi.sinal_memoria_do_host(livre=lambda: 0.05)()[0] == pi.PRESSAO
+    assert pi.sinal_memoria_do_host(livre=lambda: 0.30)() is None
+    assert pi.sinal_memoria_do_host(livre=lambda: None)() is None
+
+
+def test_disco_local_acabando_pausa():
+    class Uso:
+        def __init__(self, livre):
+            self.free = livre
+    assert pi.sinal_disco_local(uso=lambda _: Uso(0.5 * GB))()[0] == pi.PAUSA
+    assert pi.sinal_disco_local(uso=lambda _: Uso(5 * GB))() is None
+
+
+def test_rajada_de_429_reduz_e_passa():
+    fila = pi.FilaEmMemoria()
+    reg, relogio = _regulador(fila, hora_utc=5)
+    for _ in range(4):
+        reg.registrar_http("429")
+    reg.registrar_http("503")
+    assert reg.modo() == pi.MODO_NOITE            # 4 não é rajada
+    reg.registrar_http("429")
+    assert reg.modo() == pi.MODO_BANCO_LENTO and "http_429" in reg.estado()["motivos"][0]
+    relogio[0] += 301
+    assert reg.modo() == pi.MODO_NOITE
+
+
+def test_429_do_cliente_chega_ao_regulador(monkeypatch):
+    fila = pi.FilaEmMemoria()
+    reg, _ = _regulador(fila, hora_utc=5)
+    monkeypatch.setattr(pi, "OBSERVADORES_DE_HTTP", [reg.registrar_http])
+    http = pi.ClienteHttp(pi.Limitador(1000, dormir=lambda s: None),
+                          abrir=lambda url: (429, {"Retry-After": "0"}, b""))
+    for _ in range(2):
+        with pytest.raises(pi.FalhaTransitoria):
+            http.json("https://pncp.gov.br/api/x")
+    assert len(reg._e429) == 2 * pi.TENTATIVAS_HTTP
+
+
+def test_timeout_de_gravacao_reduz(monkeypatch):
+    fila = pi.FilaEmMemoria()
+    reg, _ = _regulador(fila, hora_utc=5)
+    monkeypatch.setattr(pi, "OBSERVADORES_DE_FALHA_GRAVACAO", [reg.registrar_falha_gravacao])
+
+    class Recusa:
+        def gravar_resultados(self, linhas):
+            raise RuntimeError("canceling statement due to statement timeout (57014)")
+    for _ in range(2):
+        with pytest.raises(pi.FalhaGravacao):
+            pi.gravar(Recusa(), [{"id_externo": "x"}], pi.Totais())
+    assert reg.modo() == pi.MODO_BANCO_LENTO
+    assert reg.estado()["motivos"][0].startswith("timeout_gravacao")
+
+
+def test_pausa_vence_a_cotacao():
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(cotacoes_ativas=1, saude=_saude(banco_bytes=8 * GB))
+    reg, _ = _regulador(fila, sinais=[pi.sinal_saude_do_banco(fila, limite_disco_gb=8)])
+    assert reg.executores() == 0

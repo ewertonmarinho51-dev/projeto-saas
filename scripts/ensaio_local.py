@@ -232,6 +232,9 @@ SEQUENCIA_EM_ENSAIO = (
     # A 0054 expõe a frequência das palavras da busca (definer estreito, sem
     # argumento) e a 0052 passa a lê-la: `pg_stats` some para quem tem RLS.
     "0054_precos_pncp_frequencia_dos_termos.sql",
+    # A 0055 dá ao regulador do importador a saúde do banco (só contagens e
+    # tamanho; definer estreito, EXECUTE só de `service_role`).
+    "0055_precos_pncp_saude_do_banco.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

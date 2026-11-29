@@ -26,8 +26,10 @@ Este módulo não decide preço nem cesta: só alimenta o índice.
 from __future__ import annotations
 
 import argparse
+import collections
 import json
 import os
+import shutil
 import signal
 import socket
 import threading
@@ -81,6 +83,10 @@ EXCLUIDA_NO_PNCP = "contratação excluída no PNCP (API de consulta: HTTP 410)"
 
 class RespostaParcial(Exception):
     """A fonte entregou menos do que declarou: nunca vira 'concluída'."""
+
+
+# quem observa cada falha HTTP por motivo ("429", "503", "rede"…): o regulador
+OBSERVADORES_DE_HTTP: list[Callable[[str], None]] = []
 
 
 class Limitador:
@@ -170,6 +176,8 @@ class ClienteHttp:
 
     def _falhou(self, motivo: str) -> None:
         self.falhas[motivo] = self.falhas.get(motivo, 0) + 1
+        for observar in OBSERVADORES_DE_HTTP:
+            observar(motivo)
 
     def json(self, url: str):
         host = urllib.parse.urlsplit(url).netloc
@@ -468,6 +476,8 @@ class FalhaGravacao(FalhaTransitoria):
 
 # quem observa a duração de cada gravação (o regulador, no serviço)
 OBSERVADORES_DE_GRAVACAO: list[Callable[[float], None]] = []
+# quem observa cada recusa de gravação (o regulador conta os timeouts)
+OBSERVADORES_DE_FALHA_GRAVACAO: list[Callable[[str], None]] = []
 
 
 def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
@@ -478,6 +488,8 @@ def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
         contagem = armazem.gravar_resultados(linhas)
     except Exception as erro:  # noqa: BLE001 — qualquer recusa do banco conta e sobe
         totais.falhas_gravacao += len(linhas)
+        for observar in OBSERVADORES_DE_FALHA_GRAVACAO:
+            observar(f"{type(erro).__name__}: {erro}")
         raise FalhaGravacao(f"gravação: {type(erro).__name__}: {str(erro)[:300]}") from erro
     finally:
         duracao = time.monotonic() - inicio
@@ -957,6 +969,9 @@ class FilaEmMemoria:
     def cotacoes_ativas(self) -> int:
         return int(self.ctl.get("cotacoes_ativas", 0))
 
+    def saude_do_banco(self) -> dict:
+        return dict(self.ctl.get("saude", {}))
+
     def ajustar_controle(self, **campos):
         self.ctl.update(campos)
 
@@ -1057,6 +1072,11 @@ class FilaSupabase:
                     .eq("tipo", "coleta_precos").in_("estado", ["queued", "running"])
                     .gte("atualizado_em", desde).limit(1).execute())
         return int(resposta.count or 0)
+
+    def saude_do_banco(self) -> dict:
+        """Contagens e tamanho do banco (`precos_pncp_saude`, 0055)."""
+        dados = self._c.rpc("precos_pncp_saude", {}).execute().data
+        return dados if isinstance(dados, dict) else {}
 
     def ajustar_controle(self, **campos):
         self._c.table("precos_pncp_controle").update(
@@ -1336,8 +1356,89 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
 # minuto, se há lote de cotação vivo e a hora em Belém, e devolve quantos
 # executores podem trabalhar e quanto do ritmo usar. Gravação lenta no banco
 # (sinal de pressão) também reduz, por 10 minutos.
+#
+# Sinais (29/11/2026, 2ª rodada): cada um devolve None, ("pressao", motivo) ou
+# ("pausa", motivo). PAUSA para tudo (0 executores): disco do banco perto do
+# limite — no plano Pro o disco cresce sozinho além dos 8 GB e é COBRADO —, ou
+# disco local acabando. PRESSÃO reduz a 1 executor e 30% do ritmo: latência de
+# uma ida ao banco, conexões perto do máximo, consultas longas, bloqueios, CPU
+# e memória do VPS, rajada de 429 e timeouts de gravação.
 # ---------------------------------------------------------------------------
 MODO_COTACAO, MODO_DIA, MODO_NOITE, MODO_BANCO_LENTO = "cotacao", "dia", "noite", "banco_lento"
+MODO_PAUSA = "pausa"
+PRESSAO, PAUSA = "pressao", "pausa"
+Sinal = Callable[[], "tuple[str, str] | None"]
+
+
+def sinal_carga_do_host(limite_por_cpu: float = 1.5,
+                        carga: Callable[[], float] | None = None,
+                        cpus: Callable[[], int] | None = None) -> Sinal:
+    """CPU do VPS (API, worker e importador dividem a máquina): carga de 1 min
+    por CPU acima do limite é pressão. Sem `getloadavg` (Windows), cala."""
+    def ler():
+        try:
+            valor = (carga or (lambda: os.getloadavg()[0]))()
+        except (AttributeError, OSError):
+            return None
+        por_cpu = valor / max(1, (cpus or os.cpu_count)() or 1)
+        return (PRESSAO, f"cpu_host {por_cpu:.2f}/cpu") if por_cpu > limite_por_cpu else None
+    return ler
+
+
+def _memoria_livre() -> float | None:
+    try:
+        with open("/proc/meminfo", encoding="ascii") as f:
+            campos = {l.split(":")[0]: int(l.split()[1]) for l in f if ":" in l}
+        return campos["MemAvailable"] / campos["MemTotal"]
+    except (OSError, KeyError, ValueError, ZeroDivisionError):
+        return None
+
+
+def sinal_memoria_do_host(minimo_livre: float = 0.08,
+                          livre: Callable[[], float | None] = _memoria_livre) -> Sinal:
+    def ler():
+        fracao = livre()
+        if fracao is None or fracao >= minimo_livre:
+            return None
+        return (PRESSAO, f"memoria_host {fracao:.0%} livre")
+    return ler
+
+
+def sinal_disco_local(caminho: str = "/", minimo_gb: float = 1.0,
+                      uso: Callable = shutil.disk_usage) -> Sinal:
+    def ler():
+        try:
+            livre = uso(caminho).free / 2**30
+        except OSError:
+            return None
+        return (PAUSA, f"disco_local {livre:.1f} GB livres") if livre < minimo_gb else None
+    return ler
+
+
+def sinal_saude_do_banco(fila, *, limite_disco_gb: float, fracao_pausa: float = 0.85,
+                         fracao_conexoes: float = 0.85, longas: int = 3,
+                         bloqueios: int = 5) -> Sinal:
+    """Pela `precos_pncp_saude()` (0055). Sem a função (não aplicada) ou sem
+    leitura, cala: falta de métrica não pode parar a carga para sempre."""
+    def ler():
+        try:
+            saude = fila.saude_do_banco() or {}
+        except Exception:  # noqa: BLE001
+            return None
+        if not saude:
+            return None
+        banco_gb = float(saude.get("banco_bytes") or 0) / 2**30
+        if limite_disco_gb and banco_gb >= limite_disco_gb * fracao_pausa:
+            return (PAUSA, f"disco_banco {banco_gb:.2f} de {limite_disco_gb:.0f} GB")
+        maximo = int(saude.get("max_conexoes") or 0)
+        if maximo and int(saude.get("conexoes") or 0) >= maximo * fracao_conexoes:
+            return (PRESSAO, f"conexoes {saude['conexoes']}/{maximo}")
+        if int(saude.get("consultas_longas") or 0) >= longas:
+            return (PRESSAO, f"consultas_longas {saude['consultas_longas']}")
+        if int(saude.get("esperando_bloqueio") or 0) >= bloqueios:
+            return (PRESSAO, f"bloqueios {saude['esperando_bloqueio']}")
+        return None
+    return ler
 
 
 @dataclass
@@ -1351,35 +1452,85 @@ class Regulador:
     noite_ate: int = 6
     reavaliar_s: float = 60.0
     gravacao_lenta_s: float = 5.0      # um lote de gravação acima disto = banco sob pressão
+    latencia_lenta_s: float = 1.5      # uma ida simples ao banco acima disto = pressão
+    rajada_429: int = 5                # 429 em `janela_429_s` = pressão
+    janela_429_s: float = 300.0
+    timeouts_gravacao: int = 2         # timeouts de gravação em 10 min = pressão
+    sinais: list = field(default_factory=list)
     relogio: Callable[[], float] = time.monotonic
     agora: Callable[[], datetime] = _agora
     _modo: str = MODO_DIA
+    _motivos: list = field(default_factory=list)
     _avaliado_em: float = float("-inf")
     _lento_ate: float = float("-inf")
+    _e429: collections.deque = field(default_factory=collections.deque)
+    _etimeout: collections.deque = field(default_factory=collections.deque)
     _trava: threading.Lock = field(default_factory=threading.Lock)
 
     def modo(self) -> str:
         with self._trava:
             if self.relogio() - self._avaliado_em >= self.reavaliar_s:
-                self._modo = self._avaliar()
+                anterior, antes = self._modo, list(self._motivos)
+                self._modo, self._motivos = self._avaliar()
                 self._avaliado_em = self.relogio()
+                if (self._modo, self._motivos) != (anterior, antes):
+                    _log({"evento": "regulador", "modo": self._modo, "motivos": self._motivos,
+                          "executores": self._executores(self._modo),
+                          "fator": self.fator.get(self._modo, 0.0 if self._modo == MODO_PAUSA else 1.0)})
             return self._modo
 
-    def _avaliar(self) -> str:
+    def estado(self) -> dict:
+        modo = self.modo()
+        return {"modo": modo, "motivos": list(self._motivos),
+                "executores": self._executores(modo), "fator": self.fator_de_ritmo()}
+
+    def _recentes(self, fila: collections.deque, janela: float) -> int:
+        limite = self.relogio() - janela
+        while fila and fila[0] < limite:
+            fila.popleft()
+        return len(fila)
+
+    def _avaliar(self) -> tuple[str, list]:
+        motivos: list[str] = []
+        pausa: list[str] = []
+        for sinal in self.sinais:
+            try:
+                leitura = sinal()
+            except Exception:  # noqa: BLE001 — sinal quebrado não para a carga
+                leitura = None
+            if leitura:
+                (pausa if leitura[0] == PAUSA else motivos).append(leitura[1])
+        if pausa:
+            return MODO_PAUSA, pausa + motivos
+        inicio = self.relogio()
         try:
             ativas = int(self.fila.cotacoes_ativas())
         except Exception:  # noqa: BLE001 — sem leitura, prudência: trata como cotação
             ativas = 1
+            motivos.append("banco_sem_leitura")
+        latencia = self.relogio() - inicio
+        if latencia > self.latencia_lenta_s:
+            motivos.append(f"latencia_banco {latencia:.1f}s")
         if ativas > 0:
-            return MODO_COTACAO
+            return MODO_COTACAO, [f"cotacoes {ativas}", *motivos]
         if self.relogio() < self._lento_ate:
-            return MODO_BANCO_LENTO
+            motivos.append("gravacao_lenta")
+        if self._recentes(self._e429, self.janela_429_s) >= self.rajada_429:
+            motivos.append(f"http_429 {len(self._e429)}")
+        if self._recentes(self._etimeout, 600) >= self.timeouts_gravacao:
+            motivos.append(f"timeout_gravacao {len(self._etimeout)}")
+        if motivos:
+            return MODO_BANCO_LENTO, motivos
         hora = (self.agora() - timedelta(hours=3)).hour
         noturno = hora >= self.noite_de or hora < self.noite_ate
-        return MODO_NOITE if noturno else MODO_DIA
+        return (MODO_NOITE if noturno else MODO_DIA), []
 
     def executores(self) -> int:
-        modo = self.modo()
+        return self._executores(self.modo())
+
+    def _executores(self, modo: str) -> int:
+        if modo == MODO_PAUSA:
+            return 0
         if modo in (MODO_COTACAO, MODO_BANCO_LENTO):
             return 1
         if modo == MODO_DIA:
@@ -1387,7 +1538,22 @@ class Regulador:
         return self.concorrencia
 
     def fator_de_ritmo(self) -> float:
-        return float(self.fator.get(self.modo(), 1.0))
+        modo = self.modo()
+        return 0.0 if modo == MODO_PAUSA else float(self.fator.get(modo, 1.0))
+
+    def registrar_http(self, motivo: str) -> None:
+        if motivo == "429":
+            with self._trava:
+                self._e429.append(self.relogio())
+                if len(self._e429) >= self.rajada_429:
+                    self._avaliado_em = float("-inf")
+
+    def registrar_falha_gravacao(self, mensagem: str) -> None:
+        texto = mensagem.lower()
+        if "timeout" in texto or "57014" in texto or "canceling statement" in texto:
+            with self._trava:
+                self._etimeout.append(self.relogio())
+                self._avaliado_em = float("-inf")
 
     def registrar_gravacao(self, segundos: float) -> None:
         """Lote de gravação lento: 10 min de ritmo reduzido."""
@@ -1690,6 +1856,10 @@ def main(argv=None) -> int:
                    help="cria sozinho o plano de cada dia novo nesta campanha")
     s.add_argument("--sem-regulador", action="store_true",
                    help="desliga o controle adaptativo (cotação primeiro, madrugada mais rápida)")
+    s.add_argument("--limite-disco-gb", type=float,
+                   default=float(os.environ.get("GOVCONECT_DB_DISCO_LIMITE_GB", "8")),
+                   help="disco incluído no plano do banco; a carga PAUSA em 85%% dele "
+                        "(no Pro o excedente cresce sozinho e é cobrado)")
     s.add_argument("--concorrencia", type=int, default=1,
                    help="tarefas AO MESMO TEMPO por pista (1–%d); o ritmo por host "
                         "continua o do limitador" % CONCORRENCIA_MAXIMA)
@@ -1741,9 +1911,17 @@ def main(argv=None) -> int:
     if a.acao == "run":
         limitador = Limitador(a.req_por_s)
         dono = f"{socket.gethostname()}:{os.getpid()}"
-        regulador = None if a.sem_regulador else Regulador(fila, concorrencia=a.concorrencia)
-        if regulador is not None:
+        regulador = None
+        if not a.sem_regulador:
+            regulador = Regulador(fila, concorrencia=a.concorrencia, sinais=[
+                sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb),
+                sinal_disco_local(),
+                sinal_carga_do_host(),
+                sinal_memoria_do_host(),
+            ])
             OBSERVADORES_DE_GRAVACAO.append(regulador.registrar_gravacao)
+            OBSERVADORES_DE_FALHA_GRAVACAO.append(regulador.registrar_falha_gravacao)
+            OBSERVADORES_DE_HTTP.append(regulador.registrar_http)
         servicos = montar_pistas(fila, armazem, limitador, dono=dono, campanha=a.campanha,
                                  req_por_s_lote=a.req_por_s_lote,
                                  concorrencia=a.concorrencia, novo_banco=_fila_do_banco,
