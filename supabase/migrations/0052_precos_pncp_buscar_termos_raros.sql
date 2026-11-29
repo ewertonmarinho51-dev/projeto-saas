@@ -1,6 +1,9 @@
 -- ## 0052 — Busca do índice do PNCP: a regra "metade dos termos" dentro do banco
--- ## ESTADO: aplicável. NÃO aplicada em produção (registrar aqui data e nome
--- ##   `m0052_precos_pncp_buscar_termos_raros` quando for).
+-- ## ESTADO: APLICADA em produção em 29/11/2026, como
+-- ##   `m0052_precos_pncp_buscar_termos_raros` (conferência passou).
+-- ##   Medida depois, como `authenticated`: 6.263 ms (antes: >8 s, cortada) —
+-- ##   e não os 899 ms medidos como `postgres`: `pg_stats` é oculto a quem tem
+-- ##   RLS e a escolha dos raros virava alfabética. Corrigido na 0054.
 --
 -- O ACHADO (29/11/2026, produção, EXPLAIN ANALYZE)
 --   A aplicação manda à `precos_pncp_buscar` as PALAVRAS de cada variante
