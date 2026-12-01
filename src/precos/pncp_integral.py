@@ -219,7 +219,11 @@ class ClienteHttp:
                 raise RecursoAusente(f"http {status}", status=status, corpo=corpo)
             if status != 200:
                 self._falhou(str(status), host)
-                raise FalhaTransitoria(f"http {status}")
+                # o corpo vai junto (cortado): 01/12/2026, o Compras.gov deu
+                # 400 intermitente e a tarefa só guardava "http 400"
+                trecho = (corpo or b"")[:160].decode("utf-8", "replace").replace("
+", " ")
+                raise FalhaTransitoria(f"http {status}: {trecho}" if trecho else f"http {status}")
             try:
                 dados = json.loads(corpo.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):

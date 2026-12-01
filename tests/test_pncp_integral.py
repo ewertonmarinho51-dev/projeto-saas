@@ -1425,3 +1425,12 @@ def test_retry_after_longo_continua_obedecido_mesmo_com_teto_do_intervalo():
     lim.respeitar("h", 120)
     lim.aguardar("h")
     assert esperas[-1] >= 119 and lim.intervalo("h") <= pi.Limitador.INTERVALO_MAXIMO_S
+
+
+def test_erro_http_guarda_o_inicio_do_corpo():
+    http = pi.ClienteHttp(pi.Limitador(1000, dormir=lambda s: None),
+                          abrir=lambda url: (400, {}, b'{"message": "parametro invalido"}' + b"x" * 500))
+    with pytest.raises(pi.FalhaTransitoria) as erro:
+        http.json("https://dadosabertos.compras.gov.br/x")
+    assert str(erro.value).startswith('http 400: {"message": "parametro invalido"}')
+    assert len(str(erro.value)) < 200
