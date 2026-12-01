@@ -1116,12 +1116,14 @@ def test_gravacao_lenta_reduz_por_dez_minutos():
     assert reg.modo() == pi.MODO_NOITE
 
 
-def test_sem_leitura_das_cotacoes_trata_como_cotacao():
+def test_sem_comunicacao_com_o_banco_pausa():
+    """01/12/2026: banco travado; o regulador seguia com 1 executor."""
     class Quebrada(pi.FilaEmMemoria):
         def cotacoes_ativas(self):
-            raise RuntimeError("banco fora")
+            raise RuntimeError("Connection terminated due to connection timeout")
     reg, _ = _regulador(Quebrada(), hora_utc=5)
-    assert reg.modo() == pi.MODO_COTACAO
+    assert reg.modo() == pi.MODO_PAUSA and reg.executores() == 0
+    assert reg.estado()["motivos"][0] == "banco_sem_leitura"
 
 
 def test_executor_excedente_fica_parado_enquanto_ha_cotacao(monkeypatch):
@@ -1425,3 +1427,36 @@ def test_retry_after_longo_continua_obedecido_mesmo_com_teto_do_intervalo():
     lim.respeitar("h", 120)
     lim.aguardar("h")
     assert esperas[-1] >= 119 and lim.intervalo("h") <= pi.Limitador.INTERVALO_MAXIMO_S
+
+
+def test_erro_http_guarda_o_inicio_do_corpo():
+    http = pi.ClienteHttp(pi.Limitador(1000, dormir=lambda s: None),
+                          abrir=lambda url: (400, {}, b'{"message": "parametro invalido"}' + b"x" * 500))
+    with pytest.raises(pi.FalhaTransitoria) as erro:
+        http.json("https://dadosabertos.compras.gov.br/x")
+    assert str(erro.value).startswith('http 400: {"message": "parametro invalido"}')
+    assert len(str(erro.value)) < 200
+
+
+def test_banco_muito_lento_pausa_e_lento_reduz():
+    relogio = [0.0]
+    atraso = [5.0]
+
+    class Lenta(pi.FilaEmMemoria):
+        def cotacoes_ativas(self):
+            relogio[0] += atraso[0]
+            return 0
+    agora = datetime(2026, 11, 29, 5, 0, tzinfo=timezone.utc)
+    reg = pi.Regulador(Lenta(), concorrencia=4, relogio=lambda: relogio[0], agora=lambda: agora)
+    assert reg.modo() == pi.MODO_PAUSA and reg.executores() == 0
+    atraso[0] = 2.0
+    relogio[0] += 61
+    assert reg.modo() == pi.MODO_BANCO_LENTO and reg.executores() == 1
+
+
+def test_tres_timeouts_de_gravacao_pausam():
+    fila = pi.FilaEmMemoria()
+    reg, _ = _regulador(fila, hora_utc=5)
+    for _ in range(3):
+        reg.registrar_falha_gravacao("canceling statement due to statement timeout")
+    assert reg.modo() == pi.MODO_PAUSA and reg.executores() == 0
