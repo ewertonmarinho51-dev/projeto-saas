@@ -221,8 +221,7 @@ class ClienteHttp:
                 self._falhou(str(status), host)
                 # o corpo vai junto (cortado): 01/12/2026, o Compras.gov deu
                 # 400 intermitente e a tarefa só guardava "http 400"
-                trecho = (corpo or b"")[:160].decode("utf-8", "replace").replace("
-", " ")
+                trecho = (corpo or b"")[:160].decode("utf-8", "replace").replace("\n", " ")
                 raise FalhaTransitoria(f"http {status}: {trecho}" if trecho else f"http {status}")
             try:
                 dados = json.loads(corpo.decode("utf-8"))
