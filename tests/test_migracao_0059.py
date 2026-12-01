@@ -62,9 +62,11 @@ def _cenario(c, n=3000):
 
 
 def _reservar(c, fontes, limite):
+    # o CONJUNTO reservado: `update … returning` não garante ordem de retorno
+    # (nem na 0045); a ordem de prioridade aparece entre as rodadas
     c.execute("select particao from public.precos_pncp_reservar('d', %s::text[], %s, 600)",
               (list(fontes), limite))
-    return [l[0] for l in c.fetchall()]
+    return sorted(l[0] for l in c.fetchall())
 
 
 @requer_pg
@@ -99,7 +101,7 @@ def test_pausa_e_lease_vivo_continuam_valendo(banco):
         assert _reservar(c, ("pncp_contratacao",), 5) == []
         c.execute("update public.precos_pncp_controle set pausado = false where id = 1")
         pegou = _reservar(c, ("pncp_contratacao",), 2)
-        assert pegou == ["vencida", "normal"]
+        assert pegou == ["normal", "vencida"]
 
 
 @requer_pg
