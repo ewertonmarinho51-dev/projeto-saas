@@ -1467,6 +1467,8 @@ class Regulador:
     rajada_429: int = 5                # 429 em `janela_429_s` = pressão
     janela_429_s: float = 300.0
     timeouts_gravacao: int = 2         # timeouts de gravação em 10 min = pressão
+    timeouts_pausa: int = 3            # ... e a partir deste, pausa
+    latencia_pausa_s: float = 4.0      # ida simples ao banco acima disto = pausa
     sinais: list = field(default_factory=list)
     relogio: Callable[[], float] = time.monotonic
     agora: Callable[[], datetime] = _agora
@@ -1519,12 +1521,17 @@ class Regulador:
         except Exception:  # noqa: BLE001 — sem leitura, fica o último teto lido
             pass
         inicio = self.relogio()
+        # 01/12/2026: o banco travou (instância de 1 GB sob importação +
+        # cotação) e o regulador, sem leitura, seguia com 1 executor. Sem
+        # comunicação com o banco, ou com ele respondendo devagar demais, a
+        # carga PARA até a próxima avaliação; não insiste num banco caído.
         try:
             ativas = int(self.fila.cotacoes_ativas())
-        except Exception:  # noqa: BLE001 — sem leitura, prudência: trata como cotação
-            ativas = 1
-            motivos.append("banco_sem_leitura")
+        except Exception:  # noqa: BLE001 — sem leitura, prudência: pausa
+            return MODO_PAUSA, ["banco_sem_leitura", *motivos]
         latencia = self.relogio() - inicio
+        if latencia > self.latencia_pausa_s:
+            return MODO_PAUSA, [f"latencia_banco {latencia:.1f}s", *motivos]
         if latencia > self.latencia_lenta_s:
             motivos.append(f"latencia_banco {latencia:.1f}s")
         if ativas > 0:
@@ -1534,8 +1541,11 @@ class Regulador:
         # 429 NAO entra aqui: e de UMA fonte e freia so a pista dela
         # (`executores(host)`). 29/11/2026: o 429 do Compras.gov punha as duas
         # pistas em 1 executor e o PNCP, sem 429 nenhum, parava junto.
-        if self._recentes(self._etimeout, 600) >= self.timeouts_gravacao:
-            motivos.append(f"timeout_gravacao {len(self._etimeout)}")
+        timeouts = self._recentes(self._etimeout, 600)
+        if timeouts >= self.timeouts_pausa:
+            return MODO_PAUSA, [f"timeout_gravacao {timeouts}", *motivos]
+        if timeouts >= self.timeouts_gravacao:
+            motivos.append(f"timeout_gravacao {timeouts}")
         if motivos:
             return MODO_BANCO_LENTO, motivos
         hora = (self.agora() - timedelta(hours=3)).hour
