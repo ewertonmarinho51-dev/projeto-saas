@@ -1460,3 +1460,55 @@ def test_tres_timeouts_de_gravacao_pausam():
     for _ in range(3):
         reg.registrar_falha_gravacao("canceling statement due to statement timeout")
     assert reg.modo() == pi.MODO_PAUSA and reg.executores() == 0
+
+
+def test_sem_banco_nenhuma_requisicao_a_fonte_e_retoma_controlado(monkeypatch):
+    """01/12/2026, item 6: perdida a comunicação com o banco, o serviço não faz
+    NENHUMA chamada à fonte; quando o banco volta, retoma — primeiro pela
+    pausa do regulador, depois pelo teto."""
+    chamadas = []
+    fora = [True]
+
+    class Banco(pi.FilaEmMemoria):
+        def _checar(self):
+            if fora[0]:
+                raise RuntimeError("Connection terminated due to connection timeout")
+
+        def liderar(self, dono, lease_s):
+            self._checar()
+            return super().liderar(dono, lease_s)
+
+        def controle(self):
+            self._checar()
+            return super().controle()
+
+        def cotacoes_ativas(self):
+            self._checar()
+            return super().cotacoes_ativas()
+
+    fila = Banco()
+    fora[0] = False
+    fila.criar([{"campanha": "c", "fonte": "pncp_contratacao", "prioridade": 1,
+                 "particao": f"{i:014d}-1-{i:06d}/2026"} for i in range(6)])
+    fila.ajustar_controle(req_por_s=1000)
+    fora[0] = True
+    relogio = [0.0]
+    agora = datetime(2026, 12, 1, 15, 0, tzinfo=timezone.utc)
+    reg = pi.Regulador(fila, concorrencia=2, relogio=lambda: relogio[0], agora=lambda: agora)
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: chamadas.append(tarefa["particao"]))
+    servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
+                         fontes_da_pista=("pncp_contratacao",), regulador=reg,
+                         relogio=lambda: relogio[0])
+    # banco fora: o passo falha antes de qualquer reserva ou chamada à fonte
+    for _ in range(3):
+        with pytest.raises(RuntimeError):
+            servico.passo()
+        relogio[0] += 61
+    assert chamadas == []
+    assert reg.modo() == pi.MODO_PAUSA and reg.executores() == 0
+    # banco volta: a pausa dura até a próxima avaliação, depois retoma
+    fora[0] = False
+    assert servico.passo() == 0                      # ainda na pausa avaliada sem banco
+    relogio[0] += 61
+    assert reg.modo() != pi.MODO_PAUSA
+    assert servico.passo() > 0 and chamadas
