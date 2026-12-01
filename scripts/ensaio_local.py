@@ -241,6 +241,8 @@ SEQUENCIA_EM_ENSAIO = (
     "0057_precos_pncp_buscar_na_enxuta.sql",
     # A 0058 põe a concorrência do importador no controle (rampa sem reiniciar).
     "0058_precos_pncp_controle_concorrencia.sql",
+    # A 0059 troca a reserva da fila por uma que usa o índice por fonte.
+    "0059_precos_pncp_reservar_por_fonte.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 
