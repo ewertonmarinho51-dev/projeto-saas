@@ -27,16 +27,16 @@ from __future__ import annotations
 
 import argparse
 import collections
+import http.client
 import json
 import os
 import shutil
 import signal
 import socket
+import ssl
 import threading
 import time
-import urllib.error
 import urllib.parse
-import urllib.request
 import uuid
 from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
@@ -44,7 +44,7 @@ from typing import Callable, Iterable, Protocol
 
 from . import pncp_indice
 
-VERSAO = "2026-12-03.pncp-integral.6"
+VERSAO = "2026-12-03.pncp-integral.7"
 FONTES = ("comprasgov_lote", "pncp_descoberta", "pncp_contratacao")
 ESTADOS_FINAIS = ("pendente", "concluida", "parcial", "falha", "quarentena")
 DADOS_ABERTOS = "https://dadosabertos.compras.gov.br/modulo-contratacoes"
@@ -158,16 +158,87 @@ class Limitador:
                                         self.intervalo(host) * self.RECUPERACAO_POR_SUCESSO)
 
 
+# Conexão persistente (03/12/2026, `scripts/perfil_importador.py`): o
+# `urlopen` montava um contexto TLS (~28 ms de CPU, lendo a cadeia de
+# certificados) e apertava a mão a CADA chamada — 40,6 ms de CPU por chamada,
+# contra 6,3 ms reaproveitando a conexão e 0,32 ms para transformar, validar e
+# serializar um preço. No VPS de 1 vCPU, a ~7 chamadas/s, era o TLS que
+# saturava a CPU e fazia o regulador cortar. Agora: UM contexto TLS por
+# processo e uma conexão viva por thread e por host (`http.client` não é
+# seguro entre threads; cada executor tem a sua).
+CABECALHOS_HTTP = {"Accept": "application/json", "User-Agent": "GovConect-indexador/1"}
+REDIRECIONAMENTOS_MAX = 3
+_TLS: list = []
+_CONEXOES = threading.local()
+
+
+def _contexto_tls() -> ssl.SSLContext:
+    if not _TLS:
+        _TLS.append(ssl.create_default_context())
+    return _TLS[0]
+
+
+def _conexao(esquema: str, host: str, timeout: float):
+    pool = getattr(_CONEXOES, "pool", None)
+    if pool is None:
+        pool = _CONEXOES.pool = {}
+    chave = (esquema, host)
+    conexao = pool.get(chave)
+    if conexao is None:
+        if esquema == "https":
+            conexao = http.client.HTTPSConnection(host, timeout=timeout, context=_contexto_tls())
+        else:
+            conexao = http.client.HTTPConnection(host, timeout=timeout)
+        pool[chave] = conexao
+        ABERTURAS_DE_CONEXAO[0] += 1
+    return chave, conexao
+
+
+def _fechar_conexao(chave) -> None:
+    conexao = (getattr(_CONEXOES, "pool", None) or {}).pop(chave, None)
+    if conexao is not None:
+        conexao.close()
+
+
+ABERTURAS_DE_CONEXAO = [0]   # conexões abertas pelo processo (medida e prova)
+
+
+def _uma_ida(url: str, timeout: float) -> tuple[int, dict, bytes]:
+    partes = urllib.parse.urlsplit(url)
+    caminho = (partes.path or "/") + (f"?{partes.query}" if partes.query else "")
+    for tentativa in (0, 1):
+        chave, conexao = _conexao(partes.scheme, partes.netloc, timeout)
+        reaproveitada = conexao.sock is not None
+        try:
+            conexao.request("GET", caminho, headers=CABECALHOS_HTTP)
+            resposta = conexao.getresponse()
+            corpo = resposta.read()
+        except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError,
+                http.client.CannotSendRequest, http.client.ResponseNotReady) as erro:
+            _fechar_conexao(chave)
+            # a conexão viva que o servidor já fechou: GET é idempotente,
+            # tenta UMA vez numa conexão nova antes de chamar de falha de rede
+            if reaproveitada and tentativa == 0:
+                continue
+            raise FalhaTransitoria(f"rede: {type(erro).__name__}") from None
+        except (OSError, http.client.HTTPException) as erro:   # timeout, DNS, TLS
+            _fechar_conexao(chave)
+            raise FalhaTransitoria(f"rede: {type(erro).__name__}") from None
+        if resposta.will_close:
+            _fechar_conexao(chave)
+        return resposta.status, dict(resposta.getheaders()), corpo
+    raise FalhaTransitoria("rede: conexao")   # inalcançável; o laço sempre devolve
+
+
 def _abrir(url: str, timeout: float = 90.0) -> tuple[int, dict, bytes]:
-    pedido = urllib.request.Request(url, headers={
-        "Accept": "application/json", "User-Agent": "GovConect-indexador/1"})
-    try:
-        with urllib.request.urlopen(pedido, timeout=timeout) as r:  # noqa: S310 — URL fixa
-            return r.status, dict(r.headers), r.read()
-    except urllib.error.HTTPError as erro:
-        return erro.code, dict(erro.headers or {}), erro.read() or b""
-    except (urllib.error.URLError, socket.timeout, TimeoutError, ConnectionError) as erro:
-        raise FalhaTransitoria(f"rede: {type(erro).__name__}") from None
+    for _ in range(REDIRECIONAMENTOS_MAX + 1):
+        status, cabecalhos, corpo = _uma_ida(url, timeout)
+        destino = next((v for k, v in cabecalhos.items() if k.lower() == "location"), None)
+        if status in (301, 302, 303, 307, 308) and destino:
+            url = urllib.parse.urljoin(url, destino)
+            continue
+        return status, cabecalhos, corpo
+    return status, cabecalhos, corpo
 
 
 # 429/5xx/rede: o cliente tenta de novo, respeitando o Retry-After do host,
@@ -645,6 +716,7 @@ def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
     totais.gravadas += len(linhas)
     if isinstance(contagem, dict):
         totais.inseridas += int(contagem.get("inseridas") or 0)
+        _somar_incorporadas(int(contagem.get("inseridas") or 0))
         totais.atualizadas += int(contagem.get("atualizadas") or 0)
         totais.inalteradas += int(contagem.get("inalteradas") or 0)
 
@@ -1697,17 +1769,209 @@ Sinal = Callable[[], "tuple[str, str] | None"]
 
 def sinal_carga_do_host(limite_por_cpu: float = 1.5,
                         carga: Callable[[], float] | None = None,
-                        cpus: Callable[[], int] | None = None) -> Sinal:
+                        cpus: Callable[[], int] | None = None,
+                        nivel: str = PRESSAO) -> Sinal:
     """CPU do VPS (API, worker e importador dividem a máquina): carga de 1 min
-    por CPU acima do limite é pressão. Sem `getloadavg` (Windows), cala."""
+    por CPU acima do limite é pressão. Sem `getloadavg` (Windows), cala.
+    Com o controle adaptativo, a CPU moderada é dele (`cpu_do_host`); este
+    sinal fica só para a saturação GRAVE, com `nivel=PAUSA`."""
     def ler():
         try:
             valor = (carga or (lambda: os.getloadavg()[0]))()
         except (AttributeError, OSError):
             return None
         por_cpu = valor / max(1, (cpus or os.cpu_count)() or 1)
-        return (PRESSAO, f"cpu_host {por_cpu:.2f}/cpu") if por_cpu > limite_por_cpu else None
+        return (nivel, f"cpu_host {por_cpu:.2f}/cpu") if por_cpu > limite_por_cpu else None
     return ler
+
+
+def _ler_proc_stat() -> tuple[int, int] | None:
+    """(ocioso, total) do /proc/stat — do HOST, mesmo dentro do contêiner."""
+    try:
+        with open("/proc/stat", encoding="ascii") as f:
+            campos = [int(x) for x in f.readline().split()[1:]]
+    except (OSError, ValueError):
+        return None
+    if len(campos) < 4:
+        return None
+    return campos[3] + (campos[4] if len(campos) > 4 else 0), sum(campos[:8])
+
+
+def cpu_do_host(ler: Callable[[], "tuple[int, int] | None"] = _ler_proc_stat
+                ) -> Callable[[], "float | None"]:
+    """Fração da CPU do host ocupada desde a leitura anterior (0–1; `steal`
+    conta como ocupada: é CPU que o VPS não entrega). Diferente da carga
+    média, não tem o atraso de 1 minuto nem conta thread esperando rede —
+    03/12/2026: a carga média atrasada fazia o regulador cortar a 1 executor
+    quando a CPU já tinha folga, e voltar a 16 quando já estava cheia."""
+    anterior: list = []
+
+    def medir():
+        agora = ler()
+        if agora is None:
+            return None
+        if not anterior:
+            anterior.append(agora)
+            return None
+        (ocioso0, total0), (ocioso1, total1) = anterior[0], agora
+        anterior[0] = agora
+        total = total1 - total0
+        if total <= 0:
+            return None
+        return max(0.0, min(1.0, 1.0 - (ocioso1 - ocioso0) / total))
+    return medir
+
+
+# Preços NOVOS incorporados pelo processo (linha nova no índice): a medida que
+# o controle adaptativo maximiza. Atualização e repetição não contam.
+INCORPORADAS = [0]
+_TRAVA_INCORPORADAS = threading.Lock()
+
+
+def _somar_incorporadas(n: int) -> None:
+    if n > 0:
+        with _TRAVA_INCORPORADAS:
+            INCORPORADAS[0] += n
+
+
+@dataclass
+class Adaptativo:
+    """
+    Executores por CPU e vazão, sem oscilar (03/12/2026). Antes, qualquer
+    pressão derrubava a 1 executor e o fim dela voltava ao teto inteiro: em
+    produção, 16 → 1 → 16 a cada minuto, com a carga média em 2,4/CPU.
+
+      * média móvel exponencial da CPU (`alfa`): uma amostra ruim não decide;
+      * histerese: acima de `cpu_alto` desce, abaixo de `cpu_baixo` pode
+        subir, entre os dois MANTÉM;
+      * intervalo mínimo entre ajustes: desce depois de `descer_apos_s` do
+        último ajuste, sobe depois de `subir_apos_s` (a janela que mede a
+        vazão do nível atual);
+      * passos graduais: desce multiplicando por `fator_descer` (pelo menos
+        1), sobe de 1 em 1;
+      * busca da vazão máxima: cada janela mede preços NOVOS por hora no
+        nível. Se subir um nível rendeu menos que o anterior (por mais que
+        `tolerancia`), volta e fica no melhor por `explorar_s` antes de
+        tentar de novo — a fonte ou o banco podem ser o limite, não a CPU.
+    """
+
+    nivel: int = 0                     # 0 = começa na metade do teto
+    minimo: int = 1
+    cpu_alto: float = 0.85
+    cpu_baixo: float = 0.70
+    alfa: float = 0.3
+    descer_apos_s: float = 90.0
+    subir_apos_s: float = 300.0
+    fator_descer: float = 0.75
+    tolerancia: float = 0.05
+    explorar_s: float = 1800.0
+    cpu_media: float | None = None
+    medidas: dict = field(default_factory=dict)   # nível -> preços novos por hora
+    _ajustado_em: float | None = None
+    _janela: tuple | None = None                  # (início, incorporadas no início)
+    _plato: tuple | None = None                   # (nível, até quando)
+
+    def amostrar(self, cpu: float | None) -> None:
+        if cpu is None:
+            return
+        self.cpu_media = cpu if self.cpu_media is None else (
+            self.alfa * cpu + (1 - self.alfa) * self.cpu_media)
+
+    def melhor(self) -> int | None:
+        return max(self.medidas, key=self.medidas.get) if self.medidas else None
+
+    def _mudar(self, novo: int, agora: float, incorporadas: int, motivo: str) -> str:
+        anterior, self.nivel = self.nivel, novo
+        self._ajustado_em, self._janela = agora, (agora, incorporadas)
+        return f"{motivo} {anterior}->{novo}"
+
+    def ajustar(self, agora: float, teto: int, incorporadas: int, *,
+                pressao: bool = False, pausa: bool = False) -> str | None:
+        """Devolve a descrição do ajuste feito, ou None se manteve."""
+        teto = max(self.minimo, teto)
+        if self.nivel <= 0 or self._janela is None:
+            # primeira chamada: começa na metade do teto (ou no nível dado) e
+            # abre a primeira janela de medida
+            self.nivel = min(teto, self.nivel) if self.nivel > 0 else max(self.minimo, teto // 2)
+            self._ajustado_em, self._janela = agora, (agora, incorporadas)
+            return f"inicio {self.nivel}"
+        if self.nivel > teto:            # o operador baixou o teto
+            return self._mudar(teto, agora, incorporadas, "teto")
+        desde = agora - (self._ajustado_em if self._ajustado_em is not None else agora)
+        if pausa:
+            # crítico: a pausa é do regulador (0 executores, na hora); ao
+            # voltar, recomeça da metade — não do nível que levou à pausa
+            novo = max(self.minimo, self.nivel // 2)
+            return self._mudar(novo, agora, incorporadas, "pausa") if novo != self.nivel else None
+        cpu = self.cpu_media
+        if pressao or (cpu is not None and cpu > self.cpu_alto):
+            if desde < self.descer_apos_s or self.nivel <= self.minimo:
+                return None
+            novo = max(self.minimo, min(self.nivel - 1, int(self.nivel * self.fator_descer)))
+            motivo = "pressao" if pressao else f"cpu {cpu:.2f}"
+            # o nível que estourou a CPU não é retentado tão cedo
+            self._plato = (novo, agora + self.explorar_s)
+            return self._mudar(novo, agora, incorporadas, motivo)
+        if desde < self.subir_apos_s or self._janela is None:
+            return None
+        inicio, base = self._janela
+        vazao = (incorporadas - base) * 3600.0 / max(1.0, agora - inicio)
+        antiga = self.medidas.get(self.nivel)
+        self.medidas[self.nivel] = vazao if antiga is None else 0.5 * (antiga + vazao)
+        self._janela = (agora, incorporadas)
+        abaixo = self.medidas.get(self.nivel - 1)
+        if abaixo is not None and self.medidas[self.nivel] < abaixo * (1 - self.tolerancia):
+            # subir não rendeu: volta ao nível que rendia mais e fica nele
+            self._plato = (self.nivel - 1, agora + self.explorar_s)
+            return self._mudar(self.nivel - 1, agora, incorporadas, "vazao_menor")
+        if cpu is not None and cpu >= self.cpu_baixo:
+            self._ajustado_em = agora      # zona morta: mantém e mede de novo
+            return None
+        if self._plato and self.nivel >= self._plato[0] and agora < self._plato[1]:
+            self._ajustado_em = agora
+            return None
+        if self.nivel >= teto:
+            self._ajustado_em = agora
+            return None
+        return self._mudar(self.nivel + 1, agora, incorporadas, "folga")
+
+
+REAVALIAR_ADAPTATIVO_S = 30.0     # uma amostra de CPU e um passo possível
+SATURACAO_GRAVE_POR_CPU = 4.0     # carga média acima disto: pausa na hora
+
+
+@dataclass
+class RitmoAdaptativo:
+    """
+    Taxa de requisições por fonte, separada da concorrência (03/12/2026).
+    429 numa janela: o ritmo do host cai a `fator_descer` (até `minimo`);
+    `subir_apos_s` sem 429: sobe `passo`, até 1,0 do configurado. Antes, a
+    rajada de 429 levava o host a 1 executor e 30% do ritmo de uma vez.
+    """
+
+    minimo: float = 0.1
+    fator_descer: float = 0.7
+    passo: float = 0.1
+    descer_apos_s: float = 60.0
+    subir_apos_s: float = 120.0
+    fatores: dict = field(default_factory=dict)    # host -> (fator, último ajuste)
+
+    def fator(self, host: str) -> float:
+        return self.fatores.get(host, (1.0, None))[0]
+
+    def ajustar(self, host: str, agora: float, recentes_429: int) -> str | None:
+        fator, quando = self.fatores.get(host, (1.0, None))
+        desde = float("inf") if quando is None else agora - quando
+        if recentes_429:
+            if desde < self.descer_apos_s or fator <= self.minimo:
+                return None
+            novo = max(self.minimo, round(fator * self.fator_descer, 3))
+        elif fator < 1.0 and desde >= self.subir_apos_s:
+            novo = min(1.0, round(fator + self.passo, 3))
+        else:
+            return None
+        self.fatores[host] = (novo, agora)
+        return f"{host} {fator:.2f}->{novo:.2f}"
 
 
 def _memoria_livre() -> float | None:
@@ -1720,12 +1984,13 @@ def _memoria_livre() -> float | None:
 
 
 def sinal_memoria_do_host(minimo_livre: float = 0.08,
-                          livre: Callable[[], float | None] = _memoria_livre) -> Sinal:
+                          livre: Callable[[], float | None] = _memoria_livre,
+                          nivel: str = PRESSAO) -> Sinal:
     def ler():
         fracao = livre()
         if fracao is None or fracao >= minimo_livre:
             return None
-        return (PRESSAO, f"memoria_host {fracao:.0%} livre")
+        return (nivel, f"memoria_host {fracao:.0%} livre")
     return ler
 
 
@@ -1794,6 +2059,13 @@ class Regulador:
     _e429: dict = field(default_factory=dict)      # host -> deque de instantes
     _etimeout: collections.deque = field(default_factory=collections.deque)
     _trava: threading.Lock = field(default_factory=threading.Lock)
+    # controle adaptativo (03/12/2026): com ele, a pressão moderada DESCE aos
+    # poucos em vez de cair a 1, e a taxa de cada fonte se ajusta à parte. Sem
+    # ele (None), o comportamento de antes — as provas antigas valem.
+    adaptativo: "Adaptativo | None" = None
+    ritmo: "RitmoAdaptativo | None" = None
+    cpu: "Callable[[], float | None] | None" = None
+    incorporadas: Callable[[], int] = lambda: INCORPORADAS[0]
 
     def modo(self) -> str:
         with self._trava:
@@ -1801,16 +2073,60 @@ class Regulador:
                 anterior, antes = self._modo, list(self._motivos)
                 self._modo, self._motivos = self._avaliar()
                 self._avaliado_em = self.relogio()
+                self._adaptar()
                 if (self._modo, self._motivos) != (anterior, antes):
                     _log({"evento": "regulador", "modo": self._modo, "motivos": self._motivos,
                           "executores": self._executores(self._modo),
                           "fator": self.fator.get(self._modo, 0.0 if self._modo == MODO_PAUSA else 1.0)})
             return self._modo
 
+    def _adaptar(self) -> None:
+        """Um passo do controle adaptativo, dentro da trava do `modo()`."""
+        if self.adaptativo is None:
+            return
+        agora = self.relogio()
+        try:
+            leitura = self.cpu() if self.cpu else None
+        except Exception:  # noqa: BLE001 — sem leitura de CPU, decide sem ela
+            leitura = None
+        self.adaptativo.amostrar(leitura)
+        teto = self.teto()
+        try:
+            incorporadas = int(self.incorporadas())
+        except Exception:  # noqa: BLE001
+            incorporadas = 0
+        ajuste = None
+        if self._modo != MODO_COTACAO:
+            # a cotação do usuário fixa 1 executor por regra de produto; o
+            # nível adaptativo fica guardado para quando ela acabar
+            ajuste = self.adaptativo.ajustar(
+                agora, teto, incorporadas, pausa=self._modo == MODO_PAUSA,
+                pressao=self._modo == MODO_BANCO_LENTO)
+        ritmos = []
+        if self.ritmo is not None:
+            for host, fila in self._e429.items():
+                feito = self.ritmo.ajustar(host, agora, self._recentes(fila, self.reavaliar_s * 2))
+                if feito:
+                    ritmos.append(feito)
+        if ajuste or ritmos:
+            a = self.adaptativo
+            _log({"evento": "adaptativo", "ajuste": ajuste, "ritmo": ritmos,
+                  "nivel": a.nivel, "teto": teto, "modo": self._modo,
+                  "cpu_media": None if a.cpu_media is None else round(a.cpu_media, 3),
+                  "melhor": a.melhor(),
+                  "vazao_por_nivel": {k: round(v) for k, v in sorted(a.medidas.items())},
+                  "fatores_ritmo": {h: f for h, (f, _) in self.ritmo.fatores.items()}
+                  if self.ritmo else {}})
+
     def estado(self) -> dict:
         modo = self.modo()
-        return {"modo": modo, "motivos": list(self._motivos),
-                "executores": self._executores(modo), "fator": self.fator_de_ritmo()}
+        estado = {"modo": modo, "motivos": list(self._motivos),
+                  "executores": self._executores(modo), "fator": self.fator_de_ritmo()}
+        if self.adaptativo is not None:
+            estado.update(nivel=self.adaptativo.nivel, cpu_media=self.adaptativo.cpu_media,
+                          melhor=self.adaptativo.melhor(),
+                          vazao_por_nivel=dict(self.adaptativo.medidas))
+        return estado
 
     def _recentes(self, fila: collections.deque, janela: float) -> int:
         limite = self.relogio() - janela
@@ -1868,6 +2184,10 @@ class Regulador:
 
     def executores(self, host: str | None = None) -> int:
         base = self._executores(self.modo())
+        if self.ritmo is not None:
+            # adaptativo: o 429 é da TAXA da fonte (`RitmoAdaptativo`), não
+            # da concorrência — não derruba a pista a 1 executor
+            return base
         return min(base, 1) if host and self.rajada(host) else base
 
     def rajada(self, host: str) -> bool:
@@ -1879,7 +2199,12 @@ class Regulador:
     def _executores(self, modo: str) -> int:
         if modo == MODO_PAUSA:
             return 0
-        if modo in (MODO_COTACAO, MODO_BANCO_LENTO):
+        if modo == MODO_COTACAO:
+            return 1
+        if self.adaptativo is not None and self.adaptativo.nivel > 0:
+            # pressão moderada (banco lento, CPU) desce o nível aos poucos
+            return max(1, min(self.teto(), self.adaptativo.nivel))
+        if modo == MODO_BANCO_LENTO:
             return 1
         # dia e noite usam o teto inteiro: quem freia é o USO real (cotação viva,
         # pressão no banco/VPS, 429), não o relógio (29/11/2026: domingo de
@@ -1897,7 +2222,12 @@ class Regulador:
         modo = self.modo()
         if modo == MODO_PAUSA:
             return 0.0
-        fator = float(self.fator.get(modo, 1.0))
+        if self.adaptativo is not None and modo == MODO_BANCO_LENTO:
+            fator = 1.0     # a pressão já desce a concorrência; a taxa é do 429
+        else:
+            fator = float(self.fator.get(modo, 1.0))
+        if self.ritmo is not None:
+            return fator * (self.ritmo.fator(host) if host else 1.0)
         if host and self.rajada(host):
             fator = min(fator, float(self.fator.get(MODO_BANCO_LENTO, 0.3)))
         return fator
@@ -2300,6 +2630,8 @@ def main(argv=None) -> int:
                    help="cria sozinho o plano de cada dia novo nesta campanha")
     s.add_argument("--sem-regulador", action="store_true",
                    help="desliga o controle adaptativo (cotação primeiro, madrugada mais rápida)")
+    s.add_argument("--sem-adaptativo", action="store_true",
+                   help="regulador de antes: pressão cai a 1 executor, sem busca da vazão")
     s.add_argument("--limite-disco-gb", type=float,
                    default=float(os.environ.get("GOVCONECT_DB_DISCO_LIMITE_GB", "8")),
                    help="disco incluído no plano do banco; a carga PAUSA em 85%% dele "
@@ -2357,12 +2689,26 @@ def main(argv=None) -> int:
         dono = f"{socket.gethostname()}:{os.getpid()}"
         regulador = None
         if not a.sem_regulador:
-            regulador = Regulador(fila, concorrencia=a.concorrencia, sinais=[
-                sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb),
-                sinal_disco_local(),
-                sinal_carga_do_host(),
-                sinal_memoria_do_host(),
-            ])
+            if a.sem_adaptativo:
+                regulador = Regulador(fila, concorrencia=a.concorrencia, sinais=[
+                    sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb),
+                    sinal_disco_local(),
+                    sinal_carga_do_host(),
+                    sinal_memoria_do_host(),
+                ])
+            else:
+                # 03/12/2026: CPU moderada é do controle adaptativo; os sinais
+                # ficam para a pressão do banco e para o CRÍTICO (pausa na hora)
+                regulador = Regulador(
+                    fila, concorrencia=a.concorrencia, reavaliar_s=REAVALIAR_ADAPTATIVO_S,
+                    adaptativo=Adaptativo(), ritmo=RitmoAdaptativo(), cpu=cpu_do_host(),
+                    sinais=[
+                        sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb),
+                        sinal_disco_local(),
+                        sinal_carga_do_host(limite_por_cpu=SATURACAO_GRAVE_POR_CPU, nivel=PAUSA),
+                        sinal_memoria_do_host(),
+                        sinal_memoria_do_host(minimo_livre=0.03, nivel=PAUSA),
+                    ])
             OBSERVADORES_DE_GRAVACAO.append(regulador.registrar_gravacao)
             OBSERVADORES_DE_FALHA_GRAVACAO.append(regulador.registrar_falha_gravacao)
             OBSERVADORES_DE_HTTP.append(regulador.registrar_http)
