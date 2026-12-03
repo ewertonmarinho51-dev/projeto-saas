@@ -742,12 +742,18 @@ def test_gravacao_conta_inseridas_atualizadas_e_inalteradas():
     t1 = pi.importar_dia(lote, armazem, DIA)
     assert (t1.inseridas, t1.atualizadas, t1.inalteradas) == (3, 0, 0)
     _, lote = _cenario()
+    fonte, lote = _cenario()
     t2 = pi.importar_dia(lote, armazem, DIA)          # releitura: nada novo
-    assert (t2.inseridas, t2.atualizadas, t2.inalteradas) == (0, 0, 3)
+    # v7: a compra 1, inteira e igual no índice, nem pede cabeçalho e itens;
+    # a 2 (uma linha recusada, fora do índice) é lida como antes
+    assert (t2.inseridas, t2.atualizadas, t2.inalteradas) == (0, 0, 1)
+    assert (t2.ja_no_indice, t2.compras_ja_no_indice) == (2, 1)
+    assert not any("11111111000111" in u and "1.1_" in u for u in fonte.urls)
     fonte, lote = _cenario()
     fonte.resultados[0]["valorUnitarioHomologado"] = 90.0   # correção na fonte
     fonte.resultados[0]["valorTotalHomologado"] = 180.0
     t3 = pi.importar_dia(lote, armazem, DIA)
+    # o valor mudou: a compra 1 volta a ser lida e a correção é gravada
     assert (t3.inseridas, t3.atualizadas, t3.inalteradas) == (0, 1, 2)
     assert armazem.resultados["11111111000111-1-000001/2026#1#1"]["valor_unitario"] \
         .startswith("90")
@@ -1810,3 +1816,26 @@ def test_recuperacao_de_dia_lido_pela_v5_parte_das_gravadas():
     lote._itens.clear()
     pi.executar(tarefa, lote=lote, armazem=armazem, fila=fila)
     assert fila.tarefas[0]["totais"]["precos_validos"] == 3
+
+
+def test_compra_ja_no_indice_com_cancelamento_publicado_e_lida_de_novo():
+    armazem = pncp_indice.ArmazemEmMemoria()
+    _, lote = _cenario()
+    pi.importar_dia(lote, armazem, DIA)
+    fonte, lote = _cenario()
+    fonte.resultados[0]["dataCancelamentoPncp"] = "2026-10-30T00:00:00"
+    t = pi.importar_dia(lote, armazem, DIA)
+    assert t.compras_ja_no_indice == 0                  # nenhuma pulada
+    assert any("1.1_" in u for u in fonte.urls)
+
+
+def test_consulta_ao_indice_que_falha_le_o_dia_inteiro_como_antes():
+    class SemConsulta(pncp_indice.ArmazemEmMemoria):
+        def vigentes(self, ids):
+            raise RuntimeError("timeout")
+    armazem = SemConsulta()
+    _, lote = _cenario()
+    pi.importar_dia(lote, armazem, DIA)
+    _, lote = _cenario()
+    t = pi.importar_dia(lote, armazem, DIA)
+    assert t.compras_ja_no_indice == 0 and t.inalteradas == 3

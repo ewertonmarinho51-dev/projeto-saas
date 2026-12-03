@@ -39,6 +39,7 @@ import time
 import urllib.parse
 import uuid
 from dataclasses import dataclass, field
+from decimal import Decimal, InvalidOperation
 from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Iterable, Protocol
 
@@ -537,6 +538,10 @@ class Totais:
     falhas_gravacao: int = 0
     puladas_por_retomada: int = 0
     repetidas_na_fonte: int = 0
+    # v7: compra do dia cujos resultados JÁ estão todos vigentes no índice
+    # (trazidos pela pista do PNCP, mesma chave): não pede cabeçalho nem itens
+    ja_no_indice: int = 0
+    compras_ja_no_indice: int = 0
     tempos: dict = field(default_factory=lambda: {
         "espera_s": 0.0, "requisicao_s": 0.0, "transformacao_s": 0.0,
         "validacao_s": 0.0, "gravacao_s": 0.0})
@@ -608,6 +613,8 @@ class Totais:
                 "inalteradas": self.inalteradas, "invalidadas": self.invalidadas,
                 "falhas_gravacao": self.falhas_gravacao,
                 "puladas_por_retomada": self.puladas_por_retomada,
+                "ja_no_indice": self.ja_no_indice,
+                "compras_ja_no_indice": self.compras_ja_no_indice,
                 "repetidas_na_fonte": self.repetidas_na_fonte,
                 # os quatro números da completude, com o nome que a operação usa
                 "esperados": self.declarados, "validados": self.gravadas,
@@ -799,6 +806,82 @@ def recuperar_compras(lote: ComprasGovLote, armazem, recuperar: dict[str, list[d
     return totais
 
 
+def _id_externo_do_lote(r: dict) -> str | None:
+    """A chave do índice (`controle#item#sequencial`, a mesma do PNCP) a
+    partir da linha do Compras.gov, sem cabeçalho nem itens."""
+    controle, item = r.get("idContratacaoPNCP"), r.get("numeroItemPncp")
+    if not controle or item in (None, ""):
+        return None
+    try:
+        item = int(item)
+    except (TypeError, ValueError):
+        return None
+    return f"{controle}#{item}#{r.get('sequencialResultado') or 1}"
+
+
+CONSULTA_VIGENTES_LOTE = 100   # chaves por consulta (URL do PostgREST)
+
+
+def _compras_ja_no_indice(armazem, por_compra: dict[str, list[dict]],
+                          depois_de: str = "") -> set[str]:
+    """
+    03/12/2026, produção: dias de setembro relidos pelo Compras.gov davam
+    3.665 inalterados e 0 novos, a ~2 chamadas por compra (cabeçalho e
+    itens) — 2.600 chamadas por dia, 1 h de requisição e 2 h de espera por
+    429, para nada novo: a pista do PNCP já tinha trazido essas compras com
+    a mesma chave. Aqui, ANTES de pedir cabeçalho e itens, uma consulta ao
+    índice por lote de chaves diz quais compras já estão inteiras, vigentes
+    e COM O MESMO valor unitário e quantidade que o Compras.gov publica
+    agora; essas são puladas. Basta UMA chave ausente, invalidada, não
+    derivável, com valor ou quantidade diferente, ou com cancelamento
+    publicado, para a compra ser lida como antes — a correção na fonte
+    continua sendo detectada. Sem `vigentes` no armazém ou com falha na
+    consulta: lê tudo, como antes.
+    """
+    vigentes_de = getattr(armazem, "vigentes", None)
+    if vigentes_de is None:
+        return set()
+    chaves_da_compra: dict[str, list[str]] = {}
+    for id_compra, linhas in por_compra.items():
+        if depois_de and id_compra <= depois_de:
+            continue
+        chaves = [_id_externo_do_lote(r) for r in linhas]
+        if chaves and all(chaves):
+            chaves_da_compra[id_compra] = chaves
+    todas = sorted({c for chaves in chaves_da_compra.values() for c in chaves})
+    vigentes: dict = {}
+    try:
+        for i in range(0, len(todas), CONSULTA_VIGENTES_LOTE):
+            vigentes.update(vigentes_de(todas[i:i + CONSULTA_VIGENTES_LOTE]))
+    except Exception as erro:  # noqa: BLE001 — sem a consulta, lê tudo
+        _log({"evento": "vigentes_sem_leitura", "erro": f"{type(erro).__name__}: {str(erro)[:200]}"})
+        return set()
+    cobertas = set()
+    for id_compra, chaves in chaves_da_compra.items():
+        if all(_mesmo_valor(r, vigentes.get(k))
+               for r, k in zip(por_compra[id_compra], chaves)):
+            cobertas.add(id_compra)
+    return cobertas
+
+
+def _decimal(valor):
+    try:
+        return Decimal(str(valor))
+    except (InvalidOperation, ValueError, TypeError):
+        return None
+
+
+def _mesmo_valor(r: dict, gravado) -> bool:
+    """A linha do Compras.gov bate com a gravada: vigente, sem cancelamento,
+    mesmo valor unitário e mesma quantidade (comparados como número)."""
+    if gravado is None or r.get("dataCancelamentoPncp"):
+        return False
+    valor, quantidade = gravado
+    v_fonte, q_fonte = _decimal(r.get("valorUnitarioHomologado")), _decimal(r.get("quantidadeHomologada"))
+    return (v_fonte is not None and q_fonte is not None
+            and v_fonte == _decimal(valor) and q_fonte == _decimal(quantidade))
+
+
 def _gravar_compras(lote: ComprasGovLote, armazem, por_compra: dict[str, list[dict]],
                     totais: Totais, *, lote_gravacao: int,
                     renovar: Callable[..., object] | None,
@@ -806,11 +889,17 @@ def _gravar_compras(lote: ComprasGovLote, armazem, por_compra: dict[str, list[di
     pendentes: list[dict] = []
     ultima = gravada_ate = retomar_depois_de
     antes = lote.http.medida()
+    cobertas = _compras_ja_no_indice(armazem, por_compra, retomar_depois_de)
     try:
         for i, id_compra in enumerate(sorted(por_compra)):
             linhas = por_compra[id_compra]
             if retomar_depois_de and id_compra <= retomar_depois_de:
                 totais.puladas_por_retomada += len(linhas)
+                continue
+            if id_compra in cobertas:
+                totais.ja_no_indice += len(linhas)
+                totais.compras_ja_no_indice += 1
+                ultima = id_compra
                 continue
             try:
                 contratacao = lote.contratacao(id_compra)

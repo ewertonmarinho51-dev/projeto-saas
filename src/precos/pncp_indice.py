@@ -370,6 +370,13 @@ class ArmazemEmMemoria:
         fila.sort(key=lambda c: not c.get("tem_homologacao"))   # estável
         return fila[:limite]
 
+    def vigentes(self, ids):
+        """As chaves dadas que já estão no índice e vigentes, com o valor
+        unitário e a quantidade gravados (v7)."""
+        return {i: (self.resultados[i].get("valor_unitario"), self.resultados[i].get("quantidade"))
+                for i in ids
+                if i in self.resultados and self.resultados[i].get("vigente", True)}
+
     def gravar_recusas(self, linhas):
         """Mesmo contrato da 0060: a chave (fonte, registro, motivo) deduplica."""
         agora = datetime.now(timezone.utc).isoformat(timespec="seconds")
