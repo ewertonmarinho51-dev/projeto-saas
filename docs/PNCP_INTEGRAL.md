@@ -103,6 +103,39 @@ descoberta enchia a fila (78 mil → 182 mil pendentes entre 30/11 e 03/12).
 Agora ela tem um executor e um teto, e as contratações têm os demais. Sem item
 homologado, a contratação não pede a contagem (38% das lidas, ~6% das chamadas).
 
+## Escala, recusas rastreáveis e coberturas (v6, 0060)
+
+- **Até 32 executores** nas contratações. O processo abre as threads
+  (`CONCORRENCIA`, padrão 32, `--memory 1g`); quantas TRABALHAM decide
+  `precos_pncp_controle.concorrencia` (1–32), lido a cada minuto. As
+  proteções do regulador continuam acima disso: disco do banco (pausa a
+  85% de `LIMITE_DISCO_GB`), conexões, consultas longas, bloqueios,
+  latência do banco, cotação viva, timeouts de gravação, CPU e memória do
+  VPS (1 executor) e rajada de 429 por host.
+- Medido em 03/12/2026 (v5, 8 executores, 8 req/s): 6,8 req/s efetivos no
+  PNCP, 420 s de espera no limitador contra 3.330 s de requisição — os
+  executores estavam saturados pela latência (~1,16 s/chamada). Ritmo do
+  PNCP ≈ executores ÷ latência, até o `req_por_s` do controle.
+- **Ritmo do Compras.gov pelo controle**: `req_por_s_lote` (0,1–10; nulo =
+  `--req-por-s-lote`), sem reiniciar. Nunca dobra de madrugada.
+- **Recusa rastreável** (`precos_pncp_recusas`): cada registro do
+  Compras.gov recusado pela validação ou que faltou na fonte ganha uma
+  linha — `registro` (`idCompraItem:sequencial`), contratação, item,
+  motivo estável, detalhe com o dado da fonte que causou a recusa
+  (`situacao do item na fonte: '1'`, critério de julgamento, erro da
+  fonte), tarefa e versão. Chave única `(fonte, registro, motivo)`: reler
+  o dia só atualiza `ultima_em`. Sem dado de fornecedor. Falha ao
+  registrar nunca derruba o preço: conta em `falhas_registro_recusa`.
+- **Três coberturas** nos totais do dia: `cobertura_compras` (compras
+  lidas ÷ compras do dia), `cobertura_itens` (resultados lidos ÷
+  declarados pela fonte) e `precos_validos` / `taxa_validos` (o que virou
+  preço, e a fração do lido). `cobertura` continua = `cobertura_itens`.
+
+Rampa em produção: `update precos_pncp_controle set concorrencia = N` (12 →
+16 → 24 → 32) e `req_por_s` junto; medir 15 min por degrau pela contagem de
+`precos_pncp_resultados` e pelos `tempos` das tarefas; voltar um degrau se
+aparecer 429 em rajada, latência do banco > 1,5 s ou gravação lenta.
+
 ## Pistas e orçamento
 
 - **Duas pistas** no mesmo processo (threads), um limitador por host: a

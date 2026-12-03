@@ -1792,3 +1792,20 @@ def test_mesmo_registro_e_motivo_vai_uma_vez_por_lote():
         totais.recusar_registro("ITEM_NAO_HOMOLOGADO", {"idCompraItem": "x", "sequencialResultado": 1})
     pi.registrar_recusas(armazem, totais)
     assert len(recebido) == 1 and totais.recusadas["ITEM_NAO_HOMOLOGADO"] == 3
+
+
+def test_recuperacao_de_dia_lido_pela_v5_parte_das_gravadas():
+    # o dia lido antes da v6 não tem `precos_validos` nos totais
+    fonte, lote, c2, guardada = _cenario_compra_faltando()
+    fila = _fila_com([DIA])
+    armazem = pncp_indice.ArmazemEmMemoria()
+    tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+    pi.executar(tarefa, lote=lote, armazem=armazem, fila=fila)
+    fila.tarefas[0]["totais"].pop("precos_validos")
+    fonte.contratacoes[c2] = guardada
+    fila.tarefas[0]["proxima_em"] = datetime.now(timezone.utc)
+    tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+    lote._contratacoes.clear()
+    lote._itens.clear()
+    pi.executar(tarefa, lote=lote, armazem=armazem, fila=fila)
+    assert fila.tarefas[0]["totais"]["precos_validos"] == 3
