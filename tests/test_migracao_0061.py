@@ -122,6 +122,36 @@ def test_atualizacao_separa_de_novo_e_cabecalho_novo_nao_apaga_o_antigo(banco):
 
 
 @requer_pg
+def test_upsert_em_linha_antiga_nao_perde_o_cabecalho(banco):
+    """O upsert do PostgREST leva só `bruto = excluded.bruto`, sem o hash: a
+    linha larga que é regravada com a chave ligada tem de sair separada E com
+    o hash do cabeçalho novo — nunca despida e sem hash."""
+    with banco.transaction(force_rollback=True), banco.cursor() as c:
+        voltar_a_ser_servidor(c)
+        _inserir(c, 1, _bruto(1))                                 # chave desligada: larga
+        _ligar(c)
+        c.execute("set local role service_role")
+        mudado = _bruto(1, "9.90")
+        mudado["contratacao"] = {**CABECALHO, "valorTotalEstimado": 777}
+        _inserir(c, 1, mudado)
+        c.execute("select bruto ? 'contratacao', cabecalho_hash is not null, "
+                  "public.precos_pncp_bruto_completo(bruto, cabecalho_hash) "
+                  "from public.precos_pncp_resultados where id_externo = %s", (f"{CONTROLE}#1#1",))
+        assert c.fetchone() == (False, True, mudado)
+
+
+@requer_pg
+def test_atualizacao_que_perderia_o_cabecalho_e_recusada(banco):
+    with banco.transaction(force_rollback=True), banco.cursor() as c:
+        voltar_a_ser_servidor(c)
+        _inserir(c, 1, _bruto(1))                                 # larga
+        _ligar(c)
+        with pytest.raises(Exception, match="perderia o cabe"):
+            c.execute("update public.precos_pncp_resultados set bruto = bruto - 'contratacao' "
+                      "where id_externo = %s", (f"{CONTROLE}#1#1",))
+
+
+@requer_pg
 def test_lote_normaliza_as_antigas_e_confere(banco):
     with banco.transaction(force_rollback=True), banco.cursor() as c:
         voltar_a_ser_servidor(c)

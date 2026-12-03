@@ -44,6 +44,10 @@
 --   * cada lote reescreve a versão da linha (MVCC): o autovacuum precisa
 --     acompanhar — o script de lotes mede o banco e para se ele crescer.
 
+-- nenhum DDL espera mais de 10 s por lock: a tabela do controle é lida a
+-- cada reserva e a de resultados recebe o importador sem parar
+set lock_timeout = '10s';
+
 alter table public.precos_pncp_controle
   add column if not exists bruto_normalizado boolean not null default false;
 comment on column public.precos_pncp_controle.bruto_normalizado is
@@ -82,7 +86,6 @@ end
 $$;
 
 -- coluna nula: sem reescrever a tabela; FK sem varredura (`not valid`)
-set lock_timeout = '10s';
 alter table public.precos_pncp_resultados
   add column if not exists cabecalho_hash text;
 do $$
@@ -96,7 +99,6 @@ begin
   end if;
 end
 $$;
-reset lock_timeout;
 
 create or replace function public.precos_pncp_bruto_completo(p_bruto jsonb, p_hash text)
 returns jsonb
@@ -141,12 +143,28 @@ declare
   v_hash text;
   v_resto jsonb;
 begin
-  if new.bruto is null or not (new.bruto ? 'contratacao')
+  if new.bruto is null or not coalesce((select p.bruto_normalizado
+                                          from public.precos_pncp_controle p
+                                         where p.id = 1), false) then
+    return new;
+  end if;
+  -- trava: uma linha ainda larga não pode virar `bruto` sem cabeçalho e sem
+  -- hash — seria o cabeçalho perdido. Só acontece se o `excluded` de um
+  -- upsert chegar já despido (corrida entre dois INSERT da mesma chave).
+  if tg_op = 'UPDATE' and old.bruto ? 'contratacao' and not (new.bruto ? 'contratacao')
+     and new.cabecalho_hash is null then
+    raise exception 'normalização do bruto perderia o cabeçalho de %', new.id_externo;
+  end if;
+  if not (new.bruto ? 'contratacao')
      or pg_catalog.jsonb_typeof(new.bruto -> 'contratacao') <> 'object' then
     return new;
   end if;
-  if not coalesce((select p.bruto_normalizado from public.precos_pncp_controle p
-                    where p.id = 1), false) then
+  -- upsert (PostgREST: `on conflict do update set bruto = excluded.bruto`):
+  -- `excluded` é a linha DEPOIS deste gatilho, e o SET não leva o hash. Se a
+  -- chave já existe, o INSERT deixa o `bruto` inteiro e o gatilho de UPDATE
+  -- separa — com o hash novo.
+  if tg_op = 'INSERT' and exists (select 1 from public.precos_pncp_resultados x
+                                   where x.id_externo = new.id_externo) then
     return new;
   end if;
   v_cab := new.bruto -> 'contratacao';
@@ -167,10 +185,17 @@ end
 $$;
 revoke all on function public.precos_pncp_normalizar_bruto() from public, anon, authenticated;
 
-drop trigger if exists precos_pncp_resultados_normalizar on public.precos_pncp_resultados;
-create trigger precos_pncp_resultados_normalizar
-  before insert or update of bruto on public.precos_pncp_resultados
-  for each row execute function public.precos_pncp_normalizar_bruto();
+do $$
+begin
+  if not exists (select 1 from pg_trigger where tgname = 'precos_pncp_resultados_normalizar'
+                  and tgrelid = 'public.precos_pncp_resultados'::regclass) then
+    create trigger precos_pncp_resultados_normalizar
+      before insert or update of bruto on public.precos_pncp_resultados
+      for each row execute function public.precos_pncp_normalizar_bruto();
+  end if;
+end
+$$;
+reset lock_timeout;
 
 create or replace function public.precos_pncp_normalizar_lote(p_depois_de text, p_limite integer)
 returns table (ultimo text, lidas integer, normalizadas integer, divergentes integer)
@@ -337,11 +362,18 @@ begin
   if not (select relrowsecurity from pg_class where oid = 'public.precos_pncp_cabecalhos'::regclass) then
     faltou := faltou || ' cabecalhos_sem_rls';
   end if;
-  if has_table_privilege('anon', 'public.precos_pncp_cabecalhos', 'select')
-     or has_table_privilege('authenticated', 'public.precos_pncp_cabecalhos', 'insert')
-     or has_table_privilege('authenticated', 'public.precos_pncp_cabecalhos', 'update')
-     or has_table_privilege('service_role', 'public.precos_pncp_cabecalhos', 'update')
-     or has_table_privilege('service_role', 'public.precos_pncp_cabecalhos', 'delete')
+  if has_table_privilege('anon', 'public.precos_pncp_cabecalhos',
+                         'select,insert,update,delete,truncate,references,trigger')
+     or has_table_privilege('authenticated', 'public.precos_pncp_cabecalhos',
+                            'insert,update,delete,truncate,references,trigger')
+     or has_table_privilege('service_role', 'public.precos_pncp_cabecalhos',
+                            'update,delete,truncate,references,trigger')
+     or not has_table_privilege('authenticated', 'public.precos_pncp_cabecalhos', 'select')
+     or not has_table_privilege('service_role', 'public.precos_pncp_cabecalhos', 'select,insert')
+     or has_function_privilege('anon', 'public.precos_pncp_buscar(text[], text, date, date, integer)',
+          'execute')
+     or not has_function_privilege('authenticated',
+          'public.precos_pncp_buscar(text[], text, date, date, integer)', 'execute')
      or has_function_privilege('authenticated',
           'public.precos_pncp_normalizar_lote(text, integer)', 'execute')
      or has_function_privilege('anon',
@@ -349,8 +381,13 @@ begin
     faltou := faltou || ' privilegio_alem_do_previsto';
   end if;
   if not exists (select 1 from pg_trigger where tgname = 'precos_pncp_resultados_normalizar'
-                  and tgrelid = 'public.precos_pncp_resultados'::regclass) then
+                  and tgrelid = 'public.precos_pncp_resultados'::regclass
+                  and tgenabled = 'O') then
     faltou := faltou || ' sem_gatilho';
+  end if;
+  if not exists (select 1 from pg_constraint
+                  where conname = 'precos_pncp_resultados_cabecalho_fk') then
+    faltou := faltou || ' sem_fk';
   end if;
   -- ida e volta: um bruto qualquer, separado e recomposto, é o mesmo
   if public.precos_pncp_bruto_completo(
