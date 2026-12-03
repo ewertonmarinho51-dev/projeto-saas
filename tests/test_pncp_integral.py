@@ -244,17 +244,196 @@ def test_falha_transitoria_volta_para_a_fila_com_espera():
     assert "503" in fila.tarefas[0]["erro"]
 
 
-def test_resposta_parcial_vira_parcial_e_esgotada_vira_falha():
+def test_falta_do_dia_fica_parcial_nunca_falha_e_volta_cada_vez_mais_tarde():
+    # 03/12/2026, decisão do dono: a fração ausente não derruba o dia nem o
+    # declara completo — `parcial`, com espera crescente e sem fim em `falha`
     _, lote = _cenario(corta_pagina=2)
+    fila = _fila_com([DIA])
+    esperas = []
+    for n in range(1, pi.RECUPERACOES_MAX + 3):
+        fila.tarefas[0].update(proxima_em=datetime.now(timezone.utc))
+        tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+        _, lote = _cenario(corta_pagina=2)
+        assert pi.executar(tarefa, lote=lote, armazem=pncp_indice.ArmazemEmMemoria(),
+                           fila=fila) == "parcial"
+        gravada = fila.tarefas[0]
+        assert gravada["checkpoint"]["recuperacoes"] == n
+        esperas.append(gravada["proxima_em"] - datetime.now(timezone.utc))
+    assert gravada["tentativas"] > pi.TENTATIVAS_MAX
+    assert all(a < b for a, b in zip(esperas[:3], esperas[1:4]))      # cresce
+    assert esperas[0] > timedelta(hours=5)              # nunca volta em minutos
+    assert esperas[-1] > timedelta(days=29)            # esgotada: 30 dias, ainda parcial
+    t = gravada["totais"]
+    assert (t["esperados"], t["recebidos"], t["validados"], t["faltantes"]) == (4, 2, 2, 2)
+    assert t["cobertura"] == 0.5 and "faltaram 2 de 4" in gravada["erro"]
+
+
+def _cenario_compra_faltando(**kw):
+    """Dia completo na paginação, mas a 2ª compra sem cabeçalho na fonte."""
+    fonte, lote = _cenario(**kw)
+    c2 = "22222222000122-1-000002/2026".replace("-", "")[:17].ljust(17, "0")
+    guardada = fonte.contratacoes.pop(c2)
+    original = fonte.__call__
+
+    def abrir(url):
+        q = dict(urllib.parse.parse_qsl(urllib.parse.urlsplit(url).query))
+        if "/1.1_" in url and q.get("codigo") == c2 and c2 not in fonte.contratacoes:
+            fonte.urls.append(url)
+            return 200, {}, json.dumps({"resultado": [], "totalRegistros": 0}).encode()
+        return original(url)
+    lote.http._abrir = abrir
+    return fonte, lote, c2, guardada
+
+
+def test_compra_que_falta_e_recuperada_sozinha_sem_reler_o_dia():
+    fonte, lote, c2, guardada = _cenario_compra_faltando()
+    fila = _fila_com([DIA])
+    armazem = pncp_indice.ArmazemEmMemoria()
+    tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+    assert pi.executar(tarefa, lote=lote, armazem=armazem, fila=fila) == "parcial"
+    gravada = fila.tarefas[0]
+    assert set(gravada["checkpoint"]["recuperar"]) == {c2}
+    assert gravada["checkpoint"]["modo"] == pi.MODO_RECUPERACAO
+    assert gravada["totais"]["compras_faltantes"][c2].startswith("cabecalho")
+    # pessoa física não fica no checkpoint (nem nome nem documento)
+    assert "FULANO" not in json.dumps(gravada["checkpoint"]) \
+        and "12345678901" not in json.dumps(gravada["checkpoint"])
+    assert len(armazem.resultados) == 2                    # o válido do dia está gravado
+    # a fonte volta a ter o cabeçalho: a recuperação lê SÓ essa compra
+    fonte.contratacoes[c2] = guardada
+    fonte.urls.clear()
+    gravada["proxima_em"] = datetime.now(timezone.utc)
+    tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+    lote._contratacoes.clear()
+    lote._itens.clear()
+    estado = pi.executar(tarefa, lote=lote, armazem=armazem, fila=fila)
+    assert estado == "pendente"                       # dia recente: revisita por idade
+    assert not any("/3_" in u for u in fonte.urls)    # o dia NÃO foi relido
+    assert sum("/1.1_" in u for u in fonte.urls) == 1
+    gravada = fila.tarefas[0]
+    assert "recuperar" not in gravada["checkpoint"] and gravada["erro"] == ""
+    t = gravada["totais"]
+    assert t["faltantes"] == 0 and t["recuperadas"] == 2 and t["cobertura"] == 1.0
+    assert t["declarados"] == 4                       # os totais do DIA continuam
+    assert len(armazem.resultados) == 3               # PF entra; desconto segue recusado
+
+
+def test_400_numa_compra_nao_trava_o_dia_e_nao_e_repetido_em_minutos():
+    # 03/12/2026: o mesmo 400 numa compra fazia o dia 2026-08-06 voltar 7 vezes
+    fonte, lote = _cenario()
+    c2 = "22222222000122-1-000002/2026".replace("-", "")[:17].ljust(17, "0")
+    original = fonte.__call__
+
+    def abrir(url):
+        if "/1.1_" in url and c2 in url:
+            fonte.urls.append(url)
+            return 400, {}, b'{"message":"codigo invalido"}'
+        return original(url)
+    lote.http._abrir = abrir
+    fila = _fila_com([DIA])
+    armazem = pncp_indice.ArmazemEmMemoria()
+    tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+    assert pi.executar(tarefa, lote=lote, armazem=armazem, fila=fila) == "parcial"
+    gravada = fila.tarefas[0]
+    assert len(armazem.resultados) == 2                     # a outra compra entrou
+    motivo = gravada["totais"]["compras_faltantes"][c2]
+    assert "400" in motivo and "codigo invalido" in motivo  # o corpo vai junto
+    assert sum("/1.1_" in u and c2 in u for u in fonte.urls) == 1   # sem repetir na hora
+    assert gravada["proxima_em"] - datetime.now(timezone.utc) > timedelta(hours=5)
+
+
+def test_429_em_serie_nunca_vira_falha():
+    _, lote = _cenario()
+    lote.http._abrir = lambda url: (429, {"Retry-After": "1"}, b"")
+    fila = _fila_com([DIA])
+    fila.tarefas[0]["tentativas"] = pi.TENTATIVAS_MAX + 3
+    tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+    assert pi.executar(tarefa, lote=lote, armazem=pncp_indice.ArmazemEmMemoria(),
+                       fila=fila) == "pendente"
+    assert "429" in fila.tarefas[0]["erro"]
+
+
+def test_queda_no_meio_nao_perde_a_falta_vista_antes():
+    # c1 ok, c2 sem cabeçalho (falta), c3 com a fonte fora do ar (a leitura cai)
+    fonte, lote, c2, _ = _cenario_compra_faltando()
+    c3 = "33333333000133-1-000003/2026"
+    id3 = c3.replace("-", "")[:17].ljust(17, "0")
+    fonte.resultados.append(_resultado(c3, 1))
+    fonte.contratacoes[id3], fonte.itens[id3] = _contratacao(c3), [_item(1)]
+    anterior = lote.http._abrir
+
+    def abrir(url):
+        if id3 in url:
+            return 503, {}, b""
+        return anterior(url)
+    lote.http._abrir = abrir
     fila = _fila_com([DIA])
     tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
     assert pi.executar(tarefa, lote=lote, armazem=pncp_indice.ArmazemEmMemoria(),
-                       fila=fila) == "parcial"
-    fila.tarefas[0].update(tentativas=pi.TENTATIVAS_MAX, proxima_em=datetime.now(timezone.utc))
+                       fila=fila) == "pendente"
+    ck = fila.tarefas[0]["checkpoint"]
+    assert set(ck["recuperar"]) == {c2}            # a falta de c2 foi junto com a queda
+    # a retomada (pula c1 e c2) junta a falta guardada à da nova leitura
+    lote.http._abrir = anterior
+    fila.tarefas[0]["proxima_em"] = datetime.now(timezone.utc)
+    ck["compra_feita_ate"] = sorted([c2, "1"])[-1]
     tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
-    _, lote2 = _cenario(corta_pagina=2)
-    assert pi.executar(tarefa, lote=lote2, armazem=pncp_indice.ArmazemEmMemoria(),
-                       fila=fila) == "falha"
+    pi.executar(tarefa, lote=lote, armazem=pncp_indice.ArmazemEmMemoria(), fila=fila)
+    assert c2 in fila.tarefas[0]["checkpoint"]["recuperar"]
+
+
+def test_compras_gov_nao_dobra_o_ritmo_de_madrugada(monkeypatch):
+    fila = pi.FilaEmMemoria()
+    fila.ctl["req_por_s"] = 1.0
+    reg = pi.Regulador(fila, concorrencia=3, agora=lambda: datetime(2026, 12, 3, 5, 0,
+                                                                     tzinfo=timezone.utc))
+    assert reg.fator_de_ritmo() == 2.0                       # madrugada em Belém
+    lim = pi.Limitador(1.0, dormir=lambda s: None)
+    servicos = pi.montar_pistas(fila, pncp_indice.ArmazemEmMemoria(), lim, dono="d",
+                                campanha=None, req_por_s_lote=2.0, concorrencia=3,
+                                regulador=reg)
+    for s in servicos:
+        s.passo()
+    assert lim.intervalo("dadosabertos.compras.gov.br") == pytest.approx(1 / 2.0)
+    assert lim.intervalo("pncp.gov.br") == pytest.approx(1 / 2.0)   # PNCP: 1 × 2
+
+
+def test_tres_grupos_de_executores_com_orcamento_do_host_compartilhado():
+    lim = pi.Limitador(1.0, dormir=lambda s: None)
+    servicos = pi.montar_pistas(pi.FilaEmMemoria(), pncp_indice.ArmazemEmMemoria(), lim,
+                                dono="d", campanha="c", req_por_s_lote=2.0, concorrencia=10)
+    por_pista = {}
+    for s in servicos:
+        por_pista.setdefault(tuple(s.fontes), []).append(s)
+    assert {k: len(v) for k, v in por_pista.items()} == {
+        ("comprasgov_lote",): 3, ("pncp_contratacao",): 10, ("pncp_descoberta",): 1}
+    assert por_pista[("pncp_descoberta",)][0].teto_req_por_s == pi.DESCOBERTA_REQ_POR_S
+    assert {id(s._http()[0].limitador) for s in servicos} == {id(lim)}   # um orçamento
+
+
+def test_descoberta_respeita_o_proprio_teto():
+    portal = PortalPncp([_contr_pncp(f"1111111100011{i}-1-00000{i}/2026") for i in range(4)],
+                        {}, {}, pagina=1)
+    fila = pi.FilaEmMemoria()
+    fila.criar([{"campanha": "c", "fonte": "pncp_descoberta", "particao": "6:2026-10-29"}])
+    dormidas = []
+    relogio = [0.0]
+    s = pi.Servico(fila=fila, lote=None, armazem=pncp_indice.ArmazemEmMemoria(),
+                   pncp=_pncp(portal), fontes_da_pista=("pncp_descoberta",),
+                   teto_req_por_s=0.5, dormir=dormidas.append, relogio=lambda: relogio[0])
+    assert s.passo() == 1
+    chamadas = s.pncp.http.chamadas
+    assert chamadas >= 4 and dormidas and dormidas[-1] == pytest.approx(chamadas / 0.5)
+
+
+def test_contratacao_sem_item_homologado_nao_pede_a_contagem():
+    controle = "17935388000115-1-000108/2026"
+    portal = PortalPncp([], [{"numeroItem": 1, "situacaoCompraItem": 1, "descricao": "X"}], {})
+    pncp = _pncp(portal)
+    del controle
+    itens = pncp.itens("17935388000115", 2026, 108)
+    assert len(itens) == 1
+    assert not any(u.endswith("/quantidade") for u in portal.urls)
 
 
 def test_dois_processos_nunca_recebem_a_mesma_tarefa():
@@ -970,7 +1149,8 @@ def test_executores_da_pista_pegam_tarefas_distintas_e_cada_uma_uma_vez(monkeypa
     servicos = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
                                 req_por_s_lote=1000, concorrencia=4)
     lote = [s for s in servicos if s.fontes == ["comprasgov_lote"]]
-    assert len(lote) == 4 and len(servicos) == 8
+    # Compras.gov: 3 executores no máximo; contratações: 4; descoberta: 1
+    assert len(lote) == 3 and len(servicos) == 3 + 4 + 1
     threads = [threading.Thread(target=lambda s=s: [s.passo() for _ in range(3)])
                for s in lote]
     for t in threads:
@@ -1135,7 +1315,7 @@ def test_executor_excedente_fica_parado_enquanto_ha_cotacao(monkeypatch):
     servicos = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
                                 req_por_s_lote=1000, concorrencia=4, regulador=reg)
     lote = [s for s in servicos if s.fontes == ["comprasgov_lote"]]
-    assert [s.passo() for s in lote[1:]] == [0, 0, 0]       # só o executor 0 trabalha
+    assert [s.passo() for s in lote[1:]] == [0, 0]          # só o executor 0 trabalha
     assert lote[0].passo() == 1 and len(chamadas) == 1
 
 
@@ -1277,7 +1457,7 @@ def test_servico_passa_a_fonte_ao_regulador(monkeypatch):
     host = lote[0]._hosts()[0]
     for _ in range(5):
         reg.registrar_http("429", host)
-    assert [s.passo() for s in lote[1:]] == [0, 0, 0]       # rajada: so o executor 0
+    assert [s.passo() for s in lote[1:]] == [0, 0]          # rajada: so o executor 0
 
 
 def test_timeout_de_gravacao_reduz(monkeypatch):
@@ -1335,8 +1515,9 @@ def test_pista_do_pncp_reserva_tres_e_nao_repete_liderar_nem_controle(monkeypatc
     _contratacoes(fila, 9)
     monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
     relogio = [0.0]
-    [*_, pncp] = pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p", campanha=None,
-                                  req_por_s_lote=1000)
+    [pncp] = [s for s in pi.montar_pistas(fila, None, pi.Limitador(1000), dono="p",
+                                          campanha=None, req_por_s_lote=1000)
+              if s.fontes == ["pncp_contratacao"]]
     pncp.relogio = lambda: relogio[0]
     feitas = 0
     for _ in range(3):
@@ -1398,18 +1579,20 @@ def test_teto_de_executores_vem_do_controle_sem_reiniciar():
     assert reg.executores() == 1
 
 
-def test_concorrencia_ate_oito():
+def test_concorrencia_ate_doze():
     pistas = pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
-                              req_por_s_lote=1, concorrencia=8)
-    assert len(pistas) == 16
+                              req_por_s_lote=1, concorrencia=12)
+    assert len(pistas) == 3 + 12 + 1     # Compras.gov 3, contratações 12, descoberta 1
     with pytest.raises(ValueError):
         pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
-                         req_por_s_lote=1, concorrencia=9)
+                         req_por_s_lote=1, concorrencia=13)
 
 
 def test_limitador_volta_ao_ritmo_em_poucos_sucessos_depois_de_rajada():
     """29/11/2026: depois de 429 em rajada o intervalo ficava em 60 s e voltava
-    10% por sucesso (meia hora a 1 chamada/min). Teto de 15 s; volta à metade."""
+    10% por sucesso (meia hora a 1 chamada/min). Teto de 15 s; volta 20% por
+    sucesso (03/12/2026: à metade, o Compras.gov oscilava entre 429 e o ritmo
+    cheio) — ainda poucos segundos de chamadas, não meia hora."""
     lim = pi.Limitador(3.0, dormir=lambda s: None)
     for _ in range(10):
         lim.respeitar("pncp.gov.br", 0)
@@ -1418,7 +1601,7 @@ def test_limitador_volta_ao_ritmo_em_poucos_sucessos_depois_de_rajada():
     while lim.intervalo("pncp.gov.br") > lim.base:
         lim.sucesso("pncp.gov.br")
         sucessos += 1
-    assert sucessos <= 6
+    assert 10 <= sucessos <= 20
 
 
 def test_retry_after_longo_continua_obedecido_mesmo_com_teto_do_intervalo():

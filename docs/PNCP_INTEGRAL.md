@@ -65,6 +65,44 @@ por nós: subir o orçamento sem medir 429 só piora.
   `falhas_gravacao` nos totais; exceção inesperada volta a tarefa com
   `inesperado: ...` — a pista não morre calada.
 
+## Dia parcial do Compras.gov e recuperação dirigida (v5, 03/12/2026)
+
+Autorizado pelo dono em 03/12/2026. Medido antes: 34 dias em `falha` por
+1 a 50 resultados ausentes em 6 a 11 mil; a falta vinha de COMPRAS (cabeçalho
+ou itens ausentes na fonte, ou 400 numa compra), não da paginação; cada nova
+tentativa relia o dia inteiro (~500–1.000 chamadas) e voltava em minutos, na
+frente dos 1.235 dias ainda não lidos.
+
+- O dia grava todo resultado válido e registra `esperados`, `recebidos`,
+  `validados`, `faltantes`, `cobertura` e `compras_faltantes` (id → motivo).
+- Com falta, fica `parcial` — nunca `concluida`, nunca `falha` por isso — com
+  `erro` "parcial: faltaram X de Y (cobertura …; recuperação n/6)".
+- Recuperação dirigida: as linhas das compras que faltaram (sem dado de pessoa
+  física) vão para o checkpoint (`recuperar`, até 2.000 linhas) e a tentativa
+  seguinte lê SÓ essas compras (2 chamadas cada), sem reler o dia. Falta da
+  paginação, ou maior que o teto, relê o dia. Espera: 6 h, 12 h, 1 d, 2 d,
+  4 d, 7 d; esgotada, 30 d — continua `parcial`. A chave do índice deduplica.
+- 400 numa compra é recusa do pedido: a compra vira falta com o corpo da
+  resposta e o dia segue; 400 na página do dia espera 6 h. 429 nunca vira
+  `falha`: respeita o `Retry-After` e espera crescente.
+- O limitador volta 20% por sucesso (antes, à metade: o Compras.gov oscilava
+  entre 429 e o ritmo cheio) e a madrugada não dobra o ritmo do Compras.gov.
+
+## Três grupos de executores (v5)
+
+| Grupo | Executores | Orçamento |
+|---|---|---|
+| `comprasgov_lote` | 3 | 2 req/s do host (fixo, sem dobro noturno) |
+| `pncp_contratacao` | `--concorrencia` (até 12), teto vivo em `precos_pncp_controle.concorrencia` | `req_por_s` do controle × regulador |
+| `pncp_descoberta` | 1 | teto próprio de 0,5 req/s, dentro do mesmo orçamento do host |
+
+Por que a descoberta crescia mais que a leitura: uma página de descoberta
+traz 50 contratações; cada contratação custa ~6,6 chamadas (itens, contagem e
+um pedido por item homologado). Na mesma pista e pela mesma prioridade, a
+descoberta enchia a fila (78 mil → 182 mil pendentes entre 30/11 e 03/12).
+Agora ela tem um executor e um teto, e as contratações têm os demais. Sem item
+homologado, a contratação não pede a contagem (38% das lidas, ~6% das chamadas).
+
 ## Pistas e orçamento
 
 - **Duas pistas** no mesmo processo (threads), um limitador por host: a

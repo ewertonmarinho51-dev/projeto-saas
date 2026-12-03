@@ -36,7 +36,10 @@ AMBIENTE_ENV="${AMBIENTE_ENV:-/etc/govdocs/indexador.env}"
 NOME="importador-pncp"
 ANTIGO="indexador-pncp"
 REQ_POR_S="${REQ_POR_S:-2}"
-CONCORRENCIA="${CONCORRENCIA:-8}"   # threads por pista (1–8); quantas TRABALHAM decide o controle (0058) e o regulador
+CONCORRENCIA="${CONCORRENCIA:-12}"  # executores das contratações do PNCP (1–12; Compras.gov 3, descoberta 1); quantos TRABALHAM decide o controle (0058) e o regulador
+# disco do banco em que a carga PAUSA a 85% (03/12/2026: o dono autorizou crescer
+# além dos 8 GB do Pro, cobrados por GB; o regulador segue pausando antes do teto)
+LIMITE_DISCO_GB="${LIMITE_DISCO_GB:-24}"
 CAMPANHA_PADRAO="${CAMPANHA:-nacional-2026-11}"   # o serviço cria o plano de cada dia novo nela
 
 imagem() {
@@ -64,10 +67,11 @@ case "${1:-}" in
     docker stop -t 30 "$NOME" >/dev/null 2>&1 || true
     docker rm -f "$NOME" >/dev/null 2>&1 || true
     docker run -d --name "$NOME" --restart unless-stopped --env-file "$AMBIENTE_ENV" \
+      -e GOVCONECT_IMAGEM="$IMG" \
       --read-only --tmpfs /tmp:size=32m --memory 768m \
       --log-opt max-size=10m --log-opt max-file=3 \
       "$IMG" python -m src.precos.pncp_integral run --req-por-s "$REQ_POR_S" --concorrencia "$CONCORRENCIA" \
-      --campanha "$CAMPANHA_PADRAO" >/dev/null
+      --limite-disco-gb "$LIMITE_DISCO_GB" --campanha "$CAMPANHA_PADRAO" >/dev/null
     sleep 20
     docker ps -a --filter "name=^${NOME}$" --format '{{.Names}} | {{.Image}} | {{.Status}}'
     docker inspect -f 'restart={{.HostConfig.RestartPolicy.Name}} memoria={{.HostConfig.Memory}} somente_leitura={{.HostConfig.ReadonlyRootfs}}' "$NOME"
