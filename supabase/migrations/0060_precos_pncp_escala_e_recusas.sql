@@ -1,6 +1,7 @@
 -- ## 0060 — Importador: até 32 executores, ritmo do Compras.gov no controle e recusas rastreáveis
--- ## ESTADO: aplicável. NÃO aplicada em produção (registrar aqui data e nome
--- ##   `m0060_precos_pncp_escala_e_recusas` quando for).
+-- ## ESTADO: APLICADA em produção em 03/12/2026 18:01 UTC como
+-- ##   `m0060_precos_pncp_escala_e_recusas` (conferência passou; a v5 no ar não
+-- ##   usa a coluna nem a tabela novas, a rampa a 12 começou na mesma hora).
 -- ## ENSAIO: CI (`tests/test_migracao_0060.py`, PostgreSQL).
 --
 -- O ACHADO (03/12/2026, produção, v5 no ar)
