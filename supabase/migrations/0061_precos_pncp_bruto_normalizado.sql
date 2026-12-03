@@ -1,5 +1,5 @@
 -- ## 0061 — Cabeçalho da contratação uma vez só: `bruto` normalizado, sem perda
--- ## ESTADO: escrita e ensaiada no CI; NÃO aplicada em produção.
+-- ## ESTADO: APLICADA em produção em 03/12/2026 23:25 UTC (MCP apply_migration), conferência passou; chave bruto_normalizado DESLIGADA; importação seguiu gravando.
 -- ## ENSAIO: CI (`tests/test_migracao_0061.py`, PostgreSQL).
 --
 -- O ACHADO (03/12/2026, produção)
