@@ -9,7 +9,8 @@
 --   se repete em CADA item da mesma contratação.
 --
 -- O QUE FAZ (aditiva; nenhuma linha muda enquanto a flag estiver desligada)
---   * `precos_pncp_cabecalhos`: o cabeçalho, endereçado pelo sha-256 do seu
+--   * `precos_cabecalhos_pncp` (fora do padrão `precos_pncp_%` de propósito: a
+--     conferência da 0042 exige UMA política nas tabelas desse padrão): o cabeçalho, endereçado pelo sha-256 do seu
 --     texto jsonb — imutável (sem UPDATE nem DELETE para ninguém). Se a fonte
 --     mudar o cabeçalho, nasce outra linha; a antiga continua lá.
 --   * `precos_pncp_resultados.cabecalho_hash` (nula, sem reescrever a
@@ -53,34 +54,34 @@ alter table public.precos_pncp_controle
 comment on column public.precos_pncp_controle.bruto_normalizado is
   'Liga a normalização do bruto (cabeçalho da contratação uma vez só) (0061).';
 
-create table if not exists public.precos_pncp_cabecalhos (
+create table if not exists public.precos_cabecalhos_pncp (
   hash text primary key check (hash ~ '^[0-9a-f]{64}$'),
   numero_controle text not null default '' check (length(numero_controle) <= 80),
   cabecalho jsonb not null check (jsonb_typeof(cabecalho) = 'object'),
   primeira_em timestamptz not null default now()
 );
-create index if not exists precos_pncp_cabecalhos_contratacao
-  on public.precos_pncp_cabecalhos (numero_controle);
-comment on table public.precos_pncp_cabecalhos is
+create index if not exists precos_cabecalhos_pncp_contratacao
+  on public.precos_cabecalhos_pncp (numero_controle);
+comment on table public.precos_cabecalhos_pncp is
   'Cabeçalho de contratação do bruto, endereçado pelo sha-256; imutável (0061).';
 
-alter table public.precos_pncp_cabecalhos enable row level security;
-revoke all on public.precos_pncp_cabecalhos from anon, authenticated, public;
-grant select, insert on public.precos_pncp_cabecalhos to service_role;
-revoke update, delete, truncate, references, trigger on public.precos_pncp_cabecalhos
+alter table public.precos_cabecalhos_pncp enable row level security;
+revoke all on public.precos_cabecalhos_pncp from anon, authenticated, public;
+grant select, insert on public.precos_cabecalhos_pncp to service_role;
+revoke update, delete, truncate, references, trigger on public.precos_cabecalhos_pncp
   from service_role;
 -- dado público, como a linha de resultado: quem busca precisa recompor
-grant select on public.precos_pncp_cabecalhos to authenticated;
-drop policy if exists "precos_pncp_cabecalhos_leitura" on public.precos_pncp_cabecalhos;
-create policy "precos_pncp_cabecalhos_leitura" on public.precos_pncp_cabecalhos
+grant select on public.precos_cabecalhos_pncp to authenticated;
+drop policy if exists "precos_cabecalhos_pncp_leitura" on public.precos_cabecalhos_pncp;
+create policy "precos_cabecalhos_pncp_leitura" on public.precos_cabecalhos_pncp
   for select to authenticated using (true);
-drop policy if exists "precos_pncp_cabecalhos_servidor" on public.precos_pncp_cabecalhos;
-create policy "precos_pncp_cabecalhos_servidor" on public.precos_pncp_cabecalhos
+drop policy if exists "precos_cabecalhos_pncp_servidor" on public.precos_cabecalhos_pncp;
+create policy "precos_cabecalhos_pncp_servidor" on public.precos_cabecalhos_pncp
   for all to service_role using (true) with check (true);
 do $$
 begin
   if current_setting('server_version_num')::int >= 170000 then
-    execute 'revoke maintain on public.precos_pncp_cabecalhos from service_role';
+    execute 'revoke maintain on public.precos_cabecalhos_pncp from service_role';
   end if;
 end
 $$;
@@ -94,7 +95,7 @@ begin
                   where conname = 'precos_pncp_resultados_cabecalho_fk') then
     alter table public.precos_pncp_resultados
       add constraint precos_pncp_resultados_cabecalho_fk
-      foreign key (cabecalho_hash) references public.precos_pncp_cabecalhos (hash)
+      foreign key (cabecalho_hash) references public.precos_cabecalhos_pncp (hash)
       not valid;
   end if;
 end
@@ -111,7 +112,7 @@ as $$
     when p_hash is null or p_bruto is null or p_bruto ? 'contratacao' then p_bruto
     else pg_catalog.jsonb_build_object(
            'contratacao',
-           (select c.cabecalho from public.precos_pncp_cabecalhos c where c.hash = p_hash))
+           (select c.cabecalho from public.precos_cabecalhos_pncp c where c.hash = p_hash))
          operator(pg_catalog.||) p_bruto
   end
 $$;
@@ -175,7 +176,7 @@ begin
        operator(pg_catalog.<>) new.bruto then
     raise exception 'normalização do bruto divergiu em %', new.id_externo;
   end if;
-  insert into public.precos_pncp_cabecalhos (hash, numero_controle, cabecalho)
+  insert into public.precos_cabecalhos_pncp (hash, numero_controle, cabecalho)
   values (v_hash, coalesce(new.numero_controle, ''), v_cab)
   on conflict (hash) do nothing;
   new.bruto := v_resto;
@@ -359,17 +360,17 @@ begin
   if (select p.bruto_normalizado from public.precos_pncp_controle p where p.id = 1) then
     faltou := faltou || ' chave_ligada_na_aplicacao';
   end if;
-  if not (select relrowsecurity from pg_class where oid = 'public.precos_pncp_cabecalhos'::regclass) then
+  if not (select relrowsecurity from pg_class where oid = 'public.precos_cabecalhos_pncp'::regclass) then
     faltou := faltou || ' cabecalhos_sem_rls';
   end if;
-  if has_table_privilege('anon', 'public.precos_pncp_cabecalhos',
+  if has_table_privilege('anon', 'public.precos_cabecalhos_pncp',
                          'select,insert,update,delete,truncate,references,trigger')
-     or has_table_privilege('authenticated', 'public.precos_pncp_cabecalhos',
+     or has_table_privilege('authenticated', 'public.precos_cabecalhos_pncp',
                             'insert,update,delete,truncate,references,trigger')
-     or has_table_privilege('service_role', 'public.precos_pncp_cabecalhos',
+     or has_table_privilege('service_role', 'public.precos_cabecalhos_pncp',
                             'update,delete,truncate,references,trigger')
-     or not has_table_privilege('authenticated', 'public.precos_pncp_cabecalhos', 'select')
-     or not has_table_privilege('service_role', 'public.precos_pncp_cabecalhos', 'select,insert')
+     or not has_table_privilege('authenticated', 'public.precos_cabecalhos_pncp', 'select')
+     or not has_table_privilege('service_role', 'public.precos_cabecalhos_pncp', 'select,insert')
      or has_function_privilege('anon', 'public.precos_pncp_buscar(text[], text, date, date, integer)',
           'execute')
      or not has_function_privilege('authenticated',

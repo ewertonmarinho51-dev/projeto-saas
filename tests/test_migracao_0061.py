@@ -1,6 +1,6 @@
 """
 A 0061: o cabeçalho da contratação sai do `bruto` de cada item e passa a
-morar uma vez só em `precos_pncp_cabecalhos`, endereçado pelo sha-256 — sem
+morar uma vez só em `precos_cabecalhos_pncp`, endereçado pelo sha-256 — sem
 perder nada: quem lê (a busca) recebe o `bruto` de sempre, e cada separação
 é conferida na hora (gatilho) e de novo no lote.
 """
@@ -36,7 +36,8 @@ def _bruto(i: int, valor: str = "10.50") -> dict:
                           "dataResultado": "2026-10-29"}}
 
 
-def _inserir(c, i: int, bruto: dict) -> None:
+def _inserir(c, i: int, bruto) -> None:
+    texto = bruto if isinstance(bruto, str) else json.dumps(bruto, ensure_ascii=False)
     c.execute("insert into public.precos_pncp_contratacoes (numero_controle, uf, estado) "
               "values (%s, 'PA', 'coletada') on conflict do nothing", (CONTROLE,))
     c.execute("insert into public.precos_pncp_resultados (id_externo, numero_controle, "
@@ -45,7 +46,7 @@ def _inserir(c, i: int, bruto: dict) -> None:
               "(%s, %s, %s, %s, %s, 'UN', 2, '10.5', '2026-10-29', 'PA', %s, 'h', 'v', true) "
               "on conflict (id_externo) do update set bruto = excluded.bruto",
               (f"{CONTROLE}#{i}#1", CONTROLE, i, f"CANETA AZUL {i}", f"caneta azul {i}",
-               json.dumps(bruto, ensure_ascii=False)))
+               texto))
 
 
 def _ligar(c, ligado=True):
@@ -93,13 +94,18 @@ def test_ida_e_volta_identica_e_cabecalho_uma_vez(banco):
         assert len({l[2] for l in linhas}) == 1                   # um só hash
         for (_, _, _, recomposto), i in zip(linhas, (1, 2, 3)):
             assert recomposto == originais[i]                      # idêntico, até o 1.50
-        c.execute("select count(*) from public.precos_pncp_cabecalhos where numero_controle = %s",
+        c.execute("select count(*) from public.precos_cabecalhos_pncp where numero_controle = %s",
                   (CONTROLE,))
         assert c.fetchone()[0] == 1
-        # numérico preservado como veio (jsonb guarda 10.50, não 10.5)
+        # numérico preservado como veio (jsonb guarda 10.50, não 10.5): o texto
+        # vai literal, sem passar por float do Python
+        literal = json.dumps(_bruto(9), ensure_ascii=False).replace(
+            '"valorUnitarioHomologado": 10.5', '"valorUnitarioHomologado": 10.50')
+        assert '10.50' in literal
+        _inserir(c, 9, literal)
         c.execute("select (public.precos_pncp_bruto_completo(bruto, cabecalho_hash)"
                   " #>> '{resultado,valorUnitarioHomologado}') "
-                  "from public.precos_pncp_resultados where id_externo = %s", (f"{CONTROLE}#1#1",))
+                  "from public.precos_pncp_resultados where id_externo = %s", (f"{CONTROLE}#9#1",))
         assert c.fetchone()[0] == "10.50"
 
 
@@ -116,7 +122,7 @@ def test_atualizacao_separa_de_novo_e_cabecalho_novo_nao_apaga_o_antigo(banco):
         c.execute("select public.precos_pncp_bruto_completo(bruto, cabecalho_hash) "
                   "from public.precos_pncp_resultados where id_externo = %s", (f"{CONTROLE}#1#1",))
         assert c.fetchone()[0] == mudado
-        c.execute("select count(*) from public.precos_pncp_cabecalhos where numero_controle = %s",
+        c.execute("select count(*) from public.precos_cabecalhos_pncp where numero_controle = %s",
                   (CONTROLE,))
         assert c.fetchone()[0] == 2                               # o antigo continua lá
 
@@ -199,11 +205,11 @@ def test_busca_devolve_o_bruto_de_sempre(banco):
 @requer_pg
 @pytest.mark.parametrize("papel, comando", [
     ("authenticated", "select * from public.precos_pncp_normalizar_lote('', 1)"),
-    ("authenticated", "insert into public.precos_pncp_cabecalhos (hash, cabecalho) "
+    ("authenticated", "insert into public.precos_cabecalhos_pncp (hash, cabecalho) "
                       "values (repeat('a', 64), '{}')"),
-    ("anon", "select 1 from public.precos_pncp_cabecalhos limit 1"),
-    ("service_role", "delete from public.precos_pncp_cabecalhos"),
-    ("service_role", "update public.precos_pncp_cabecalhos set numero_controle = 'x'"),
+    ("anon", "select 1 from public.precos_cabecalhos_pncp limit 1"),
+    ("service_role", "delete from public.precos_cabecalhos_pncp"),
+    ("service_role", "update public.precos_cabecalhos_pncp set numero_controle = 'x'"),
 ])
 def test_privilegios(banco, papel, comando):
     with banco.transaction(force_rollback=True), banco.cursor() as c:

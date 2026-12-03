@@ -1558,7 +1558,7 @@ TABELAS_PRIVADAS = tabelas_do_inventario()
 # RLS; este inventário sobe de 55 para 63.
 # Mais `precos_pncp_recusas` da 0060 (recusa rastreável do importador),
 # aplicada em 03/12/2026: este inventário sobe de 63 para 64.
-# Mais `precos_pncp_cabecalhos` da 0061 (bruto normalizado), aplicada em
+# Mais `precos_cabecalhos_pncp` da 0061 (bruto normalizado), aplicada em
 # 03/12/2026: este inventário sobe de 64 para 65.
 TABELAS_EM_PRODUCAO = 65
 
@@ -1625,7 +1625,7 @@ TABELAS_DO_INDICE_PNCP = frozenset({
     "precos_pncp_termos",
     # 0061: o cabeçalho da contratação, uma vez só; `authenticated` só lê
     # (a busca recompõe o bruto); matriz no arquivo da 0061
-    "precos_pncp_cabecalhos",
+    "precos_cabecalhos_pncp",
 })
 
 # As duas da 0044 (índice do BPS), aplicada em produção em 12/11/2026 — já
