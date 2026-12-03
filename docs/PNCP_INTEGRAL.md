@@ -136,6 +136,74 @@ Rampa em produção: `update precos_pncp_controle set concorrencia = N` (12 →
 `precos_pncp_resultados` e pelos `tempos` das tarefas; voltar um degrau se
 aparecer 429 em rajada, latência do banco > 1,5 s ou gravação lenta.
 
+## Controle adaptativo e conexão persistente (v7, 03/12/2026)
+
+**O achado.** Produção, v6, 16 executores, VPS de 1 vCPU: o regulador ia de
+16 executores a 1 (`banco_lento`, `cpu_host 2.43/cpu`, fator 0,3) e voltava a
+cada minuto. O profiling (`scripts/perfil_importador.py`) mostrou de onde
+vinha a CPU:
+
+| Operação (CPU, máquina de desenvolvimento) | ms |
+|---|---|
+| transformar + validar + hash + serializar **um preço** | 0,32 |
+| serialização do lote para o banco, por preço | 0,03 |
+| **uma chamada HTTPS com `urlopen`** (contexto TLS + aperto de mão) | **41,7** |
+| só criar o contexto TLS | 26–28 |
+| uma chamada HTTPS na conexão viva | 3–6 |
+
+A ~7 chamadas/s, o TLS refeito a cada chamada consumia a vCPU; JSON,
+validação e gravação somados ficam abaixo de 1%. Gravação em lote entre
+contratações foi avaliada e **não** feita: ~4 idas ao banco por contratação,
+na conexão viva do cliente do Supabase, ~1% da CPU.
+
+**Conexão persistente.** `_abrir` mantém UMA conexão por thread e por host
+(`http.client`, que não é seguro entre threads) e UM contexto TLS por
+processo. Conexão que o servidor fechou é refeita uma vez (GET é
+idempotente); `Connection: close` é respeitado; redirecionamento seguido até
+3 vezes; erro de rede continua `FalhaTransitoria`.
+
+**Concorrência adaptativa** (`Adaptativo`, ligado por padrão; `--sem-adaptativo`
+volta ao regulador de antes):
+
+- CPU do host por `/proc/stat` (fração ocupada desde a amostra anterior;
+  `steal` conta como ocupada), amostrada a cada 30 s, em média móvel
+  exponencial (α 0,3). A carga média de 1 min, atrasada e contando thread
+  em espera de rede, só decide a saturação GRAVE.
+- Histerese: média acima de 85% desce; abaixo de 70% pode subir; entre os
+  dois mantém.
+- Intervalo mínimo: desce depois de 90 s do último ajuste; sobe depois de
+  300 s, que é a janela que mede a vazão do nível.
+- Passos: desce ×0,75 (pelo menos 1); sobe de 1 em 1. Começa na metade do
+  teto. O nível que estourou a CPU não é retentado por 30 min.
+- Busca da vazão máxima: cada janela mede **preços novos por hora** (linha
+  nova no índice, `INCORPORADAS`; atualização e repetição não contam) no
+  nível. Se subir um nível rendeu menos que o de baixo (tolerância 5%),
+  volta e fica no melhor por 30 min. O log `adaptativo` traz nível, CPU
+  média, `vazao_por_nivel` e `melhor`.
+- Pressão moderada do banco (latência > 1,5 s, gravação lenta, conexões,
+  consultas longas, bloqueios, timeouts de gravação, memória < 8%) desce um
+  passo por intervalo, não derruba a 1, e não corta o ritmo.
+- Cotação de usuário viva continua com 1 executor (regra de produto).
+- **Crítico pausa na hora** (0 executores, sem esperar intervalo): disco do
+  banco a 85% do limite, disco local < 1 GB, banco sem resposta ou com
+  latência > 4 s, 3 timeouts de gravação em 10 min, carga média > 4/CPU,
+  memória livre < 3%. Ao voltar, o nível recomeça da metade.
+- `precos_pncp_controle.concorrencia` continua sendo o TETO do operador.
+
+**Taxa adaptativa, à parte** (`RitmoAdaptativo`): 429 de uma fonte numa
+janela de 60 s desce o ritmo DELA ×0,7 (mínimo 10% do configurado); 120 s
+sem 429 sobe 0,1. O 429 não mexe mais na concorrência. O teto continua
+sendo `req_por_s` / `req_por_s_lote` do controle.
+
+**Capacidade do banco** (v7): o limite autorizado é **24 GB**
+(`LIMITE_DISCO_PADRAO_GB`, o mesmo do script); a pausa vem a 85% (20,4 GB).
+O plano Pro inclui 8 GB e cobra o excedente por GB-mês; a organização está
+em `tier_payg` (sem teto de gasto), então o disco cresce sozinho — a pausa
+do importador é o teto financeiro. `AlertaCapacidade` avisa no log
+(`alerta_capacidade`) a 60%, 70% e 80% do limite e quando a pausa, no ritmo
+de crescimento das últimas até 6 h, está a menos de 48 h. Normalização do
+`bruto`: `docs/PNCP_BRUTO_NORMALIZACAO.md`.
+
 ## Pistas e orçamento
 
 - **Duas pistas** no mesmo processo (threads), um limitador por host: a

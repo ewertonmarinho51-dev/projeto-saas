@@ -1558,7 +1558,9 @@ TABELAS_PRIVADAS = tabelas_do_inventario()
 # RLS; este inventário sobe de 55 para 63.
 # Mais `precos_pncp_recusas` da 0060 (recusa rastreável do importador),
 # aplicada em 03/12/2026: este inventário sobe de 63 para 64.
-TABELAS_EM_PRODUCAO = 64
+# Mais `precos_cabecalhos_pncp` da 0061 (bruto normalizado), aplicada em
+# 03/12/2026: este inventário sobe de 64 para 65.
+TABELAS_EM_PRODUCAO = 65
 
 # As quatro da 0021. Continuam nomeadas — não pela contagem, que já as
 # inclui, mas porque são as únicas cuja implantação esta suíte
@@ -1621,6 +1623,9 @@ TABELAS_DO_INDICE_PNCP = frozenset({
     "precos_pncp_resultados",
     # 0043: a fila de termos da busca nacional — só da credencial de servidor
     "precos_pncp_termos",
+    # 0061: o cabeçalho da contratação, uma vez só; `authenticated` só lê
+    # (a busca recompõe o bruto); matriz no arquivo da 0061
+    "precos_cabecalhos_pncp",
 })
 
 # As duas da 0044 (índice do BPS), aplicada em produção em 12/11/2026 — já
@@ -2089,7 +2094,9 @@ def test_toda_tabela_privada_tem_matriz_de_rls_escrita():
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
                   / "0050_precos_cmed_teto.sql").read_text(encoding="utf-8")
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
-                  / "0060_precos_pncp_escala_e_recusas.sql").read_text(encoding="utf-8"))
+                  / "0060_precos_pncp_escala_e_recusas.sql").read_text(encoding="utf-8")
+               + (Path(__file__).resolve().parent.parent / "supabase/migrations"
+                  / "0061_precos_pncp_bruto_normalizado.sql").read_text(encoding="utf-8"))
     faltando = [t for t in TABELAS_PRIVADAS if t not in coberto]
     assert not faltando, f"sem matriz de RLS escrita: {faltando}"
 

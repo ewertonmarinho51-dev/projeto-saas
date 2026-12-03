@@ -47,6 +47,9 @@ from . import evidencia, pncp
 from .fontes import Capacidade, Consulta, FontePesquisaPreco, ResultadoBusca
 
 VERSAO_COLETOR = "2026-11-10.pncp-indice.1"
+# o que o Compras.gov pode corrigir sem mudar a chave: só se pula a releitura
+# de uma compra se tudo isso bater com o gravado (v7)
+CAMPOS_CONFERIDOS = ("valor_unitario", "quantidade", "data_resultado", "fornecedor_cnpj")
 
 # `usuarioNome` da contratação: o sistema que a publicou no PNCP.
 PLATAFORMA_COMPRAS_GOV = "Compras.gov.br"
@@ -369,6 +372,13 @@ class ArmazemEmMemoria:
                   reverse=True)
         fila.sort(key=lambda c: not c.get("tem_homologacao"))   # estável
         return fila[:limite]
+
+    def vigentes(self, ids):
+        """As chaves dadas que já estão no índice e vigentes, com o que o
+        Compras.gov pode corrigir sem mudar a chave (v7)."""
+        return {i: {k: self.resultados[i].get(k) for k in CAMPOS_CONFERIDOS}
+                for i in ids
+                if i in self.resultados and self.resultados[i].get("vigente", True)}
 
     def gravar_recusas(self, linhas):
         """Mesmo contrato da 0060: a chave (fonte, registro, motivo) deduplica."""

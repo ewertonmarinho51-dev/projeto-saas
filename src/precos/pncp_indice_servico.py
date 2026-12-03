@@ -125,6 +125,19 @@ class ArmazemSupabase:
                 escrever[i:i + 500], on_conflict="id_externo").execute()
         return contagem
 
+    def vigentes(self, ids):
+        """As chaves dadas que já estão no índice e vigentes, com o valor
+        unitário e a quantidade gravados (v7): pela chave primária, uma
+        consulta por lote."""
+        if not ids:
+            return {}
+        from .pncp_indice import CAMPOS_CONFERIDOS
+
+        dados = (self._c.table("precos_pncp_resultados")
+                 .select("id_externo," + ",".join(CAMPOS_CONFERIDOS))
+                 .in_("id_externo", list(ids)).eq("vigente", True).execute()).data or []
+        return {d["id_externo"]: {k: d.get(k) for k in CAMPOS_CONFERIDOS} for d in dados}
+
     def gravar_recusas(self, linhas):
         """Recusas da validação, uma por registro e motivo (0060): a mesma
         chave relida só atualiza o detalhe e a última vez."""
