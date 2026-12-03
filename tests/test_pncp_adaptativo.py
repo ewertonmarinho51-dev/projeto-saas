@@ -31,7 +31,7 @@ class _Servidor(http.server.ThreadingHTTPServer):
     daemon_threads = True
 
 
-def _servidor(rotas):
+def _servidor(rotas, fechar_sem_avisar=False):
     conexoes = []
 
     class Tratador(http.server.BaseHTTPRequestHandler):
@@ -52,6 +52,9 @@ def _servidor(rotas):
             self.send_header("Content-Length", str(len(corpo)))
             self.end_headers()
             self.wfile.write(corpo)
+            if fechar_sem_avisar:
+                # keep-alive vencido do lado do servidor: fecha sem avisar
+                self.close_connection = True
 
     srv = _Servidor(("127.0.0.1", 0), Tratador)
     threading.Thread(target=srv.serve_forever, daemon=True).start()
@@ -93,14 +96,14 @@ def test_servidor_que_fecha_a_conexao_nao_vira_falha():
 
 
 def test_conexao_viva_que_o_servidor_derrubou_e_refeita_uma_vez():
-    srv, _ = _servidor(lambda caminho: (200, {}, b"{}"))
-    base = f"http://127.0.0.1:{srv.server_address[1]}"
-    assert pi._abrir(f"{base}/z")[0] == 200
-    # o servidor fecha o socket ocioso (keep-alive vencido do lado dele)
-    [conexao] = pi._CONEXOES.pool.values()
-    conexao.sock.shutdown(socket.SHUT_RDWR)
-    assert pi._abrir(f"{base}/z")[0] == 200
-    srv.shutdown()
+    srv, conexoes = _servidor(lambda caminho: (200, {}, b"{}"), fechar_sem_avisar=True)
+    try:
+        base = f"http://127.0.0.1:{srv.server_address[1]}"
+        for _ in range(3):
+            assert pi._abrir(f"{base}/z")[0] == 200
+        assert len(conexoes) == 3            # cada uma refeita, nenhuma virou falha
+    finally:
+        srv.shutdown()
 
 
 def test_redirecionamento_e_seguido_e_codigos_de_erro_chegam_com_cabecalho():
