@@ -302,6 +302,7 @@ class ArmazemEmMemoria:
         self.resultados: dict[str, dict] = {}
         self.termos: dict[str, dict] = {}
         self.descricoes: list[str] = []      # o que `pesquisa_preco_itens` daria
+        self.recusas: dict[tuple, dict] = {}  # (fonte, registro, motivo) -> linha (0060)
         self.agora = lambda: datetime.now(timezone.utc)
         if arquivo is not None and arquivo.exists():
             dados = json.loads(arquivo.read_text(encoding="utf-8"))
@@ -368,6 +369,14 @@ class ArmazemEmMemoria:
                   reverse=True)
         fila.sort(key=lambda c: not c.get("tem_homologacao"))   # estável
         return fila[:limite]
+
+    def gravar_recusas(self, linhas):
+        """Mesmo contrato da 0060: a chave (fonte, registro, motivo) deduplica."""
+        agora = datetime.now(timezone.utc).isoformat(timespec="seconds")
+        for linha in linhas:
+            chave = (linha["fonte"], linha["registro"], linha["motivo"])
+            primeira = (self.recusas.get(chave) or {}).get("primeira_em", agora)
+            self.recusas[chave] = {**linha, "primeira_em": primeira, "ultima_em": agora}
 
     def gravar_resultados(self, linhas):
         """Grava e conta: inseridas (chave nova), atualizadas (conteúdo ou

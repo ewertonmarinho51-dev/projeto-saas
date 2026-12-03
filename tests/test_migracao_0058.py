@@ -34,7 +34,8 @@ def test_cabecalho_e_sequencia():
 
 @requer_pg
 @pytest.mark.parametrize("campo, valor, aceita", [
-    ("concorrencia", 8, True), ("concorrencia", 9, False), ("concorrencia", 0, False),
+    # a 0060 (aplicada depois no ensaio) leva o teto a 32
+    ("concorrencia", 8, True), ("concorrencia", 33, False), ("concorrencia", 0, False),
     ("concorrencia", None, True), ("req_por_s", 50, True), ("req_por_s", 51, False),
 ])
 def test_limites(banco, campo, valor, aceita):

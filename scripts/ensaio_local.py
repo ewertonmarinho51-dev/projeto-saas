@@ -243,6 +243,9 @@ SEQUENCIA_EM_ENSAIO = (
     "0058_precos_pncp_controle_concorrencia.sql",
     # A 0059 troca a reserva da fila por uma que usa o índice por fonte.
     "0059_precos_pncp_reservar_por_fonte.sql",
+    # A 0060 leva a rampa a 32 executores, o ritmo do Compras.gov ao controle
+    # e cria o registro individual das recusas da validação.
+    "0060_precos_pncp_escala_e_recusas.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

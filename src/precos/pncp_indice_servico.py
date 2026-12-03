@@ -125,6 +125,14 @@ class ArmazemSupabase:
                 escrever[i:i + 500], on_conflict="id_externo").execute()
         return contagem
 
+    def gravar_recusas(self, linhas):
+        """Recusas da validação, uma por registro e motivo (0060): a mesma
+        chave relida só atualiza o detalhe e a última vez."""
+        agora = self._agora()
+        self._c.table("precos_pncp_recusas").upsert(
+            [{**linha, "ultima_em": agora} for linha in linhas],
+            on_conflict="fonte,registro,motivo").execute()
+
     def invalidar(self, numero_controle, *, manter, itens, motivo):
         linhas = (self._c.table("precos_pncp_resultados")
                   .select("id_externo,numero_item")

@@ -1051,12 +1051,15 @@ def test_gravacao_cria_a_contratacao_antes_do_resultado_por_causa_da_fk():
     _, lote = _cenario()
     cliente = _ClienteFalso()
     totais = pi.importar_dia(lote, ArmazemSupabase(cliente), DIA)
-    ordem = [(t, op) for t, op, *_ in cliente.registro]
+    # as recusas (0060) vão para a tabela delas, sem FK; a ordem que importa é
+    # a dos preços
+    precos = [r for r in cliente.registro if r[0] != "precos_pncp_recusas"]
+    ordem = [(t, op) for t, op, *_ in precos]
     assert ordem[0] == ("precos_pncp_contratacoes", "upsert")
     assert ("precos_pncp_resultados", "upsert") in ordem
     assert ordem.index(("precos_pncp_contratacoes", "upsert")) < \
         ordem.index(("precos_pncp_resultados", "upsert"))
-    _, _, contratacoes, kw = cliente.registro[0]
+    _, _, contratacoes, kw = precos[0]
     assert kw.get("ignore_duplicates") is True               # não pisa no coletor antigo
     assert {c["numero_controle"] for c in contratacoes} == {
         "11111111000111-1-000001/2026", "22222222000122-1-000002/2026"}
@@ -1579,13 +1582,13 @@ def test_teto_de_executores_vem_do_controle_sem_reiniciar():
     assert reg.executores() == 1
 
 
-def test_concorrencia_ate_doze():
+def test_concorrencia_ate_trinta_e_dois():
     pistas = pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
-                              req_por_s_lote=1, concorrencia=12)
-    assert len(pistas) == 3 + 12 + 1     # Compras.gov 3, contratações 12, descoberta 1
+                              req_por_s_lote=1, concorrencia=32)
+    assert len(pistas) == 3 + 32 + 1     # Compras.gov 3, contratações 32, descoberta 1
     with pytest.raises(ValueError):
         pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
-                         req_por_s_lote=1, concorrencia=13)
+                         req_por_s_lote=1, concorrencia=33)
 
 
 def test_limitador_volta_ao_ritmo_em_poucos_sucessos_depois_de_rajada():
@@ -1643,3 +1646,149 @@ def test_tres_timeouts_de_gravacao_pausam():
     for _ in range(3):
         reg.registrar_falha_gravacao("canceling statement due to statement timeout")
     assert reg.modo() == pi.MODO_PAUSA and reg.executores() == 0
+
+
+# ---------------------------------------------------------------------------
+# 0060 (03/12/2026): recusa rastreável, coberturas distintas, ritmo do
+# Compras.gov pelo controle
+# ---------------------------------------------------------------------------
+def test_cada_recusa_do_compras_gov_tem_registro_motivo_e_justificativa():
+    _, lote = _cenario()
+    armazem = pncp_indice.ArmazemEmMemoria()
+    totais = pi.importar_dia(lote, armazem, DIA, tarefa_id=77)
+    assert totais.recusadas == {pncp_indice.CRITERIO_MAIOR_DESCONTO: 1}
+    assert len(armazem.recusas) == 1 and totais.recusas_registradas == 1
+    (fonte, registro, motivo), linha = next(iter(armazem.recusas.items()))
+    c2 = "22222222000122-1-000002/2026"
+    assert fonte == "comprasgov_lote" and motivo == pncp_indice.CRITERIO_MAIOR_DESCONTO
+    assert registro == c2.replace("-", "")[:17].ljust(17, "0") + "00002:1"
+    assert linha["numero_controle"] == c2 and linha["numero_item"] == 2
+    assert "Maior desconto" in linha["detalhe"]
+    assert linha["tarefa_id"] == 77 and linha["versao_coletor"] == pi.VERSAO
+    # nenhum dado de fornecedor vai para o diagnóstico
+    assert "EMPRESA" not in json.dumps(linha) and "10498974000109" not in json.dumps(linha)
+    # reler o dia não duplica: a chave (fonte, registro, motivo) é a mesma
+    _, lote = _cenario()
+    pi.importar_dia(lote, armazem, DIA, tarefa_id=77)
+    assert len(armazem.recusas) == 1
+
+
+def test_item_nao_homologado_diz_a_situacao_que_a_fonte_publicou():
+    fonte, lote = _cenario()
+    c1 = "11111111000111-1-000001/2026".replace("-", "")[:17].ljust(17, "0")
+    fonte.itens[c1][1]["situacaoCompraItem"] = "1"
+    armazem = pncp_indice.ArmazemEmMemoria()
+    pi.importar_dia(lote, armazem, DIA)
+    linha = armazem.recusas[("comprasgov_lote", f"{c1}00002:1",
+                             pncp_indice.ITEM_NAO_HOMOLOGADO)]
+    assert linha["detalhe"] == "situacao do item na fonte: '1'"
+
+
+def test_compra_que_faltou_tem_uma_recusa_por_registro_com_o_motivo_da_fonte():
+    _, lote, c2, _ = _cenario_compra_faltando()
+    armazem = pncp_indice.ArmazemEmMemoria()
+    totais = pi.importar_dia(lote, armazem, DIA)
+    faltas = {k: v for k, v in armazem.recusas.items()
+              if k[2] == "contratacao_incompleta_na_fonte"}
+    assert len(faltas) == 2 == totais.faltantes
+    assert all(v["detalhe"].startswith("cabecalho") for v in faltas.values())
+    # o fornecedor PF da compra que faltou não vai para o diagnóstico
+    assert "FULANO" not in json.dumps(list(faltas.values()))
+    assert "12345678901" not in json.dumps(list(faltas.values()))
+
+
+def test_falha_ao_registrar_recusa_nao_derruba_o_preco_e_fica_contada():
+    class SemRecusa(pncp_indice.ArmazemEmMemoria):
+        def gravar_recusas(self, linhas):
+            raise RuntimeError("tabela fora do ar")
+    _, lote = _cenario()
+    armazem = SemRecusa()
+    totais = pi.importar_dia(lote, armazem, DIA)
+    assert totais.gravadas == 3 and len(armazem.resultados) == 3
+    assert totais.falhas_registro_recusa == 1 and totais.recusas_registradas == 0
+    assert totais.registro()["falhas_registro_recusa"] == 1
+
+
+def test_recusas_vao_ao_banco_aos_lotes_sem_esperar_o_preco():
+    _, lote = _cenario()
+    armazem = pncp_indice.ArmazemEmMemoria()
+    idas = []
+    original = armazem.gravar_recusas
+    armazem.gravar_recusas = lambda linhas: (idas.append(len(linhas)), original(linhas))
+    totais = pi.Totais()
+    for i in range(pi.RECUSAS_LOTE + 3):
+        totais.recusar_registro("ITEM_NAO_HOMOLOGADO", {"idCompraItem": f"x{i}"})
+    pi.registrar_recusas(armazem, totais)
+    assert idas == [pi.RECUSAS_LOTE, 3] and totais.recusas_registradas == pi.RECUSAS_LOTE + 3
+    assert totais.recusas_pendentes == []
+
+
+def test_memoria_das_recusas_tem_teto_e_o_excesso_aparece():
+    totais = pi.Totais()
+    for i in range(pi.RECUSAS_PENDENTES_MAX + 5):
+        totais.recusar_registro("ITEM_NAO_HOMOLOGADO", {"idCompraItem": f"x{i}"})
+    assert len(totais.recusas_pendentes) == pi.RECUSAS_PENDENTES_MAX
+    assert totais.recusas_descartadas == 5
+    assert totais.recusadas["ITEM_NAO_HOMOLOGADO"] == pi.RECUSAS_PENDENTES_MAX + 5
+
+
+def test_tres_coberturas_nao_se_confundem():
+    # 2 compras, 4 resultados declarados; a 2ª compra faltou (2 resultados);
+    # dos 2 lidos, os 2 viraram preço
+    _, lote, _, _ = _cenario_compra_faltando()
+    totais = pi.importar_dia(lote, pncp_indice.ArmazemEmMemoria(), DIA)
+    r = totais.registro()
+    assert r["cobertura_compras"] == 0.5
+    assert r["cobertura_itens"] == 0.5
+    assert r["precos_validos"] == 2 and r["taxa_validos"] == 1.0
+    # dia completo, um resultado recusado: compras e itens 100%, preço 3 de 4
+    _, lote = _cenario()
+    r = pi.importar_dia(lote, pncp_indice.ArmazemEmMemoria(), DIA).registro()
+    assert (r["cobertura_compras"], r["cobertura_itens"]) == (1.0, 1.0)
+    assert r["precos_validos"] == 3 and r["taxa_validos"] == 0.75
+
+
+def test_recuperacao_soma_precos_validos_e_mantem_as_coberturas_do_dia():
+    fonte, lote, c2, guardada = _cenario_compra_faltando()
+    fila = _fila_com([DIA])
+    armazem = pncp_indice.ArmazemEmMemoria()
+    tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+    pi.executar(tarefa, lote=lote, armazem=armazem, fila=fila)
+    assert fila.tarefas[0]["totais"]["cobertura_compras"] == 0.5
+    fonte.contratacoes[c2] = guardada
+    fila.tarefas[0]["proxima_em"] = datetime.now(timezone.utc)
+    tarefa = fila.reservar("w", ["comprasgov_lote"], 1, 60)[0]
+    lote._contratacoes.clear()
+    lote._itens.clear()
+    pi.executar(tarefa, lote=lote, armazem=armazem, fila=fila)
+    t = fila.tarefas[0]["totais"]
+    assert t["cobertura_compras"] == 1.0 and t["cobertura_itens"] == 1.0
+    assert t["precos_validos"] == 3                    # 2 do dia + 1 recuperado
+
+
+def test_ritmo_do_compras_gov_muda_pelo_controle_sem_reiniciar():
+    fila = pi.FilaEmMemoria()
+    fila.ctl["req_por_s"] = 1.0
+    lim = pi.Limitador(1.0, dormir=lambda s: None)
+    servicos = pi.montar_pistas(fila, pncp_indice.ArmazemEmMemoria(), lim, dono="d",
+                                campanha=None, req_por_s_lote=2.0, concorrencia=3)
+    lote = [s for s in servicos if s.lote is not None][0]
+    lote.passo()
+    assert lim.intervalo("dadosabertos.compras.gov.br") == pytest.approx(1 / 2.0)
+    fila.ajustar_controle(req_por_s_lote=3.5)
+    lote._controle = (float("-inf"), {})               # o cache de 30 s venceu
+    lote.passo()
+    assert lim.intervalo("dadosabertos.compras.gov.br") == pytest.approx(1 / 3.5)
+    assert lim.intervalo("pncp.gov.br") == pytest.approx(1 / 1.0)   # PNCP não muda
+
+
+def test_mesmo_registro_e_motivo_vai_uma_vez_por_lote():
+    # o upsert do banco recusa a mesma chave duas vezes no mesmo comando
+    armazem = pncp_indice.ArmazemEmMemoria()
+    recebido = []
+    armazem.gravar_recusas = recebido.extend
+    totais = pi.Totais()
+    for _ in range(3):
+        totais.recusar_registro("ITEM_NAO_HOMOLOGADO", {"idCompraItem": "x", "sequencialResultado": 1})
+    pi.registrar_recusas(armazem, totais)
+    assert len(recebido) == 1 and totais.recusadas["ITEM_NAO_HOMOLOGADO"] == 3
