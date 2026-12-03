@@ -44,7 +44,7 @@ from typing import Callable, Iterable, Protocol
 
 from . import pncp_indice
 
-VERSAO = "2026-12-03.pncp-integral.5"
+VERSAO = "2026-12-03.pncp-integral.6"
 FONTES = ("comprasgov_lote", "pncp_descoberta", "pncp_contratacao")
 ESTADOS_FINAIS = ("pendente", "concluida", "parcial", "falha", "quarentena")
 DADOS_ABERTOS = "https://dadosabertos.compras.gov.br/modulo-contratacoes"
@@ -475,16 +475,49 @@ class Totais:
     # para `totais`: vão para o checkpoint, ver `executar`)
     recuperar: dict = field(default_factory=dict)
     recuperadas: int = 0
+    # 0060: cada registro recusado do Compras.gov, com motivo, vai para
+    # `precos_pncp_recusas` junto com a gravação (`gravar`); falha ao
+    # registrar nunca é calada: conta em `falhas_registro_recusa`
+    tarefa_id: int | None = None
+    recusas_pendentes: list = field(default_factory=list)
+    recusas_registradas: int = 0
+    falhas_registro_recusa: int = 0
+    recusas_descartadas: int = 0
 
     def recusar(self, motivo: str, n: int = 1) -> None:
         self.recusadas[motivo] = self.recusadas.get(motivo, 0) + n
+
+    def recusar_registro(self, motivo: str, r: dict, detalhe: str = "") -> None:
+        """Conta a recusa E guarda o registro, para a justificativa individual."""
+        self.recusar(motivo)
+        self._guardar_recusa(motivo, r, detalhe)
+
+    def _guardar_recusa(self, motivo: str, r: dict, detalhe: str) -> None:
+        if len(self.recusas_pendentes) >= RECUSAS_PENDENTES_MAX:
+            self.recusas_descartadas += 1     # aparece nos totais; nunca some calado
+            return
+        item = r.get("numeroItemPncp")
+        try:
+            numero_item = int(item) if item not in (None, "") else None
+        except (TypeError, ValueError):
+            numero_item = None
+        self.recusas_pendentes.append({
+            "fonte": "comprasgov_lote",
+            "registro": (f"{r.get('idCompraItem') or r.get('idCompra') or '?'}"
+                         f":{r.get('sequencialResultado') or 1}")[:120],
+            "numero_controle": str(r.get("idContratacaoPNCP") or "")[:80],
+            "numero_item": numero_item, "motivo": str(motivo)[:80],
+            "detalhe": str(detalhe or "")[:300], "tarefa_id": self.tarefa_id,
+            "versao_coletor": VERSAO})
 
     def faltou(self, id_compra: str, motivo: str, linhas: list[dict]) -> None:
         """A compra não pôde ser lida agora: conta como falta, guarda o motivo
         e as linhas do dia (sem dado de pessoa física) para tentar de novo só
         ela — não o dia inteiro."""
-        self.recusar(MOTIVO_FALTA.get(motivo.split(":")[0], "contratacao_incompleta_na_fonte"),
-                     len(linhas))
+        recusa = MOTIVO_FALTA.get(motivo.split(":")[0], "contratacao_incompleta_na_fonte")
+        self.recusar(recusa, len(linhas))
+        for r in linhas:
+            self._guardar_recusa(recusa, r, motivo)
         self.faltantes += len(linhas)
         self.compras_faltantes[id_compra] = motivo[:160]
         self.recuperar[id_compra] = [_linha_para_recuperar(r) for r in linhas]
@@ -509,9 +542,26 @@ class Totais:
                 "esperados": self.declarados, "validados": self.gravadas,
                 "cobertura": (round(1 - self.faltantes / self.declarados, 4)
                               if self.declarados else None),
+                # três medidas que NÃO se confundem (03/12/2026): das compras do
+                # dia, quantas foram lidas; dos resultados de item declarados,
+                # quantos foram lidos; e, deles, quantos viraram preço válido
+                **self.coberturas(),
                 "recuperadas": self.recuperadas,
                 "compras_faltantes": dict(list(self.compras_faltantes.items())[:50]),
+                "recusas_registradas": self.recusas_registradas,
+                "falhas_registro_recusa": self.falhas_registro_recusa,
+                "recusas_descartadas": self.recusas_descartadas,
                 "tempos": {k: round(v, 3) for k, v in self.tempos.items()}}
+
+    def coberturas(self) -> dict:
+        lidos = max(0, self.declarados - self.faltantes)
+        return {
+            "cobertura_compras": (round(1 - len(self.compras_faltantes) / self.contratacoes, 4)
+                                  if self.contratacoes else None),
+            "cobertura_itens": (round(lidos / self.declarados, 4)
+                                if self.declarados else None),
+            "precos_validos": self.gravadas,
+            "taxa_validos": round(self.gravadas / lidos, 4) if lidos else None}
 
 
 # motivo da falta (prefixo do erro) -> motivo da recusa nos totais
@@ -548,7 +598,35 @@ OBSERVADORES_DE_GRAVACAO: list[Callable[[float, int], None]] = []   # (segundos,
 OBSERVADORES_DE_FALHA_GRAVACAO: list[Callable[[str], None]] = []
 
 
+RECUSAS_LOTE = 500             # recusas por ida ao banco
+RECUSAS_PENDENTES_MAX = 5000   # memória entre idas; acima disto conta e descarta
+
+
+def registrar_recusas(armazem, totais: Totais) -> None:
+    """As recusas guardadas vão para `precos_pncp_recusas` (0060), sem
+    repetir a mesma chave no mesmo lote. Nunca derruba a importação do preço:
+    falha conta em `falhas_registro_recusa` e sai no log."""
+    pendentes, totais.recusas_pendentes = totais.recusas_pendentes, []
+    if not pendentes:
+        return
+    unicas = list({(r["registro"], r["motivo"]): r for r in pendentes}.values())
+    gravar_recusas = getattr(armazem, "gravar_recusas", None)
+    if gravar_recusas is None:
+        totais.falhas_registro_recusa += len(unicas)
+        return
+    for i in range(0, len(unicas), RECUSAS_LOTE):
+        parte = unicas[i:i + RECUSAS_LOTE]
+        try:
+            gravar_recusas(parte)
+            totais.recusas_registradas += len(parte)
+        except Exception as erro:  # noqa: BLE001 — diagnóstico não para o preço
+            totais.falhas_registro_recusa += len(parte)
+            _log({"evento": "recusas_nao_registradas", "linhas": len(parte),
+                  "erro": f"{type(erro).__name__}: {str(erro)[:200]}"})
+
+
 def gravar(armazem, linhas: list[dict], totais: Totais) -> None:
+    registrar_recusas(armazem, totais)
     if not linhas:
         return
     inicio = time.monotonic()
@@ -582,13 +660,26 @@ def _converter(totais: Totais, contratacao: dict, item: dict, resultado: dict):
     return linha, motivo
 
 
+def _detalhe_da_recusa(motivo: str, item: dict) -> str:
+    """Uma linha que justifica a recusa com o dado da fonte que a causou."""
+    if motivo == pncp_indice.ITEM_NAO_HOMOLOGADO:
+        return f"situacao do item na fonte: {item.get('situacaoCompraItem')!r}"
+    if motivo == pncp_indice.CRITERIO_MAIOR_DESCONTO:
+        return f"criterio de julgamento: {item.get('criterioJulgamentoNome') or item.get('criterioJulgamentoId')!r}"
+    if motivo in (pncp_indice.evidencia.SEM_DESCRICAO, pncp_indice.evidencia.SEM_UNIDADE):
+        return "item sem descricao ou sem unidade de medida na fonte"
+    if motivo == pncp_indice.RESULTADO_NAO_CONFERIVEL:
+        return "resultado cancelado ou valor total incoerente com quantidade x unitario"
+    return ""
+
+
 def _id_compra(r: dict) -> str:
     return str(r.get("idCompraItem") or "")[:17] or str(r.get("idCompra") or "")
 
 
 def importar_dia(lote: ComprasGovLote, armazem, dia: date, *,
                  lote_gravacao: int = 500, renovar: Callable[..., object] | None = None,
-                 retomar_depois_de: str = "") -> Totais:
+                 retomar_depois_de: str = "", tarefa_id: int | None = None) -> Totais:
     """
     Um dia inteiro do Compras.gov no índice, gravando a cada
     `lote_gravacao` linhas. As contratações seguem em ordem de id: se a rede
@@ -597,7 +688,7 @@ def importar_dia(lote: ComprasGovLote, armazem, dia: date, *,
     Contratação sem cabeçalho ou com itens incompletos é recusada com motivo
     e conta como falta, sem derrubar o dia.
     """
-    totais = Totais()
+    totais = Totais(tarefa_id=tarefa_id)
     antes = lote.http.medida()
     try:
         resultados, declarado, recebidos = lote.resultados_do_dia(dia)
@@ -618,14 +709,15 @@ def importar_dia(lote: ComprasGovLote, armazem, dia: date, *,
 
 def recuperar_compras(lote: ComprasGovLote, armazem, recuperar: dict[str, list[dict]], *,
                       lote_gravacao: int = 500,
-                      renovar: Callable[..., object] | None = None) -> Totais:
+                      renovar: Callable[..., object] | None = None,
+                      tarefa_id: int | None = None) -> Totais:
     """
     Só as compras que faltaram na leitura do dia, com as linhas guardadas no
     checkpoint: 2 chamadas por compra em vez das ~500–1.000 do dia inteiro.
     O que voltar a faltar fica em `totais.recuperar` para a próxima tentativa;
     a mesma chave do índice deduplica o que já estava gravado.
     """
-    totais = Totais()
+    totais = Totais(tarefa_id=tarefa_id)
     totais.declarados = sum(len(v) for v in recuperar.values())
     totais.recebidos = totais.resultados = totais.declarados
     totais.contratacoes = len(recuperar)
@@ -666,15 +758,18 @@ def _gravar_compras(lote: ComprasGovLote, armazem, por_compra: dict[str, list[di
             for r in linhas:
                 item = itens.get(int(r.get("numeroItemPncp") or 0))
                 if item is None:
-                    totais.recusar("item_ausente")
+                    totais.recusar_registro("item_ausente", r,
+                                            "item do resultado sem cadastro na compra")
                     continue
                 linha, motivo = _converter(totais, contratacao, item, r)
                 if linha is None:
-                    totais.recusar(motivo)
+                    totais.recusar_registro(motivo, r, _detalhe_da_recusa(motivo, item))
                     continue
                 linha["versao_coletor"] = VERSAO
                 pendentes.append(linha)
             ultima = id_compra
+            if len(totais.recusas_pendentes) >= RECUSAS_LOTE:
+                registrar_recusas(armazem, totais)
             if len(pendentes) >= lote_gravacao:
                 gravar(armazem, pendentes, totais)
                 pendentes, gravada_ate = [], ultima
@@ -1383,9 +1478,10 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
             guardadas = checkpoint.get("recuperar") or {}
             if guardadas and checkpoint.get("modo") == MODO_RECUPERACAO \
                     and not checkpoint.get("compra_feita_ate"):
-                return recuperar_compras(lote, armazem, guardadas, renovar=renovar)
+                return recuperar_compras(lote, armazem, guardadas, renovar=renovar,
+                                         tarefa_id=tarefa.get("id"))
             lido = importar_dia(lote, armazem, date.fromisoformat(tarefa["particao"]),
-                                renovar=renovar,
+                                renovar=renovar, tarefa_id=tarefa.get("id"),
                                 retomar_depois_de=str(checkpoint.get("compra_feita_ate") or ""))
             if checkpoint.get("compra_feita_ate"):
                 # retomada da MESMA leitura: a falta vista antes da queda continua
@@ -1515,6 +1611,25 @@ def _concluir_lote(tarefa: dict, lido: Totais, *, fila: Fila, checkpoint: dict,
                   "compras_faltantes": registro["compras_faltantes"],
                   "cobertura": (round(1 - lido.faltantes / declarados, 4)
                                 if declarados else None),
+                  "cobertura_itens": (round(1 - lido.faltantes / declarados, 4)
+                                      if declarados else None),
+                  "cobertura_compras": (
+                      round(1 - len(lido.compras_faltantes)
+                            / int(anteriores.get("contratacoes")), 4)
+                      if anteriores.get("contratacoes") else None),
+                  "precos_validos": int(anteriores.get("precos_validos")
+                                        or anteriores.get("gravadas") or 0) + lido.gravadas,
+                  # a taxa se recalcula com o acumulado: o que virou preço sobre
+                  # o que foi lido do dia até agora
+                  "taxa_validos": (
+                      round((int(anteriores.get("precos_validos")
+                                 or anteriores.get("gravadas") or 0) + lido.gravadas)
+                            / (declarados - lido.faltantes), 4)
+                      if declarados - lido.faltantes > 0 else None),
+                  "recusas_registradas": int(anteriores.get("recusas_registradas") or 0)
+                  + lido.recusas_registradas,
+                  "falhas_registro_recusa": int(anteriores.get("falhas_registro_recusa") or 0)
+                  + lido.falhas_registro_recusa,
                   "ultima_recuperacao": {k: registro[k] for k in (
                       "declarados", "gravadas", "inseridas", "faltantes", "chamadas", "tempos",
                       "recusadas")}}
@@ -1921,13 +2036,18 @@ class Servico:
             if self.executor >= self.regulador.executores(host):
                 return 0
             fator = self.regulador.fator_de_ritmo(host)
-        if self.req_por_s:
+        proprio = self.req_por_s
+        if proprio and controle.get("req_por_s_lote"):
+            # 0060: o ritmo do Compras.gov também se ajusta pelo controle, sem
+            # reiniciar (a divisão do orçamento entre as fontes é medida)
+            proprio = float(controle["req_por_s_lote"])
+        if proprio:
             # orçamento fixo da fonte (Compras.gov): a madrugada não o dobra —
             # 03/12/2026, o dobro noturno vinha junto com rajadas de 429
             fator = min(fator, 1.0)
         # ritmo por host: a pista com orçamento próprio (`req_por_s`) usa o
         # dela; as demais, o do controle (ajustável sem reiniciar)
-        ritmo = (self.req_por_s or controle.get("req_por_s") or 0) * fator
+        ritmo = (proprio or controle.get("req_por_s") or 0) * fator
         if ritmo:
             for host in self._hosts():
                 for http in self._http():
@@ -1999,7 +2119,10 @@ def parar_limpo(fila: Fila, dono: str, sair: Callable[[int], None] = os._exit):
 # LIMITADOR (um por processo, por host) continua mandando no ritmo: a
 # concorrência esconde a latência, não aumenta a carga na fonte. O teto
 # protege o banco (cada executor tem a sua conexão) e o VPS de 1 vCPU.
-CONCORRENCIA_MAXIMA = 12
+# 03/12/2026 (0060): até 32. O executor é quase só espera de rede (116 MiB e
+# 10% da vCPU com 8); quem decide quantos TRABALHAM é o controle, e o
+# regulador corta para 1 ou 0 sob pressão no banco, no VPS ou na fonte.
+CONCORRENCIA_MAXIMA = 32
 RESERVA_PNCP = 3       # 3 × ~6 s de contratação ≪ lease de 600 s
 
 
