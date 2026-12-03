@@ -44,6 +44,9 @@ CAMPANHA_PADRAO="${CAMPANHA:-nacional-2026-11}"   # o serviço cria o plano de c
 
 imagem() {
   local img
+  # IMAGEM=ghcr.io/…/govconect-worker:sha-… sobe SÓ o importador nessa imagem,
+  # sem promover api/worker/web (03/12/2026: correção só do importador)
+  if [ -n "${IMAGEM:-}" ]; then echo "$IMAGEM"; return; fi
   img="$(sed -n 's/^GOVCONECT_IMAGEM_WORKER=//p' "$ESTADO")"
   [ -n "$img" ] || { echo "PAROU: sem GOVCONECT_IMAGEM_WORKER em $ESTADO" >&2; exit 1; }
   echo "$img"
