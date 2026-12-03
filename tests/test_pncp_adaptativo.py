@@ -348,3 +348,66 @@ def test_gravar_conta_so_os_precos_novos():
     pi.gravar(armazem, [linha], pi.Totais())
     pi.gravar(armazem, [linha], pi.Totais())            # a mesma de novo
     assert pi.INCORPORADAS[0] - antes == 1
+
+
+# ---------------------------------------------------------------------------
+# Capacidade do banco: aviso antes da pausa; limite autorizado sem volta aos 8
+# ---------------------------------------------------------------------------
+GB = 2**30
+
+
+def test_alerta_avisa_cada_faixa_uma_vez(monkeypatch):
+    eventos = []
+    monkeypatch.setattr(pi, "_log", eventos.append)
+    alerta = pi.AlertaCapacidade(limite_gb=24)
+    assert alerta.observar(0, int(14.0 * GB)) is None          # 58%
+    assert alerta.observar(60, int(14.5 * GB))["motivo"] == "faixa 60%"
+    assert alerta.observar(120, int(14.6 * GB)) is None         # mesma faixa
+    assert alerta.observar(180, int(17.0 * GB))["motivo"] == "faixa 70%"
+    assert [e["evento"] for e in eventos] == ["alerta_capacidade"] * 2
+
+
+def test_alerta_projeta_as_horas_ate_a_pausa():
+    alerta = pi.AlertaCapacidade(limite_gb=24, faixas=())
+    alerta.observar(0, int(10.0 * GB))
+    evento = alerta.observar(3600, int(11.0 * GB))              # 1 GB/h
+    assert evento["crescimento_gb_h"] == pytest.approx(1.0)
+    assert evento["horas_ate_pausa"] == pytest.approx(9.4)     # 20,4 - 11
+    assert evento["pausa_em_gb"] == pytest.approx(20.4)
+    assert alerta.observar(3700, int(11.01 * GB)) is None       # não repete logo
+
+
+def test_alerta_sem_pressa_nao_avisa():
+    alerta = pi.AlertaCapacidade(limite_gb=24, faixas=())
+    alerta.observar(0, int(6.0 * GB))
+    assert alerta.observar(3600, int(6.07 * GB)) is None        # ~200 h até a pausa
+
+
+def test_alerta_nunca_muda_o_modo():
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(saude={"conexoes": 1, "max_conexoes": 60,
+                                 "banco_bytes": int(19 * GB), "consultas_longas": 0,
+                                 "esperando_bloqueio": 0})
+    alerta = pi.AlertaCapacidade(limite_gb=24)
+    sinal = pi.sinal_saude_do_banco(fila, limite_disco_gb=24, alerta=alerta,
+                                    relogio=lambda: 0.0)
+    assert sinal() is None and 0.7 in alerta._avisadas          # avisou, não pausou
+
+
+def test_limite_de_disco_padrao_e_o_autorizado_nao_os_8_do_plano(monkeypatch):
+    monkeypatch.delenv("GOVCONECT_DB_DISCO_LIMITE_GB", raising=False)
+    assert pi.LIMITE_DISCO_PADRAO_GB == 24
+    fila = pi.FilaEmMemoria()
+    fila.ajustar_controle(saude={"banco_bytes": int(6.9 * GB)})
+    sinal = pi.sinal_saude_do_banco(fila, limite_disco_gb=pi.LIMITE_DISCO_PADRAO_GB)
+    assert sinal() is None                                      # 6,9 GB não pausa
+    fila.ajustar_controle(saude={"banco_bytes": int(20.5 * GB)})
+    assert sinal()[0] == pi.PAUSA                               # 85% de 24 pausa
+
+
+def test_script_de_implantacao_passa_o_limite_autorizado():
+    from pathlib import Path
+    script = (Path(__file__).resolve().parents[1] / "implantacao" / "importador_pncp.sh"
+              ).read_text(encoding="utf-8")
+    assert 'LIMITE_DISCO_GB="${LIMITE_DISCO_GB:-24}"' in script
+    assert '--limite-disco-gb "$LIMITE_DISCO_GB"' in script

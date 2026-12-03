@@ -213,7 +213,7 @@ def _uma_ida(url: str, timeout: float) -> tuple[int, dict, bytes]:
             conexao.request("GET", caminho, headers=CABECALHOS_HTTP)
             resposta = conexao.getresponse()
             corpo = resposta.read()
-        except (http.client.RemoteDisconnected, BrokenPipeError, ConnectionResetError,
+        except (http.client.RemoteDisconnected, ConnectionError,   # reset, aborted, pipe
                 http.client.CannotSendRequest, http.client.ResponseNotReady) as erro:
             _fechar_conexao(chave)
             # a conexão viva que o servidor já fechou: GET é idempotente,
@@ -2005,9 +2005,81 @@ def sinal_disco_local(caminho: str = "/", minimo_gb: float = 1.0,
     return ler
 
 
+# Disco do banco que o dono autorizou (03/12/2026; o plano Pro inclui 8 GB e
+# o excedente é cobrado por GB-mês). A pausa vem a 85% disto. O script de
+# implantação passa o mesmo valor; este padrão existe para que nenhum caminho
+# (rodada manual, `uma-vez`, contêiner recriado sem o script) volte aos 8 GB —
+# foi o que fez o alerta de 03/12 ler "pausa a 6,8 GB".
+LIMITE_DISCO_PADRAO_GB = 24.0
+
+
+@dataclass
+class AlertaCapacidade:
+    """
+    Aviso ANTES da pausa por disco (03/12/2026): a pausa a 85% do limite
+    protege a fatura, mas chega sem aviso. A cada leitura da saúde do banco,
+    guarda (instante, bytes), mede o crescimento por hora numa janela de até
+    6 h e avisa no log (`alerta_capacidade`) quando o banco cruza 60%, 70% ou
+    80% do limite (cada faixa uma vez; rearma se o banco voltar a baixo) ou
+    quando a pausa está a menos de `horas_aviso` — no máximo a cada
+    `repetir_s`. Nunca muda o modo: só avisa.
+    """
+
+    limite_gb: float
+    fracao_pausa: float = 0.85
+    faixas: tuple = (0.60, 0.70, 0.80)
+    horas_aviso: float = 48.0
+    janela_s: float = 6 * 3600
+    medir_apos_s: float = 1800
+    repetir_s: float = 6 * 3600
+    amostras: collections.deque = field(default_factory=collections.deque)
+    _avisadas: set = field(default_factory=set)
+    _aviso_tempo_em: float = float("-inf")
+
+    def crescimento_gb_h(self) -> float | None:
+        if len(self.amostras) < 2:
+            return None
+        (t0, b0), (t1, b1) = self.amostras[0], self.amostras[-1]
+        if t1 - t0 < self.medir_apos_s:
+            return None
+        return (b1 - b0) / 2**30 / ((t1 - t0) / 3600)
+
+    def observar(self, agora: float, banco_bytes: int) -> dict | None:
+        self.amostras.append((agora, banco_bytes))
+        while self.amostras and agora - self.amostras[0][0] > self.janela_s:
+            self.amostras.popleft()
+        gb = banco_bytes / 2**30
+        fracao = gb / self.limite_gb if self.limite_gb else 0.0
+        ritmo = self.crescimento_gb_h()
+        pausa_gb = self.limite_gb * self.fracao_pausa
+        horas = (pausa_gb - gb) / ritmo if ritmo and ritmo > 0 else None
+        motivo = None
+        for faixa in self.faixas:
+            if fracao >= faixa and faixa not in self._avisadas:
+                self._avisadas.add(faixa)
+                motivo = f"faixa {faixa:.0%}"
+            elif fracao < faixa:
+                self._avisadas.discard(faixa)
+        if (motivo is None and horas is not None and horas < self.horas_aviso
+                and agora - self._aviso_tempo_em >= self.repetir_s):
+            motivo = f"pausa em {horas:.0f} h"
+        if motivo is None:
+            return None
+        if horas is not None:
+            self._aviso_tempo_em = agora
+        evento = {"evento": "alerta_capacidade", "motivo": motivo,
+                  "banco_gb": round(gb, 2), "limite_gb": self.limite_gb,
+                  "pausa_em_gb": round(pausa_gb, 2), "fracao": round(fracao, 3),
+                  "crescimento_gb_h": None if ritmo is None else round(ritmo, 3),
+                  "horas_ate_pausa": None if horas is None else round(horas, 1)}
+        _log(evento)
+        return evento
+
+
 def sinal_saude_do_banco(fila, *, limite_disco_gb: float, fracao_pausa: float = 0.85,
                          fracao_conexoes: float = 0.85, longas: int = 3,
-                         bloqueios: int = 5) -> Sinal:
+                         bloqueios: int = 5, alerta: AlertaCapacidade | None = None,
+                         relogio: Callable[[], float] = time.monotonic) -> Sinal:
     """Pela `precos_pncp_saude()` (0055). Sem a função (não aplicada) ou sem
     leitura, cala: falta de métrica não pode parar a carga para sempre."""
     def ler():
@@ -2018,6 +2090,11 @@ def sinal_saude_do_banco(fila, *, limite_disco_gb: float, fracao_pausa: float = 
         if not saude:
             return None
         banco_gb = float(saude.get("banco_bytes") or 0) / 2**30
+        if alerta is not None:
+            try:
+                alerta.observar(relogio(), int(saude.get("banco_bytes") or 0))
+            except Exception:  # noqa: BLE001 — aviso quebrado não para a carga
+                pass
         if limite_disco_gb and banco_gb >= limite_disco_gb * fracao_pausa:
             return (PAUSA, f"disco_banco {banco_gb:.2f} de {limite_disco_gb:.0f} GB")
         maximo = int(saude.get("max_conexoes") or 0)
@@ -2633,7 +2710,8 @@ def main(argv=None) -> int:
     s.add_argument("--sem-adaptativo", action="store_true",
                    help="regulador de antes: pressão cai a 1 executor, sem busca da vazão")
     s.add_argument("--limite-disco-gb", type=float,
-                   default=float(os.environ.get("GOVCONECT_DB_DISCO_LIMITE_GB", "8")),
+                   default=float(os.environ.get("GOVCONECT_DB_DISCO_LIMITE_GB",
+                                                str(LIMITE_DISCO_PADRAO_GB))),
                    help="disco incluído no plano do banco; a carga PAUSA em 85%% dele "
                         "(no Pro o excedente cresce sozinho e é cobrado)")
     s.add_argument("--concorrencia", type=int, default=1,
@@ -2703,7 +2781,8 @@ def main(argv=None) -> int:
                     fila, concorrencia=a.concorrencia, reavaliar_s=REAVALIAR_ADAPTATIVO_S,
                     adaptativo=Adaptativo(), ritmo=RitmoAdaptativo(), cpu=cpu_do_host(),
                     sinais=[
-                        sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb),
+                        sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb,
+                                             alerta=AlertaCapacidade(a.limite_disco_gb)),
                         sinal_disco_local(),
                         sinal_carga_do_host(limite_por_cpu=SATURACAO_GRAVE_POR_CPU, nivel=PAUSA),
                         sinal_memoria_do_host(),

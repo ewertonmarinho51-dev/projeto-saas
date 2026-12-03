@@ -195,6 +195,15 @@ janela de 60 s desce o ritmo DELA ×0,7 (mínimo 10% do configurado); 120 s
 sem 429 sobe 0,1. O 429 não mexe mais na concorrência. O teto continua
 sendo `req_por_s` / `req_por_s_lote` do controle.
 
+**Capacidade do banco** (v7): o limite autorizado é **24 GB**
+(`LIMITE_DISCO_PADRAO_GB`, o mesmo do script); a pausa vem a 85% (20,4 GB).
+O plano Pro inclui 8 GB e cobra o excedente por GB-mês; a organização está
+em `tier_payg` (sem teto de gasto), então o disco cresce sozinho — a pausa
+do importador é o teto financeiro. `AlertaCapacidade` avisa no log
+(`alerta_capacidade`) a 60%, 70% e 80% do limite e quando a pausa, no ritmo
+de crescimento das últimas até 6 h, está a menos de 48 h. Normalização do
+`bruto`: `docs/PNCP_BRUTO_NORMALIZACAO.md`.
+
 ## Pistas e orçamento
 
 - **Duas pistas** no mesmo processo (threads), um limitador por host: a
