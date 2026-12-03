@@ -1619,6 +1619,13 @@ def _concluir_lote(tarefa: dict, lido: Totais, *, fila: Fila, checkpoint: dict,
                       if anteriores.get("contratacoes") else None),
                   "precos_validos": int(anteriores.get("precos_validos")
                                         or anteriores.get("gravadas") or 0) + lido.gravadas,
+                  # a taxa se recalcula com o acumulado: o que virou preço sobre
+                  # o que foi lido do dia até agora
+                  "taxa_validos": (
+                      round((int(anteriores.get("precos_validos")
+                                 or anteriores.get("gravadas") or 0) + lido.gravadas)
+                            / (declarados - lido.faltantes), 4)
+                      if declarados - lido.faltantes > 0 else None),
                   "recusas_registradas": int(anteriores.get("recusas_registradas") or 0)
                   + lido.recusas_registradas,
                   "falhas_registro_recusa": int(anteriores.get("falhas_registro_recusa") or 0)

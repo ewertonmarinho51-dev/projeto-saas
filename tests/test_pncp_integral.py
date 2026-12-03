@@ -1764,6 +1764,7 @@ def test_recuperacao_soma_precos_validos_e_mantem_as_coberturas_do_dia():
     t = fila.tarefas[0]["totais"]
     assert t["cobertura_compras"] == 1.0 and t["cobertura_itens"] == 1.0
     assert t["precos_validos"] == 3                    # 2 do dia + 1 recuperado
+    assert t["taxa_validos"] == 0.75                   # 3 preços de 4 lidos (desconto recusado)
 
 
 def test_ritmo_do_compras_gov_muda_pelo_controle_sem_reiniciar():
