@@ -44,7 +44,7 @@ from typing import Callable, Iterable, Protocol
 
 from . import pncp_indice
 
-VERSAO = "2026-11-14.pncp-integral.4"
+VERSAO = "2026-12-03.pncp-integral.5"
 FONTES = ("comprasgov_lote", "pncp_descoberta", "pncp_contratacao")
 ESTADOS_FINAIS = ("pendente", "concluida", "parcial", "falha", "quarentena")
 DADOS_ABERTOS = "https://dadosabertos.compras.gov.br/modulo-contratacoes"
@@ -63,9 +63,17 @@ DIAS_RECENTES = 365
 class FalhaTransitoria(Exception):
     """Timeout, 429, 5xx, JSON inválido: tentar de novo mais tarde."""
 
-    def __init__(self, motivo: str, espera_s: float = 0.0) -> None:
+    def __init__(self, motivo: str, espera_s: float = 0.0, *, status: int = 0) -> None:
         super().__init__(motivo)
         self.espera_s = espera_s
+        self.status = status
+
+    @property
+    def recusa_definitiva(self) -> bool:
+        """4xx que não é 408/429: o pedido em si é inválido para a fonte —
+        repetir igual dá a mesma resposta (03/12/2026: o mesmo 400 travava o
+        dia 2026-08-06 por 7 tentativas)."""
+        return 400 <= self.status < 500 and self.status not in (404, 408, 410, 429)
 
 
 class RecursoAusente(FalhaTransitoria):
@@ -73,8 +81,7 @@ class RecursoAusente(FalhaTransitoria):
     tarefa da contratação pergunta à API de consulta o que houve."""
 
     def __init__(self, mensagem: str, *, status: int, corpo: bytes = b"") -> None:
-        super().__init__(mensagem)
-        self.status = status
+        super().__init__(mensagem, status=status)
         self.corpo = corpo or b""
 
 
@@ -131,9 +138,13 @@ class Limitador:
     # sucesso — depois de uma rajada de 429 a pista do PNCP levava mais de
     # meia hora para sair de 1 chamada/min (contratações passavam do lease).
     # O que o servidor pede vem no Retry-After (`_proxima`, obedecido à
-    # parte); o intervalo próprio é só cautela: teto de 15 s e volta à
-    # metade a cada sucesso.
+    # parte); o intervalo próprio é só cautela: teto de 15 s.
+    # 03/12/2026, produção: voltando à METADE a cada sucesso, o Compras.gov
+    # oscilava entre 429 e o ritmo cheio — dias com espera do limitador 3 a 6
+    # vezes maior que o tempo de requisição. Volta 20% por sucesso: de 15 s
+    # ao ritmo base em ~15 chamadas, sem martelar a fonte que acabou de recusar.
     INTERVALO_MAXIMO_S = 15.0
+    RECUPERACAO_POR_SUCESSO = 0.8
 
     def respeitar(self, host: str, espera_s: float) -> None:
         with self._trava:
@@ -144,7 +155,7 @@ class Limitador:
     def sucesso(self, host: str) -> None:
         with self._trava:
             self._intervalo[host] = max(self._base_host.get(host, self.base),
-                                        self.intervalo(host) * 0.5)
+                                        self.intervalo(host) * self.RECUPERACAO_POR_SUCESSO)
 
 
 def _abrir(url: str, timeout: float = 90.0) -> tuple[int, dict, bytes]:
@@ -207,7 +218,7 @@ class ClienteHttp:
                 espera = _retry_after(cabecalhos) or (30.0 if status == 429 else 10.0)
                 self.limitador.respeitar(host, espera)
                 self._falhou(str(status), host)
-                erro = FalhaTransitoria(f"http {status}", espera)
+                erro = FalhaTransitoria(f"http {status}", espera, status=status)
                 continue
             if status == 204:
                 self.limitador.sucesso(host)
@@ -222,7 +233,8 @@ class ClienteHttp:
                 # o corpo vai junto (cortado): 01/12/2026, o Compras.gov deu
                 # 400 intermitente e a tarefa só guardava "http 400"
                 trecho = (corpo or b"")[:160].decode("utf-8", "replace").replace("\n", " ")
-                raise FalhaTransitoria(f"http {status}: {trecho}" if trecho else f"http {status}")
+                raise FalhaTransitoria(f"http {status}: {trecho}" if trecho else f"http {status}",
+                                       status=status)
             try:
                 dados = json.loads(corpo.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
@@ -344,7 +356,7 @@ class ComprasGovLote:
             bruto = dados.get("resultado") if isinstance(dados, dict) else None
             resultado = bruto if isinstance(bruto, list) else [bruto]
             if not resultado or not isinstance(resultado[0], dict):
-                raise RespostaParcial(f"contratação {id_compra} ausente")
+                raise RespostaParcial(f"cabecalho: contratação {id_compra} ausente na fonte")
             _guardar(self._contratacoes, id_compra,
                      {k: resultado[0].get(k) for k in _CAMPOS_CONTRATACAO})
         return self._contratacoes[id_compra]
@@ -355,7 +367,7 @@ class ComprasGovLote:
                                         tipo="idCompra", codigo=id_compra))
             resultado, total = _pagina_valida(dados)
             if len(resultado) < total:
-                raise RespostaParcial(f"{len(resultado)} de {total} itens de {id_compra}")
+                raise RespostaParcial(f"itens: {len(resultado)} de {total} itens de {id_compra}")
             _guardar(self._itens, id_compra,
                      {int(i.get("numeroItemPncp") or 0): {k: i.get(k) for k in _CAMPOS_ITEM}
                       for i in resultado})
@@ -457,9 +469,25 @@ class Totais:
     tempos: dict = field(default_factory=lambda: {
         "espera_s": 0.0, "requisicao_s": 0.0, "transformacao_s": 0.0,
         "validacao_s": 0.0, "gravacao_s": 0.0})
+    # compra que ficou de fora e por quê (diagnóstico; teto em `registro`)
+    compras_faltantes: dict = field(default_factory=dict)
+    # as linhas do dia dessas compras, para a recuperação dirigida (não vão
+    # para `totais`: vão para o checkpoint, ver `executar`)
+    recuperar: dict = field(default_factory=dict)
+    recuperadas: int = 0
 
     def recusar(self, motivo: str, n: int = 1) -> None:
         self.recusadas[motivo] = self.recusadas.get(motivo, 0) + n
+
+    def faltou(self, id_compra: str, motivo: str, linhas: list[dict]) -> None:
+        """A compra não pôde ser lida agora: conta como falta, guarda o motivo
+        e as linhas do dia (sem dado de pessoa física) para tentar de novo só
+        ela — não o dia inteiro."""
+        self.recusar(MOTIVO_FALTA.get(motivo.split(":")[0], "contratacao_incompleta_na_fonte"),
+                     len(linhas))
+        self.faltantes += len(linhas)
+        self.compras_faltantes[id_compra] = motivo[:160]
+        self.recuperar[id_compra] = [_linha_para_recuperar(r) for r in linhas]
 
     def rede(self, http: "ClienteHttp", antes: tuple[int, float, float]) -> None:
         chamadas, espera, requisicao = http.medida()
@@ -477,7 +505,36 @@ class Totais:
                 "falhas_gravacao": self.falhas_gravacao,
                 "puladas_por_retomada": self.puladas_por_retomada,
                 "repetidas_na_fonte": self.repetidas_na_fonte,
+                # os quatro números da completude, com o nome que a operação usa
+                "esperados": self.declarados, "validados": self.gravadas,
+                "cobertura": (round(1 - self.faltantes / self.declarados, 4)
+                              if self.declarados else None),
+                "recuperadas": self.recuperadas,
+                "compras_faltantes": dict(list(self.compras_faltantes.items())[:50]),
                 "tempos": {k: round(v, 3) for k, v in self.tempos.items()}}
+
+
+# motivo da falta (prefixo do erro) -> motivo da recusa nos totais
+MOTIVO_FALTA = {"cabecalho": "contratacao_incompleta_na_fonte",
+                "itens": "contratacao_incompleta_na_fonte",
+                "recusa_da_fonte": "compra_recusada_pela_fonte"}
+# só o que `no_formato_do_pncp` lê do resultado; pessoa física sai sem nome nem
+# documento (a regra do índice já os descarta — não ficam nem no checkpoint)
+_CAMPOS_RESULTADO = ("idCompraItem", "idCompra", "idContratacaoPNCP", "numeroItemPncp",
+                     "sequencialResultado", "niFornecedor", "tipoPessoa",
+                     "nomeRazaoSocialFornecedor", "quantidadeHomologada",
+                     "valorUnitarioHomologado", "valorTotalHomologado", "percentualDesconto",
+                     "situacaoCompraItemResultadoId", "situacaoCompraItemResultadoNome",
+                     "dataResultadoPncp", "dataCancelamentoPncp", "moedaEstrangeiraId",
+                     "porteFornecedorNome")
+
+
+def _linha_para_recuperar(r: dict) -> dict:
+    linha = {k: r.get(k) for k in _CAMPOS_RESULTADO if r.get(k) is not None}
+    if str(r.get("tipoPessoa") or "").upper() == "PF":
+        linha.pop("niFornecedor", None)
+        linha.pop("nomeRazaoSocialFornecedor", None)
+    return linha
 
 
 class FalhaGravacao(FalhaTransitoria):
@@ -554,6 +611,34 @@ def importar_dia(lote: ComprasGovLote, armazem, dia: date, *,
     for r in resultados:
         por_compra.setdefault(_id_compra(r), []).append(r)
     totais.contratacoes = len(por_compra)
+    _gravar_compras(lote, armazem, por_compra, totais, lote_gravacao=lote_gravacao,
+                    renovar=renovar, retomar_depois_de=retomar_depois_de)
+    return totais
+
+
+def recuperar_compras(lote: ComprasGovLote, armazem, recuperar: dict[str, list[dict]], *,
+                      lote_gravacao: int = 500,
+                      renovar: Callable[..., object] | None = None) -> Totais:
+    """
+    Só as compras que faltaram na leitura do dia, com as linhas guardadas no
+    checkpoint: 2 chamadas por compra em vez das ~500–1.000 do dia inteiro.
+    O que voltar a faltar fica em `totais.recuperar` para a próxima tentativa;
+    a mesma chave do índice deduplica o que já estava gravado.
+    """
+    totais = Totais()
+    totais.declarados = sum(len(v) for v in recuperar.values())
+    totais.recebidos = totais.resultados = totais.declarados
+    totais.contratacoes = len(recuperar)
+    _gravar_compras(lote, armazem, recuperar, totais, lote_gravacao=lote_gravacao,
+                    renovar=renovar)
+    totais.recuperadas = totais.declarados - totais.faltantes
+    return totais
+
+
+def _gravar_compras(lote: ComprasGovLote, armazem, por_compra: dict[str, list[dict]],
+                    totais: Totais, *, lote_gravacao: int,
+                    renovar: Callable[..., object] | None,
+                    retomar_depois_de: str = "") -> None:
     pendentes: list[dict] = []
     ultima = gravada_ate = retomar_depois_de
     antes = lote.http.medida()
@@ -566,9 +651,16 @@ def importar_dia(lote: ComprasGovLote, armazem, dia: date, *,
             try:
                 contratacao = lote.contratacao(id_compra)
                 itens = lote.itens(id_compra)
-            except RespostaParcial:
-                totais.recusar("contratacao_incompleta_na_fonte", len(linhas))
-                totais.faltantes += len(linhas)
+            except RespostaParcial as erro:
+                totais.faltou(id_compra, str(erro), linhas)
+                ultima = id_compra
+                continue
+            except FalhaTransitoria as erro:
+                if not (erro.recusa_definitiva or isinstance(erro, RecursoAusente)):
+                    raise   # 429/5xx/rede: o dia para e retoma daqui
+                # 400 numa compra: o pedido dela é inválido para a fonte. O dia
+                # segue; ela fica registrada e volta só na recuperação, com espera
+                totais.faltou(id_compra, f"recusa_da_fonte: {erro}", linhas)
                 ultima = id_compra
                 continue
             for r in linhas:
@@ -601,10 +693,13 @@ def importar_dia(lote: ComprasGovLote, armazem, dia: date, *,
                 pass
         totais.rede(lote.http, antes)
         erro.progresso = {"compra_feita_ate": gravada_ate} if gravada_ate else {}
+        if totais.recuperar:
+            # a falta vista ANTES da queda não se perde com a retomada (que pula
+            # as compras já passadas): vai junto no checkpoint
+            erro.progresso["recuperar"] = dict(totais.recuperar)
         erro.totais = totais.registro()
         raise
     totais.rede(lote.http, antes)
-    return totais
 
 
 # ---------------------------------------------------------------------------
@@ -649,6 +744,12 @@ class PncpItemAItem:
             if len(lote) < PAGINA_ITENS:
                 break
             pagina += 1
+        if itens and not any(i.get("situacaoCompraItem") == pncp_indice.SITUACAO_ITEM_HOMOLOGADO
+                             for i in itens):
+            # nada a gravar e a contratação volta pela revisita (há item sem
+            # homologação): a contagem não muda nada. Medido em 03/12/2026: 38%
+            # das contratações lidas, ~6% das chamadas do PNCP
+            return itens
         declarado = self.http.json(f"{base}/quantidade")
         if isinstance(declarado, int) and len({i.get("numeroItem") for i in itens}) < declarado:
             raise RespostaParcial(f"{len(itens)} de {declarado} itens")
@@ -1279,10 +1380,21 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
                             checkpoint={**checkpoint, **progresso} if progresso else None)
     if tarefa["fonte"] == "comprasgov_lote" and lote is not None:
         def trabalho():
-            return importar_dia(lote, armazem, date.fromisoformat(tarefa["particao"]),
+            guardadas = checkpoint.get("recuperar") or {}
+            if guardadas and checkpoint.get("modo") == MODO_RECUPERACAO \
+                    and not checkpoint.get("compra_feita_ate"):
+                return recuperar_compras(lote, armazem, guardadas, renovar=renovar)
+            lido = importar_dia(lote, armazem, date.fromisoformat(tarefa["particao"]),
                                 renovar=renovar,
-                                retomar_depois_de=str(checkpoint.get("compra_feita_ate") or "")
-                                ).registro()
+                                retomar_depois_de=str(checkpoint.get("compra_feita_ate") or ""))
+            if checkpoint.get("compra_feita_ate"):
+                # retomada da MESMA leitura: a falta vista antes da queda continua
+                for id_compra, linhas in guardadas.items():
+                    if id_compra not in lido.recuperar:
+                        lido.recuperar[id_compra] = linhas
+                        lido.faltantes += len(linhas)
+                        lido.compras_faltantes.setdefault(id_compra, "vista antes da retomada")
+            return lido
     elif pncp is not None and tarefa["fonte"] == "pncp_descoberta":
         def trabalho():
             return executar_descoberta(tarefa, pncp=pncp, fila=fila, lease_s=lease_s)
@@ -1307,6 +1419,9 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
 
     try:
         totais = trabalho()
+        if isinstance(totais, Totais):
+            return _concluir_lote(tarefa, totais, fila=fila, checkpoint=checkpoint,
+                                  inicio=inicio)
     except RespostaParcial as erro:
         estado = "falha" if tarefa["tentativas"] >= TENTATIVAS_MAX else "parcial"
         return falhou(estado, erro, _espera(tarefa["tentativas"]))
@@ -1315,10 +1430,17 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
         # fila e volta logo; sem avanço, espera crescente até `falha`
         progresso = getattr(erro, "progresso", None) or {}
         avancou = any(progresso.get(k) != checkpoint.get(k) for k in progresso)
-        estado = "falha" if tarefa["tentativas"] >= TENTATIVAS_MAX and not avancou             else "pendente"
+        # 429 é a fonte pedindo calma, não defeito da partição: respeita o
+        # Retry-After e espera crescente, mas nunca vira `falha` (03/12/2026:
+        # dias inteiros iam para `falha` por 429 em série)
+        esgotou = tarefa["tentativas"] >= TENTATIVAS_MAX and not avancou
+        estado = "falha" if esgotou and erro.status != 429 else "pendente"
         espera = max(_espera(tarefa["tentativas"]), timedelta(seconds=erro.espera_s))
         if avancou:
             espera = timedelta(seconds=max(60.0, erro.espera_s))
+        if erro.recusa_definitiva:
+            # 400 na própria partição: repetir em minutos dá o mesmo 400
+            espera = max(espera, timedelta(hours=6))
         return falhou(estado, erro, espera)
     # Lida. `concluida` é final; o que precisa ser relido volta `pendente`
     # com data futura e a leitura registrada em `checkpoint.lido_em` (a 0045
@@ -1328,22 +1450,11 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
     dia = _dia_da_tarefa(tarefa)
     revisita = _revisita(dia)
     erro = ""
-    estado_falta = None
-    if tarefa["fonte"] == "comprasgov_lote":
-        if not totais.get("resultados") and dia and (date.today() - dia).days < 7:
-            # a base em lote atrasa 1 a 2 dias (medido em 14/11/2026: o dia 12
-            # vazio, o 11 com 8.799): dia recente lido vazio volta amanhã
-            revisita = timedelta(days=1)
-        if totais.get("faltantes"):
-            # o lido está gravado; a falta fica registrada e o dia volta
-            erro = f"faltaram {totais['faltantes']} de {totais.get('declarados')} resultados"
-            estado_falta = "falha" if tarefa["tentativas"] >= TENTATIVAS_MAX else "parcial"
     if tarefa["fonte"] == "pncp_contratacao" and \
             totais.get("homologados", 0) >= totais.get("itens", 0):
         revisita = None
-    estado = estado_falta or ("concluida" if revisita is None else "pendente")
-    proxima = _agora() + _espera(tarefa["tentativas"]) if estado_falta else (
-        _agora() + revisita if revisita else None)
+    estado = "concluida" if revisita is None else "pendente"
+    proxima = _agora() + revisita if revisita else None
     novo_ck = {k: v for k, v in checkpoint.items() if k not in _RETOMADA}
     novo_ck.update(lido_em=_agora().isoformat(), versao=VERSAO,
                    leituras=int(checkpoint.get("leituras") or 0) + 1)
@@ -1355,6 +1466,94 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
     if not confirmado:
         # token perdido (lease vencido e reentregue): o trabalho já está
         # gravado (upsert idempotente); só a confirmação foi recusada
+        CONFIRMACOES_RECUSADAS[0] += 1
+        return "confirmacao_recusada"
+    return estado
+
+
+# ---------------------------------------------------------------------------
+# Dia do Compras.gov com falta (autorizado pelo dono em 03/12/2026): grava o
+# que é válido, registra esperado/recebido/validado/faltante, fica `parcial`
+# — nunca "concluída" nem "falha" por causa de uma fração ausente — e volta
+# para RECUPERAR só as compras que faltaram, com espera crescente.
+#
+# Medido em produção (03/12/2026): 34 dias em `falha` por 1 a 50 resultados
+# ausentes em 6 a 11 mil, a falta vinha de compras (cabeçalho ou itens), não
+# da paginação, e cada nova tentativa relia o DIA inteiro (~500–1.000
+# chamadas) e voltava em minutos, na frente dos 1.235 dias ainda não lidos.
+# ---------------------------------------------------------------------------
+MODO_RECUPERACAO = "recuperacao"
+# linhas guardadas no checkpoint para a recuperação dirigida; acima disto a
+# recuperação relê o dia inteiro (o checkpoint não vira depósito)
+LINHAS_RECUPERACAO_MAX = 2000
+RECUPERACOES_MAX = 6
+_CHAVES_DA_RECUPERACAO = ("recuperar", "modo", "recuperacoes")
+
+
+def espera_da_recuperacao(n: int) -> timedelta:
+    """6 h, 12 h, 1 d, 2 d, 4 d, 7 d; esgotadas as tentativas, 30 d — o dia
+    continua `parcial` (honesto) e a releitura por idade ainda o alcança."""
+    if n > RECUPERACOES_MAX:
+        return timedelta(days=30)
+    return min(timedelta(days=7), timedelta(hours=6) * 2 ** max(0, n - 1))
+
+
+def _concluir_lote(tarefa: dict, lido: Totais, *, fila: Fila, checkpoint: dict,
+                   inicio: float) -> str:
+    recuperacao = checkpoint.get("modo") == MODO_RECUPERACAO \
+        and bool(checkpoint.get("recuperar")) and not checkpoint.get("compra_feita_ate")
+    registro = lido.registro()
+    novo_ck = {k: v for k, v in checkpoint.items()
+               if k not in _RETOMADA and k not in _CHAVES_DA_RECUPERACAO}
+    novo_ck.update(versao=VERSAO)
+    if recuperacao:
+        # os totais do DIA continuam os da leitura; a recuperação soma o que trouxe
+        anteriores = dict(tarefa.get("totais") or {})
+        declarados = int(anteriores.get("declarados") or anteriores.get("esperados") or 0)
+        totais = {**anteriores, "faltantes": lido.faltantes,
+                  "recuperadas": int(anteriores.get("recuperadas") or 0) + lido.recuperadas,
+                  "compras_faltantes": registro["compras_faltantes"],
+                  "cobertura": (round(1 - lido.faltantes / declarados, 4)
+                                if declarados else None),
+                  "ultima_recuperacao": {k: registro[k] for k in (
+                      "declarados", "gravadas", "inseridas", "faltantes", "chamadas", "tempos",
+                      "recusadas")}}
+    else:
+        totais = registro
+        novo_ck.update(lido_em=_agora().isoformat(),
+                       leituras=int(checkpoint.get("leituras") or 0) + 1)
+    # conta as tentativas de recuperação, dirigida ou relendo o dia
+    n = int(checkpoint.get("recuperacoes") or 0) + 1
+    falta_da_paginacao = 0 if recuperacao else max(0, lido.declarados - lido.recebidos)
+    dia = _dia_da_tarefa(tarefa)
+    erro = ""
+    if lido.faltantes:
+        guardadas = sum(len(v) for v in lido.recuperar.values())
+        if not falta_da_paginacao and lido.recuperar and guardadas <= LINHAS_RECUPERACAO_MAX:
+            novo_ck.update(recuperar=lido.recuperar, modo=MODO_RECUPERACAO)
+        # sem as linhas (falta da paginação ou grande demais) a recuperação
+        # relê o dia — com a mesma espera crescente
+        novo_ck["recuperacoes"] = n
+        estado = "parcial"
+        proxima = _agora() + espera_da_recuperacao(n)
+        declarados = int(totais.get("declarados") or 0)
+        erro = (f"parcial: faltaram {lido.faltantes} de {declarados} resultados "
+                f"(cobertura {totais.get('cobertura')}; recuperação {n}/{RECUPERACOES_MAX})")
+    else:
+        revisita = _revisita(dia)
+        if not recuperacao and not lido.resultados and dia and (date.today() - dia).days < 7:
+            # a base em lote atrasa 1 a 2 dias (medido em 14/11/2026: o dia 12
+            # vazio, o 11 com 8.799): dia recente lido vazio volta amanhã
+            revisita = timedelta(days=1)
+        estado = "concluida" if revisita is None else "pendente"
+        proxima = _agora() + revisita if revisita else None
+    confirmado = fila.concluir(tarefa, estado, totais=totais, checkpoint=novo_ck, erro=erro,
+                               proxima_em=proxima)
+    _log({"evento": "tarefa", "fonte": tarefa["fonte"], "particao": tarefa["particao"],
+          "modo": MODO_RECUPERACAO if recuperacao else "dia",
+          "estado": estado if confirmado else "confirmacao_recusada", "erro": erro,
+          "s": round(time.monotonic() - inicio, 1), "totais": totais})
+    if not confirmado:
         CONFIRMACOES_RECUSADAS[0] += 1
         return "confirmacao_recusada"
     return estado
@@ -1614,7 +1813,17 @@ class Regulador:
                 self._avaliado_em = float("-inf")
 
 
-PISTAS = (("comprasgov_lote",), ("pncp_contratacao", "pncp_descoberta"))
+# Três grupos de executores (03/12/2026): a descoberta saiu da pista das
+# contratações. Juntas, reservavam pela mesma prioridade e a descoberta — 1
+# chamada traz 50 contratações; cada contratação custa ~6,6 chamadas — enchia
+# a fila mais rápido do que ela era lida (pendentes de 78 mil para 182 mil em
+# três dias). Agora a descoberta tem UM executor com teto próprio
+# (`DESCOBERTA_REQ_POR_S`) e as contratações, os demais. O orçamento do host
+# continua um só (o mesmo `Limitador` por processo): a divisão não aumenta a
+# carga sobre o PNCP.
+PISTAS = (("comprasgov_lote",), ("pncp_contratacao",), ("pncp_descoberta",))
+EXECUTORES_DA_PISTA = {"comprasgov_lote": 3, "pncp_descoberta": 1}
+DESCOBERTA_REQ_POR_S = 0.5
 
 
 @dataclass
@@ -1644,6 +1853,7 @@ class Servico:
     # HTTPS, a cada tarefa): reserva em lote, liderança renovada a cada terço
     # do lease, controle em cache
     reserva: int = 1                 # tarefas por reserva
+    teto_req_por_s: float | None = None   # teto PRÓPRIO desta pista, abaixo do host
     controle_s: float = 30.0         # cache do controle (pausa vale em ≤ 30 s)
     relogio: Callable[[], float] = time.monotonic
     _planejado_em: date | None = None
@@ -1711,6 +1921,10 @@ class Servico:
             if self.executor >= self.regulador.executores(host):
                 return 0
             fator = self.regulador.fator_de_ritmo(host)
+        if self.req_por_s:
+            # orçamento fixo da fonte (Compras.gov): a madrugada não o dobra —
+            # 03/12/2026, o dobro noturno vinha junto com rajadas de 429
+            fator = min(fator, 1.0)
         # ritmo por host: a pista com orçamento próprio (`req_por_s`) usa o
         # dela; as demais, o do controle (ajustável sem reiniciar)
         ritmo = (self.req_por_s or controle.get("req_por_s") or 0) * fator
@@ -1718,6 +1932,21 @@ class Servico:
             for host in self._hosts():
                 for http in self._http():
                     http.limitador.definir_ritmo(host, float(ritmo))
+        feitas = 0
+        inicio, chamadas = self.relogio(), sum(h.chamadas for h in self._http())
+        try:
+            feitas = self._executar_reservadas()
+        finally:
+            if self.teto_req_por_s and feitas:
+                # teto próprio: dorme o que faltar para a média da pista não
+                # passar dele (o limitador do host segue valendo por cima)
+                feitas_chamadas = sum(h.chamadas for h in self._http()) - chamadas
+                falta = feitas_chamadas / self.teto_req_por_s - (self.relogio() - inicio)
+                if falta > 0:
+                    self.dormir(min(falta, 300.0))
+        return feitas
+
+    def _executar_reservadas(self) -> int:
         feitas = 0
         for tarefa in self.fila.reservar(self.dono, self.fontes, max(1, self.reserva), LEASE_S):
             try:
@@ -1770,7 +1999,7 @@ def parar_limpo(fila: Fila, dono: str, sair: Callable[[int], None] = os._exit):
 # LIMITADOR (um por processo, por host) continua mandando no ritmo: a
 # concorrência esconde a latência, não aumenta a carga na fonte. O teto
 # protege o banco (cada executor tem a sua conexão) e o VPS de 1 vCPU.
-CONCORRENCIA_MAXIMA = 8
+CONCORRENCIA_MAXIMA = 12
 RESERVA_PNCP = 3       # 3 × ~6 s de contratação ≪ lease de 600 s
 
 
@@ -1785,7 +2014,11 @@ def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
         raise ValueError(f"concorrência fora de 1–{CONCORRENCIA_MAXIMA}")
     servicos: list[Servico] = []
     for n, fontes in enumerate(PISTAS):
-        for k in range(concorrencia):
+        # o dia do Compras.gov é longo e o host aceita ~2 req/s: 3 executores
+        # escondem a latência (~1,4 s/chamada); mais que isso só deixava dias
+        # pela metade disputando o mesmo orçamento. A descoberta tem um.
+        executores = min(concorrencia, EXECUTORES_DA_PISTA.get(fontes[0], concorrencia))
+        for k in range(executores):
             primeiro = n == 0 and k == 0
             fila_p, armazem_p = (fila, armazem) if primeiro or novo_banco is None                 else novo_banco()
             http = ClienteHttp(limitador)
@@ -1797,7 +2030,8 @@ def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
                 req_por_s=req_por_s_lote if "comprasgov_lote" in fontes else None,
                 # o dia do Compras.gov é longo (milhares de compras): um por vez;
                 # a contratação do PNCP é curta (3 chamadas): três por reserva
-                reserva=1 if "comprasgov_lote" in fontes else RESERVA_PNCP,
+                reserva=RESERVA_PNCP if "pncp_contratacao" in fontes else 1,
+                teto_req_por_s=DESCOBERTA_REQ_POR_S if "pncp_descoberta" in fontes else None,
                 regulador=regulador, executor=k))
     return servicos
 
@@ -1807,7 +2041,11 @@ def rodar_pistas(servicos: list[Servico]) -> None:
                for s in servicos]
     for t in threads:
         t.start()
-    _log({"evento": "inicio", "versao": VERSAO, "pistas": [s.fontes for s in servicos],
+    # a imagem em execução fica no log (o script passa `GOVCONECT_IMAGEM`) e a
+    # versão do código, no checkpoint de cada tarefa lida (`versao`)
+    _log({"evento": "inicio", "versao": VERSAO, "imagem": os.environ.get("GOVCONECT_IMAGEM"),
+          "pistas": {"+".join(s.fontes): sum(x.fontes == s.fontes for x in servicos)
+                     for s in servicos},
           "dono": servicos[0].dono if servicos else None})
     for t in threads:
         t.join()
