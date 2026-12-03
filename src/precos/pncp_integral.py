@@ -871,15 +871,27 @@ def _decimal(valor):
         return None
 
 
+def _digitos(valor) -> str:
+    return "".join(c for c in str(valor or "") if c.isdigit())
+
+
 def _mesmo_valor(r: dict, gravado) -> bool:
     """A linha do Compras.gov bate com a gravada: vigente, sem cancelamento,
-    mesmo valor unitário e mesma quantidade (comparados como número)."""
-    if gravado is None or r.get("dataCancelamentoPncp"):
+    mesmo valor unitário e quantidade (como número), mesma data do resultado
+    e mesmo fornecedor. Qualquer dúvida (campo ausente, formato diferente)
+    é "não bate": a compra é lida como antes — pular só o que é certo."""
+    if not isinstance(gravado, dict) or r.get("dataCancelamentoPncp"):
         return False
-    valor, quantidade = gravado
     v_fonte, q_fonte = _decimal(r.get("valorUnitarioHomologado")), _decimal(r.get("quantidadeHomologada"))
-    return (v_fonte is not None and q_fonte is not None
-            and v_fonte == _decimal(valor) and q_fonte == _decimal(quantidade))
+    if (v_fonte is None or q_fonte is None or v_fonte != _decimal(gravado.get("valor_unitario"))
+            or q_fonte != _decimal(gravado.get("quantidade"))):
+        return False
+    data_fonte = str(r.get("dataResultadoPncp") or "")[:10]
+    if not data_fonte or data_fonte != str(gravado.get("data_resultado") or "")[:10]:
+        return False
+    # pessoa física não guarda documento no índice: nos dois lados, vazio
+    fornecedor = "" if str(r.get("tipoPessoa") or "").upper() == "PF" else _digitos(r.get("niFornecedor"))
+    return fornecedor == _digitos(gravado.get("fornecedor_cnpj"))
 
 
 def _gravar_compras(lote: ComprasGovLote, armazem, por_compra: dict[str, list[dict]],

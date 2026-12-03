@@ -1829,6 +1829,32 @@ def test_compra_ja_no_indice_com_cancelamento_publicado_e_lida_de_novo():
     assert any("1.1_" in u for u in fonte.urls)
 
 
+@pytest.mark.parametrize("campo, novo", [
+    ("dataResultadoPncp", "2026-10-28T00:00:00"),       # data corrigida, mesmo valor
+    ("niFornecedor", "99999999000199"),                 # fornecedor corrigido
+])
+def test_correcao_de_data_ou_fornecedor_sem_mudar_o_valor_e_lida_de_novo(campo, novo):
+    armazem = pncp_indice.ArmazemEmMemoria()
+    _, lote = _cenario()
+    pi.importar_dia(lote, armazem, DIA)
+    antes = dict(armazem.resultados)
+    fonte, lote = _cenario()
+    alvo = fonte.resultados[0]
+    alvo[campo] = novo
+    t = pi.importar_dia(lote, armazem, DIA)
+    assert t.atualizadas >= 1                           # a correção chegou ao índice
+    assert armazem.resultados != antes
+
+
+def test_compra_inteira_e_igual_no_indice_e_pulada():
+    armazem = pncp_indice.ArmazemEmMemoria()
+    _, lote = _cenario()
+    pi.importar_dia(lote, armazem, DIA)
+    fonte, lote = _cenario()
+    t = pi.importar_dia(lote, armazem, DIA)
+    assert t.compras_ja_no_indice >= 1 and t.atualizadas == 0
+
+
 def test_consulta_ao_indice_que_falha_le_o_dia_inteiro_como_antes():
     class SemConsulta(pncp_indice.ArmazemEmMemoria):
         def vigentes(self, ids):

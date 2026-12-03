@@ -131,10 +131,12 @@ class ArmazemSupabase:
         consulta por lote."""
         if not ids:
             return {}
+        from .pncp_indice import CAMPOS_CONFERIDOS
+
         dados = (self._c.table("precos_pncp_resultados")
-                 .select("id_externo,valor_unitario,quantidade")
+                 .select("id_externo," + ",".join(CAMPOS_CONFERIDOS))
                  .in_("id_externo", list(ids)).eq("vigente", True).execute()).data or []
-        return {d["id_externo"]: (d.get("valor_unitario"), d.get("quantidade")) for d in dados}
+        return {d["id_externo"]: {k: d.get(k) for k in CAMPOS_CONFERIDOS} for d in dados}
 
     def gravar_recusas(self, linhas):
         """Recusas da validação, uma por registro e motivo (0060): a mesma
