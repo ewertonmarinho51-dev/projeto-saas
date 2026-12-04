@@ -3,6 +3,9 @@
 # dentro de apps/api e diga no commit o que mudou.
 fastapi==0.159.1
 starlette==1.9.0
+# Dependência do FastAPI 0.159 (fastapi/telemetry). 04/12/2026: a 1.46.0
+# mudou `get_logger` e todo pedido passou a dar 500 (583 provas no CI).
+opentelemetry-api==1.45.3
 pydantic==2.14.1
 uvicorn==0.54.0
 # Cliente do PostgREST (mesma versão do app Streamlit).
