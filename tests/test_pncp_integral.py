@@ -406,8 +406,11 @@ def test_tres_grupos_de_executores_com_orcamento_do_host_compartilhado():
     for s in servicos:
         por_pista.setdefault(tuple(s.fontes), []).append(s)
     assert {k: len(v) for k, v in por_pista.items()} == {
-        ("comprasgov_lote",): 3, ("pncp_contratacao",): 10, ("pncp_descoberta",): 1}
-    assert por_pista[("pncp_descoberta",)][0].teto_req_por_s == pi.DESCOBERTA_REQ_POR_S
+        ("comprasgov_lote",): 3, ("pncp_contratacao",): 10, ("pncp_descoberta",): 4}
+    # a API de consulta leva ~35 s por página: 4 executores escondem a
+    # latência, mas o teto da PISTA segue 0,5 req/s (dividido entre eles)
+    tetos = [s.teto_req_por_s for s in por_pista[("pncp_descoberta",)]]
+    assert sum(tetos) == pytest.approx(pi.DESCOBERTA_REQ_POR_S)
     assert {id(s._http()[0].limitador) for s in servicos} == {id(lim)}   # um orçamento
 
 
@@ -1159,7 +1162,7 @@ def test_executores_da_pista_pegam_tarefas_distintas_e_cada_uma_uma_vez(monkeypa
                                 req_por_s_lote=1000, concorrencia=4)
     lote = [s for s in servicos if s.fontes == ["comprasgov_lote"]]
     # Compras.gov: 3 executores no máximo; contratações: 4; descoberta: 1
-    assert len(lote) == 3 and len(servicos) == 3 + 4 + 1
+    assert len(lote) == 3 and len(servicos) == 3 + 4 + 4
     threads = [threading.Thread(target=lambda s=s: [s.passo() for _ in range(3)])
                for s in lote]
     for t in threads:
@@ -1591,7 +1594,7 @@ def test_teto_de_executores_vem_do_controle_sem_reiniciar():
 def test_concorrencia_ate_trinta_e_dois():
     pistas = pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
                               req_por_s_lote=1, concorrencia=32)
-    assert len(pistas) == 3 + 32 + 1     # Compras.gov 3, contratações 32, descoberta 1
+    assert len(pistas) == 3 + 32 + 4     # Compras.gov 3, contratações 32, descoberta 4
     with pytest.raises(ValueError):
         pi.montar_pistas(pi.FilaEmMemoria(), None, pi.Limitador(1), dono="p", campanha=None,
                          req_por_s_lote=1, concorrencia=33)
