@@ -236,6 +236,33 @@ def test_pressao_do_banco_desce_gradual_e_volta_a_subir_sem_ela():
     assert niveis[-1] > min(no_aperto)                   # voltou a subir
 
 
+def test_aperto_do_banco_nao_trava_em_um_executor():
+    """Produção, 04/12/2026: um aperto de 10 min no banco levou a pista de 4
+    a 1 e o platô, gravado no nível NOVO, a prendeu em 1 por 30 min com a
+    CPU a 10% — o nível 4 rendia 40 mil/h. Com o padrão (explorar_s=1800),
+    acabado o aperto, volta ao nível que rendia mais em poucos minutos."""
+    a = pi.Adaptativo(nivel=4)
+
+    def vazao(n):
+        return 10000 * n if n <= 4 else 40000 - 3000 * (n - 4)
+    niveis = _passos(a, 16, cpu_de=lambda n: 0.1, vazao_de=vazao, segundos=4 * 3600,
+                     pressao_de=lambda t: 7200 <= t < 7800)
+    assert a.melhor() == 4
+    no_aperto = niveis[int(7200 / 30):int(7800 / 30)]
+    assert min(no_aperto) == 1
+    # 10 min depois do fim do aperto já está de volta ao melhor nível
+    depois = niveis[int(8400 / 30):int(9000 / 30)]
+    assert min(depois) >= 4, depois
+    assert max(niveis[int(7800 / 30):]) <= 5     # e não dispara acima dele
+
+
+def test_cpu_alta_bloqueia_so_o_nivel_que_estourou():
+    a = pi.Adaptativo(nivel=8, _ajustado_em=0.0, _janela=(0.0, 0))
+    a.amostrar(0.99)
+    assert a.ajustar(100.0, 16, 0) == "cpu 0.99 8->6"
+    assert a._plato[0] == 7                     # 6 e 7 ainda podem; 8 não
+
+
 def test_pausa_critica_recomeca_da_metade():
     a = pi.Adaptativo(nivel=12, _ajustado_em=0.0, _janela=(0.0, 0))
     assert a.ajustar(10.0, 16, 0, pausa=True) == "pausa 12->6"

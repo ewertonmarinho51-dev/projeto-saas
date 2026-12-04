@@ -2010,8 +2010,14 @@ class Adaptativo:
                 return None
             novo = max(self.minimo, min(self.nivel - 1, int(self.nivel * self.fator_descer)))
             motivo = "pressao" if pressao else f"cpu {cpu:.2f}"
-            # o nível que estourou a CPU não é retentado tão cedo
-            self._plato = (novo, agora + self.explorar_s)
+            if not pressao:
+                # o nível que estourou a CPU não é retentado tão cedo; os de
+                # baixo dele, sim. 04/12/2026: o platô ficava no nível NOVO e,
+                # depois de um aperto no banco, travava a pista em 1 executor
+                # por 30 min com a CPU a 10% (o nível 4 rendia 40 mil/h).
+                # Pressão do banco é passageira e não é culpa do nível: não
+                # cria platô.
+                self._plato = (self.nivel - 1, agora + self.explorar_s)
             return self._mudar(novo, agora, incorporadas, motivo)
         if desde < self.subir_apos_s or self._janela is None:
             return None
@@ -2034,7 +2040,14 @@ class Adaptativo:
         if self.nivel >= teto:
             self._ajustado_em = agora
             return None
-        return self._mudar(self.nivel + 1, agora, incorporadas, "folga")
+        novo = self.nivel + 1
+        melhor = self.melhor()
+        if melhor is not None and melhor > novo:
+            # voltando de um aperto: vai direto ao nível que mais rendeu (sem
+            # passar do platô nem do teto), em vez de subir 1 a cada 5 min
+            limite = self._plato[0] if self._plato and agora < self._plato[1] else teto
+            novo = max(novo, min(melhor, limite, teto))
+        return self._mudar(novo, agora, incorporadas, "folga")
 
 
 REAVALIAR_ADAPTATIVO_S = 30.0     # uma amostra de CPU e um passo possível
