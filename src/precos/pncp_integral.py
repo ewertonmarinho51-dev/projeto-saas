@@ -2458,7 +2458,12 @@ class Regulador:
 # continua um só (o mesmo `Limitador` por processo): a divisão não aumenta a
 # carga sobre o PNCP.
 PISTAS = (("comprasgov_lote",), ("pncp_contratacao",), ("pncp_descoberta",))
-EXECUTORES_DA_PISTA = {"comprasgov_lote": 3, "pncp_descoberta": 1}
+# 04/12/2026, medido: a API de CONSULTA do PNCP leva 25–46 s por página (de
+# 10 ou de 50 contratações), e 4 pedidos simultâneos levaram 31–37 s cada —
+# a demora é do servidor, não fila. Com UM executor a descoberta fazia ~90
+# páginas/h e as 18 mil partições vencidas levariam meses. Quatro executores
+# escondem a latência; o teto da PISTA continua 0,5 req/s (dividido entre eles).
+EXECUTORES_DA_PISTA = {"comprasgov_lote": 3, "pncp_descoberta": 4}
 DESCOBERTA_REQ_POR_S = 0.5
 
 
@@ -2675,7 +2680,8 @@ def montar_pistas(fila, armazem, limitador: "Limitador", *, dono: str,
                 # o dia do Compras.gov é longo (milhares de compras): um por vez;
                 # a contratação do PNCP é curta (3 chamadas): três por reserva
                 reserva=RESERVA_PNCP if "pncp_contratacao" in fontes else 1,
-                teto_req_por_s=DESCOBERTA_REQ_POR_S if "pncp_descoberta" in fontes else None,
+                teto_req_por_s=(DESCOBERTA_REQ_POR_S / executores
+                                if "pncp_descoberta" in fontes else None),
                 regulador=regulador, executor=k))
     return servicos
 
