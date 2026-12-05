@@ -1868,3 +1868,47 @@ def test_consulta_ao_indice_que_falha_le_o_dia_inteiro_como_antes():
     _, lote = _cenario()
     t = pi.importar_dia(lote, armazem, DIA)
     assert t.compras_ja_no_indice == 0 and t.inalteradas == 3
+
+
+def test_atualizacao_espalha_a_revisita_em_vez_de_furar_a_fila():
+    # 05/12/2026: 14 mil contratações já lidas voltaram para "agora" de uma
+    # vez e a gravação de preço novo parou ~25 min. Agora a página p de N
+    # volta em JANELA_REVISITA_S * (p-1)/N; a primeira, já.
+    agora = datetime.now(timezone.utc)
+    controles = [f"17935388000115-1-{n:06d}/2026" for n in range(1, 9)]
+    fila = pi.FilaEmMemoria()
+    fila.criar([{"campanha": "c", "fonte": "pncp_contratacao", "particao": c}
+                for c in controles]
+               + [{"campanha": "c", "fonte": "pncp_descoberta", "particao": "u:6:2026-11-13"}])
+    for t in fila.tarefas[:8]:
+        t.update(estado="concluida", proxima_em=agora + timedelta(days=60))
+    tarefa = fila.reservar("w", ["pncp_descoberta"], 1, 60)[0]
+    portal = PortalPncp([_contr_pncp(c) for c in controles], [], {}, pagina=2)
+    totais = pi.executar_descoberta(tarefa, pncp=_pncp(portal), fila=fila)
+    assert totais["reagendadas"] == 8
+    voltas = [fila.tarefas[i]["proxima_em"] - agora for i in range(8)]
+    janela = timedelta(seconds=pi.JANELA_REVISITA_S)
+    assert all(t["estado"] == "pendente" for t in fila.tarefas[:8])
+    assert voltas[0] < timedelta(minutes=1) and voltas[1] < timedelta(minutes=1)   # página 1
+    assert abs(voltas[2] - janela / 4) < timedelta(minutes=1)                      # página 2 de 4
+    assert abs(voltas[7] - janela * 3 / 4) < timedelta(minutes=1)                  # página 4 de 4
+    assert sum(v <= timedelta(minutes=1) for v in voltas) == 2   # só 1/4 fura a fila
+
+
+def test_revisita_adianta_a_pendente_mas_nunca_adia():
+    agora = datetime.now(timezone.utc)
+    fila = pi.FilaEmMemoria()
+    fila.criar([{"campanha": "c", "fonte": "pncp_contratacao", "particao": p}
+                for p in ("vencida", "futura", "lida", "rodando")])
+    fila.tarefas[0].update(proxima_em=agora - timedelta(hours=1))
+    fila.tarefas[1].update(proxima_em=agora + timedelta(days=30))
+    fila.tarefas[2].update(estado="concluida", proxima_em=agora + timedelta(days=30))
+    fila.tarefas[3].update(estado="em_execucao")
+    quando = agora + timedelta(hours=2)
+    n = fila.reagendar("c", "pncp_contratacao", ["vencida", "futura", "lida", "rodando"],
+                       quando=quando)
+    assert n == 2
+    assert fila.tarefas[0]["proxima_em"] == agora - timedelta(hours=1)   # não adia
+    assert fila.tarefas[1]["proxima_em"] == quando                       # adianta
+    assert fila.tarefas[2]["estado"] == "pendente" and fila.tarefas[2]["proxima_em"] == quando
+    assert fila.tarefas[3]["estado"] == "em_execucao"
