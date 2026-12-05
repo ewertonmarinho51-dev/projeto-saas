@@ -1094,6 +1094,20 @@ def _lugar_da_contratacao(c: dict, tarefa: dict) -> tuple[str, int]:
                               fonte="pncp_descoberta")
 
 
+# 05/12/2026, medido em produção: a atualização de ontem devolveu 14 mil
+# contratações JÁ LIDAS para "agora". Como a prioridade é a idade, elas
+# passaram na frente das novas e a gravação de preço novo parou ~25 min
+# (01h40–02h07 UTC) — e quase todas voltaram iguais ("inalteradas"). A
+# revisita continua, mas espalhada: a página p de N volta em
+# JANELA_REVISITA_S * (p-1)/N. A primeira página volta já.
+JANELA_REVISITA_S = 6 * 3600
+
+
+def _quando_revisitar(pagina: int, restantes: int) -> datetime:
+    total = pagina + max(0, restantes)
+    return _agora() + timedelta(seconds=JANELA_REVISITA_S * (pagina - 1) / total)
+
+
 def executar_descoberta(tarefa: dict, *, pncp: PncpItemAItem, fila: "Fila",
                         lease_s: int = LEASE_S) -> dict:
     """
@@ -1132,7 +1146,8 @@ def executar_descoberta(tarefa: dict, *, pncp: PncpItemAItem, fila: "Fila",
         totais["enfileiradas"] += fila.criar(novas)
         if rota == "atualizacao" and novas:
             totais["reagendadas"] += fila.reagendar(
-                tarefa["campanha"], "pncp_contratacao", [n["particao"] for n in novas])
+                tarefa["campanha"], "pncp_contratacao", [n["particao"] for n in novas],
+                quando=_quando_revisitar(pagina, int(dados.get("paginasRestantes") or 0)))
         fila.renovar(tarefa, lease_s)
         if not dados["data"] or int(dados.get("paginasRestantes") or 0) <= 0:
             break
@@ -1250,7 +1265,8 @@ class Fila(Protocol):
     def ajustar_controle(self, **campos) -> None: ...
     def resumo(self, campanha: str | None) -> list[dict]: ...
     def reabrir(self, campanha: str | None, estados: Iterable[str], fonte: str | None) -> int: ...
-    def reagendar(self, campanha: str, fonte: str, particoes: list[str]) -> int: ...
+    def reagendar(self, campanha: str, fonte: str, particoes: list[str],
+                  quando: datetime | None = None) -> int: ...
 
 
 def _agora() -> datetime:
@@ -1366,13 +1382,16 @@ class FilaEmMemoria:
         t.update(estado="pendente", proxima_em=_agora(), tentativas=0,
                  erro="divergência na reconciliação")
 
-    def reagendar(self, campanha, fonte, particoes):
+    def reagendar(self, campanha, fonte, particoes, quando=None):
+        quando = quando or _agora()
         alvo, n = set(particoes), 0
         with self._trava:
             for t in self.tarefas:
-                if (t["campanha"], t["fonte"]) == (campanha, fonte) \
-                        and t["particao"] in alvo and t["estado"] in ("concluida", "pendente"):
-                    t.update(estado="pendente", proxima_em=_agora())
+                if (t["campanha"], t["fonte"]) != (campanha, fonte) or t["particao"] not in alvo:
+                    continue
+                if t["estado"] == "concluida" or (
+                        t["estado"] == "pendente" and t["proxima_em"] > quando):
+                    t.update(estado="pendente", proxima_em=quando)
                     n += 1
         return n
 
@@ -1494,16 +1513,21 @@ class FilaSupabase:
                   "erro": "divergência na reconciliação"})
          .eq("id", tarefa["id"]).neq("estado", "em_execucao").execute())
 
-    def reagendar(self, campanha, fonte, particoes):
-        """Contratação ALTERADA na fonte volta para agora (lida ou à espera
-        da revisita); a que está em execução ou em falha não é tocada."""
+    def reagendar(self, campanha, fonte, particoes, quando=None):
+        """Contratação ALTERADA na fonte volta para a fila em `quando` (padrão:
+        agora) — a lida reabre; a que espera revisita só é ADIANTADA, nunca
+        adiada; a que está em execução ou em falha não é tocada."""
+        quando = (quando or _agora()).isoformat()
         n = 0
         for i in range(0, len(particoes), 100):
-            n += len((self._c.table("precos_pncp_tarefas")
-                      .update({"estado": "pendente", "proxima_em": _agora().isoformat()})
-                      .eq("campanha", campanha).eq("fonte", fonte)
-                      .in_("particao", particoes[i:i + 100])
-                      .in_("estado", ["concluida", "pendente"]).execute()).data or [])
+            for estado in ("concluida", "pendente"):
+                q = (self._c.table("precos_pncp_tarefas")
+                     .update({"estado": "pendente", "proxima_em": quando})
+                     .eq("campanha", campanha).eq("fonte", fonte)
+                     .in_("particao", particoes[i:i + 100]).eq("estado", estado))
+                if estado == "pendente":
+                    q = q.gt("proxima_em", quando)
+                n += len(q.execute().data or [])
         return n
 
     def recentes(self, minutos: int) -> list[dict]:
