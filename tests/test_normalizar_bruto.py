@@ -68,3 +68,52 @@ def test_banco_lento_dobra_a_espera():
                                      latencias=[3.0, 3.0, 0.1])
     n.rodar()
     assert esperas == [4.0, 8.0]
+
+
+class _TempoEsgotado(Exception):
+    pass
+
+
+def _com_falhas(respostas, **kw):
+    """rpc que segue `respostas`: exceção é levantada, dict é devolvido."""
+    pedidos, esperas, eventos = [], [], []
+
+    def rpc(nome, params):
+        pedidos.append((params["p_depois_de"], params["p_limite"]))
+        r = respostas.pop(0) if respostas else _lote(None, lidas=0, normalizadas=0)
+        if isinstance(r, Exception):
+            raise r
+        return [r]
+    n = Normalizador(rpc=rpc, controle=lambda: {"bruto_normalizado": True},
+                     banco_bytes=lambda: 6 * GB, dormir=esperas.append,
+                     log=eventos.append, **kw)
+    return n, pedidos, esperas, eventos
+
+
+def test_tempo_esgotado_nao_mata_reduz_o_lote_e_tenta_do_mesmo_ponto():
+    # 05/12/2026: um lote de 1.000 estourou o tempo e o processo morreu.
+    n, pedidos, esperas, eventos = _com_falhas(
+        [_lote("b", lidas=8), _TempoEsgotado("57014"), _lote("d", lidas=4),
+         _lote("e", lidas=1)], lote=8, lote_min=2)
+    resumo = n.rodar()
+    assert resumo["motivo"] == "fim_da_tabela" and resumo["ultimo"] == "e"
+    assert pedidos == [("", 8), ("b", 8), ("b", 4), ("d", 4)]
+    assert esperas[1] == 30.0
+    assert any(e["evento"] == "normalizar_falha" for e in eventos)
+
+
+def test_falhas_seguidas_esperam_mais_e_param_no_limite():
+    n, pedidos, esperas, _ = _com_falhas([_TempoEsgotado("x")] * 5, lote=8, lote_min=2,
+                                         falhas_max=4, espera_falha_max_s=100)
+    resumo = n.rodar()
+    assert resumo["motivo"] == "falhas_seguidas" and resumo["ultimo"] == ""
+    assert esperas == [30.0, 60.0, 100.0, 100.0]
+    assert [p[1] for p in pedidos] == [8, 4, 2, 2, 2]      # nunca abaixo do mínimo
+
+
+def test_lote_reduzido_volta_a_crescer_depois_de_20_bons():
+    bons = [_lote(f"x{i:02d}", lidas=4) for i in range(20)]
+    n, pedidos, _, _ = _com_falhas([_TempoEsgotado("x"), *bons, _lote("z", lidas=1)],
+                                   lote=8, lote_min=2)
+    n.rodar()
+    assert pedidos[1][1] == 4 and pedidos[20][1] == 4 and pedidos[21][1] == 8
