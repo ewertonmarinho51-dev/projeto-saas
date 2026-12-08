@@ -423,18 +423,22 @@ def test_alerta_nunca_muda_o_modo():
 
 def test_limite_de_disco_padrao_e_o_autorizado_nao_os_8_do_plano(monkeypatch):
     monkeypatch.delenv("GOVCONECT_DB_DISCO_LIMITE_GB", raising=False)
-    assert pi.LIMITE_DISCO_PADRAO_GB == 24
+    assert pi.LIMITE_DISCO_PADRAO_GB == 40                      # 08/12/2026
     fila = pi.FilaEmMemoria()
     fila.ajustar_controle(saude={"banco_bytes": int(6.9 * GB)})
     sinal = pi.sinal_saude_do_banco(fila, limite_disco_gb=pi.LIMITE_DISCO_PADRAO_GB)
     assert sinal() is None                                      # 6,9 GB não pausa
     fila.ajustar_controle(saude={"banco_bytes": int(20.5 * GB)})
-    assert sinal()[0] == pi.PAUSA                               # 85% de 24 pausa
+    assert sinal() is None                                      # 20,5 GB não pausa mais
+    fila.ajustar_controle(saude={"banco_bytes": int(33.9 * GB)})
+    assert sinal() is None                                      # logo abaixo de 34
+    fila.ajustar_controle(saude={"banco_bytes": int(34.1 * GB)})
+    assert sinal()[0] == pi.PAUSA                               # 85% de 40 pausa
 
 
 def test_script_de_implantacao_passa_o_limite_autorizado():
     from pathlib import Path
     script = (Path(__file__).resolve().parents[1] / "implantacao" / "importador_pncp.sh"
               ).read_text(encoding="utf-8")
-    assert 'LIMITE_DISCO_GB="${LIMITE_DISCO_GB:-24}"' in script
+    assert 'LIMITE_DISCO_GB="${LIMITE_DISCO_GB:-40}"' in script
     assert '--limite-disco-gb "$LIMITE_DISCO_GB"' in script
