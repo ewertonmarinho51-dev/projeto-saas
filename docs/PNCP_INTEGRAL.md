@@ -195,8 +195,9 @@ janela de 60 s desce o ritmo DELA ×0,7 (mínimo 10% do configurado); 120 s
 sem 429 sobe 0,1. O 429 não mexe mais na concorrência. O teto continua
 sendo `req_por_s` / `req_por_s_lote` do controle.
 
-**Capacidade do banco** (v7): o limite autorizado é **24 GB**
-(`LIMITE_DISCO_PADRAO_GB`, o mesmo do script); a pausa vem a 85% (20,4 GB).
+**Capacidade do banco** (v7): o limite autorizado é **40 GB** desde
+08/12/2026 (era 24 GB; subiu com o banco a 20,3 GB e a pausa a ~1 h)
+(`LIMITE_DISCO_PADRAO_GB`, o mesmo do script); a pausa vem a 85% (34 GB).
 O plano Pro inclui 8 GB e cobra o excedente por GB-mês; a organização está
 em `tier_payg` (sem teto de gasto), então o disco cresce sozinho — a pausa
 do importador é o teto financeiro. `AlertaCapacidade` avisa no log

@@ -38,8 +38,9 @@ ANTIGO="indexador-pncp"
 REQ_POR_S="${REQ_POR_S:-2}"
 CONCORRENCIA="${CONCORRENCIA:-32}"  # threads das contratações do PNCP (1–32, 0060; Compras.gov 3, descoberta 1); quantos TRABALHAM decide o controle (0058) e o regulador
 # disco do banco em que a carga PAUSA a 85% (03/12/2026: o dono autorizou crescer
-# além dos 8 GB do Pro, cobrados por GB; o regulador segue pausando antes do teto)
-LIMITE_DISCO_GB="${LIMITE_DISCO_GB:-24}"
+# além dos 8 GB do Pro, cobrados por GB; 08/12/2026: de 24 para 40 GB, pausa a 34 GB;
+# o regulador segue pausando antes do teto)
+LIMITE_DISCO_GB="${LIMITE_DISCO_GB:-40}"
 CAMPANHA_PADRAO="${CAMPANHA:-nacional-2026-11}"   # o serviço cria o plano de cada dia novo nela
 
 imagem() {
