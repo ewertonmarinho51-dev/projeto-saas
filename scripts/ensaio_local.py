@@ -248,6 +248,8 @@ SEQUENCIA_EM_ENSAIO = (
     "0060_precos_pncp_escala_e_recusas.sql",
     # A 0061 normaliza o bruto: cabeçalho da contratação uma vez só, conferido.
     "0061_precos_pncp_bruto_normalizado.sql",
+    # A 0062 indexa (atualizado_em, id): o `ritmo` do importador sem varrer a fila.
+    "0062_precos_pncp_tarefas_atualizado_idx.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 
