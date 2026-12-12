@@ -250,6 +250,8 @@ SEQUENCIA_EM_ENSAIO = (
     "0061_precos_pncp_bruto_normalizado.sql",
     # A 0062 indexa (atualizado_em, id): o `ritmo` do importador sem varrer a fila.
     "0062_precos_pncp_tarefas_atualizado_idx.sql",
+    # A 0063 dá à atualização da contratação uma banda e a reserva por banda.
+    "0063_precos_pncp_fatia_da_atualizacao.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

@@ -1090,8 +1090,11 @@ def _lugar_da_contratacao(c: dict, tarefa: dict) -> tuple[str, int]:
         publicada = date.fromisoformat(str(c.get("dataPublicacaoPncp") or "")[:10])
     except ValueError:
         return tarefa["faixa"], tarefa["prioridade"]
-    return faixa_e_prioridade(max(0, (date.today() - publicada).days),
-                              fonte="pncp_descoberta")
+    faixa, prioridade = faixa_e_prioridade(max(0, (date.today() - publicada).days),
+                                           fonte="pncp_descoberta")
+    if faixa == "atualizacao":
+        prioridade += BANDA_ATUALIZACAO   # fatia fixa (0063), não a frente da fila
+    return faixa, prioridade
 
 
 # 05/12/2026, medido em produção: a atualização de ontem devolveu 14 mil
@@ -1257,6 +1260,8 @@ class Fila(Protocol):
     def liderar(self, dono: str, lease_s: int) -> bool: ...
     def liberar(self, dono: str) -> bool: ...
     def reservar(self, dono: str, fontes: Iterable[str], limite: int, lease_s: int) -> list[dict]: ...
+    def reservar_banda(self, dono: str, fontes: Iterable[str], limite: int, lease_s: int,
+                       prioridade_minima: int) -> list[dict]: ...
     def renovar(self, tarefa: dict, lease_s: int, checkpoint: dict | None = None) -> bool: ...
     def concluir(self, tarefa: dict, estado: str, *, checkpoint=None, totais=None,
                  erro: str = "", proxima_em: datetime | None = None) -> bool: ...
@@ -1298,11 +1303,19 @@ class FilaEmMemoria:
             return True
 
     def reservar(self, dono, fontes, limite, lease_s):
+        return self._reservar(dono, fontes, limite, lease_s, None)
+
+    def reservar_banda(self, dono, fontes, limite, lease_s, prioridade_minima):
+        return self._reservar(dono, fontes, limite, lease_s, prioridade_minima)
+
+    def _reservar(self, dono, fontes, limite, lease_s, prioridade_minima):
         with self._trava:
             if self.ctl["pausado"]:
                 return []
             agora = _agora()
+            minima = float("-inf") if prioridade_minima is None else prioridade_minima
             livres = [t for t in self.tarefas if t["fonte"] in fontes
+                      and t["prioridade"] >= minima
                       and t["proxima_em"] <= agora
                       and (t["estado"] in ("pendente", "parcial")
                            or (t["estado"] == "em_execucao" and t["lease_ate"] < agora))]
@@ -1426,6 +1439,25 @@ class FilaSupabase:
         return self._c.rpc("precos_pncp_reservar", {
             "p_dono": dono, "p_fontes": list(fontes), "p_limite": limite,
             "p_lease_s": lease_s}).execute().data or []
+
+    _sem_banda = False
+
+    def reservar_banda(self, dono, fontes, limite, lease_s, prioridade_minima):
+        """A reserva da 0059 só a partir de `prioridade_minima` (0063). Banco
+        sem a 0063: a reserva comum, avisando uma vez (o código pode chegar
+        antes da migração)."""
+        if not self._sem_banda:
+            try:
+                return self._c.rpc("precos_pncp_reservar_banda", {
+                    "p_dono": dono, "p_fontes": list(fontes), "p_limite": limite,
+                    "p_lease_s": lease_s, "p_prioridade_minima": prioridade_minima,
+                }).execute().data or []
+            except Exception as erro:  # noqa: BLE001 — só a função ausente vira fallback
+                if "PGRST202" not in str(erro) and "42883" not in str(erro):
+                    raise
+                self._sem_banda = True
+                _log({"evento": "reserva_sem_banda", "erro": str(erro)[:200]})
+        return self.reservar(dono, fontes, limite, lease_s)
 
     def renovar(self, tarefa, lease_s, checkpoint=None):
         """Heartbeat; com `checkpoint`, grava também o ponto de retomada —
@@ -1590,6 +1622,15 @@ PRIORIDADE_URGENTE = -1
 # contratações de ontem na frente, 0 gravadas. É a faixa `atualizacao`:
 # lida com orçamento próprio e relida até o resultado sair.
 DIAS_SEM_RESULTADO = 30
+# 12/12/2026 (0063): com o PNCP aceitando ~1–2 req/s, a CONTRATAÇÃO da faixa
+# `atualizacao` (relida enquanto houver item sem homologação; 0,05 inserção
+# por chamada) tomava o orçamento inteiro — `recente` e `historico` (0,73 por
+# chamada) ficaram 3 h sem uma execução. Ela passa a morar numa banda de
+# prioridade acima de todas e tem fatia fixa: 1 de cada `FATIA_ATUALIZACAO`
+# reservas de cada executor começa pela banda; as demais, pela fila comum.
+# Sem trabalho de um lado, a reserva cai no outro — nada fica ocioso.
+BANDA_ATUALIZACAO = 1_000_000
+FATIA_ATUALIZACAO = 4
 
 
 def faixa_e_prioridade(idade: int, *, fonte: str) -> tuple[str, int]:
@@ -2542,6 +2583,7 @@ class Servico:
     _planejado_em: date | None = None
     _lider_ate: float = float("-inf")
     _controle: tuple = (float("-inf"), {})
+    _reservas: int = 0
 
     @property
     def fontes(self) -> list[str]:
@@ -2634,9 +2676,24 @@ class Servico:
                     self.dormir(min(falta, 300.0))
         return feitas
 
+    def _reservar(self) -> list[dict]:
+        """Fatia da atualização (0063): 1 de cada `FATIA_ATUALIZACAO` reservas
+        da pista de contratações começa pela banda; vazia, a fila comum. Nas
+        demais, a fila comum (a banda vem por último, pela prioridade)."""
+        limite = max(1, self.reserva)
+        if "pncp_contratacao" not in self.fontes:
+            return self.fila.reservar(self.dono, self.fontes, limite, LEASE_S)
+        self._reservas += 1
+        if (self._reservas - 1) % FATIA_ATUALIZACAO == 0:
+            tarefas = self.fila.reservar_banda(self.dono, self.fontes, limite, LEASE_S,
+                                               BANDA_ATUALIZACAO)
+            if tarefas:
+                return tarefas
+        return self.fila.reservar(self.dono, self.fontes, limite, LEASE_S)
+
     def _executar_reservadas(self) -> int:
         feitas = 0
-        for tarefa in self.fila.reservar(self.dono, self.fontes, max(1, self.reserva), LEASE_S):
+        for tarefa in self._reservar():
             try:
                 executar(tarefa, lote=self.lote, armazem=self.armazem, fila=self.fila,
                          pncp=self.pncp)
