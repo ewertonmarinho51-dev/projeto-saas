@@ -1,6 +1,10 @@
 -- ## 0062 — Índice `(atualizado_em, id)` na fila do importador: `ritmo` sem varrer 3,2 GB
--- ## ESTADO: aplicável. NÃO aplicada em produção (registrar aqui data e nome
--- ##   `m0062_precos_pncp_tarefas_atualizado_idx` quando for).
+-- ## ESTADO: APLICADA em produção em 12/12/2026: índice construído com
+-- ##   `create index concurrently` às 18:15 UTC (válido, 90 MB) e a migração por
+-- ##   MCP apply_migration às 18:18 UTC (`m0062_precos_pncp_tarefas_atualizado_idx`,
+-- ##   versão 20261212181836), conferência passou. Depois: a página de `recentes`
+-- ##   (keyset) lê pelo índice em 13 ms; a consulta antiga (order id + offset), em
+-- ##   60 ms — antes, Parallel Seq Scan de 3,2 GB e 57014.
 -- ## ENSAIO: CI (`tests/test_migracao_0062.py`, PostgreSQL).
 --
 -- O ACHADO (11/12/2026, produção)
