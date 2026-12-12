@@ -1092,7 +1092,7 @@ def test_contratacao_descoberta_entra_na_faixa_da_sua_publicacao_nao_no_urgente(
     lugar = {t["particao"]: (t["faixa"], t["prioridade"])
              for t in fila.tarefas if t["fonte"] == "pncp_contratacao"}
     assert lugar["17935388000115-1-000108/2026"] == ("recente", 200)
-    assert lugar["11415535000140-1-000008/2026"] == ("atualizacao", 6)
+    assert lugar["11415535000140-1-000008/2026"] == ("atualizacao", pi.BANDA_ATUALIZACAO + 6)
 
 
 def test_reinicio_no_meio_do_dia_retoma_do_ultimo_lote_gravado():
@@ -1912,3 +1912,128 @@ def test_revisita_adianta_a_pendente_mas_nunca_adia():
     assert fila.tarefas[1]["proxima_em"] == quando                       # adianta
     assert fila.tarefas[2]["estado"] == "pendente" and fila.tarefas[2]["proxima_em"] == quando
     assert fila.tarefas[3]["estado"] == "em_execucao"
+
+
+# ---------------------------------------------------------------------------
+# Fatia da atualização (0063, 12/12/2026): com o PNCP a ~1–2 req/s, a releitura
+# da faixa `atualizacao` (0,05 inserção por chamada) tomava o orçamento inteiro
+# e `recente`/`historico` (0,73) ficaram 3 h sem uma execução. A contratação
+# da atualização mora numa banda e tem 1 de cada 4 reservas.
+# ---------------------------------------------------------------------------
+def _pista_pncp(fila, monkeypatch):
+    executadas = []
+    monkeypatch.setattr(pi, "executar",
+                        lambda tarefa, **_: executadas.append(tarefa["faixa"]) or "concluida")
+    servico = pi.Servico(fila=fila, lote=None, armazem=None, dono="a",
+                         fontes_da_pista=("pncp_contratacao",), reserva=3)
+    return servico, executadas
+
+
+def _enfileirar(fila, faixa, n, prioridade):
+    fila.criar([{"campanha": "c", "fonte": "pncp_contratacao", "faixa": faixa,
+                 "prioridade": prioridade, "particao": f"{faixa}-{i}"} for i in range(n)])
+
+
+def test_atualizacao_tem_um_quarto_das_reservas_e_nao_toma_a_fila(monkeypatch):
+    fila = pi.FilaEmMemoria()
+    _enfileirar(fila, "atualizacao", 300, pi.BANDA_ATUALIZACAO)   # o retrato de 12/12
+    _enfileirar(fila, "recente", 100, 30)
+    _enfileirar(fila, "historico", 100, 4)
+    servico, executadas = _pista_pncp(fila, monkeypatch)
+    for _ in range(40):
+        servico.passo()
+    assert len(executadas) == 120
+    assert executadas.count("atualizacao") == 30                  # 1 de cada 4 reservas
+    assert executadas.count("historico") + executadas.count("recente") == 90
+    assert executadas[:3] == ["atualizacao"] * 3                  # a fatia vem desde já
+
+
+def test_sem_atualizacao_a_fatia_vai_para_a_fila_comum_e_vice_versa(monkeypatch):
+    fila = pi.FilaEmMemoria()
+    _enfileirar(fila, "historico", 30, 4)
+    servico, executadas = _pista_pncp(fila, monkeypatch)
+    for _ in range(8):
+        servico.passo()
+    assert executadas == ["historico"] * 24                       # nada ocioso
+    fila = pi.FilaEmMemoria()
+    _enfileirar(fila, "atualizacao", 30, pi.BANDA_ATUALIZACAO)
+    servico, executadas = _pista_pncp(fila, monkeypatch)
+    for _ in range(8):
+        servico.passo()
+    assert executadas == ["atualizacao"] * 24
+
+
+def test_urgente_continua_na_frente_da_fila_comum(monkeypatch):
+    fila = pi.FilaEmMemoria()
+    _enfileirar(fila, "historico", 30, 4)
+    _enfileirar(fila, "urgente", 3, pi.PRIORIDADE_URGENTE)
+    _enfileirar(fila, "atualizacao", 30, pi.BANDA_ATUALIZACAO)
+    servico, executadas = _pista_pncp(fila, monkeypatch)
+    servico.passo()                                               # fatia da banda
+    servico.passo()
+    assert executadas == ["atualizacao"] * 3 + ["urgente"] * 3
+
+
+def test_contratacao_publicada_ha_pouco_nasce_na_banda_e_a_antiga_fora_dela():
+    hoje = date.today()
+    tarefa = {"faixa": "urgente", "prioridade": pi.PRIORIDADE_URGENTE}
+    nova = {"dataPublicacaoPncp": (hoje - timedelta(days=5)).isoformat() + "T10:00:00"}
+    velha = {"dataPublicacaoPncp": (hoje - timedelta(days=40)).isoformat() + "T10:00:00"}
+    assert pi._lugar_da_contratacao(nova, tarefa) == ("atualizacao", pi.BANDA_ATUALIZACAO + 10)
+    assert pi._lugar_da_contratacao(velha, tarefa) == ("recente", 40)
+    # a DESCOBERTA da atualização não entra na banda: é outra pista, barata
+    assert pi.faixa_e_prioridade(5, fonte="pncp_descoberta") == ("atualizacao", 10)
+
+
+class _RpcFalso:
+    def __init__(self, erro_banda=None):
+        self.chamadas, self.erro_banda = [], erro_banda
+
+    def rpc(self, nome, params):
+        self.chamadas.append((nome, params))
+        rpc = self
+
+        class _Exec:
+            def execute(self):
+                if nome == "precos_pncp_reservar_banda" and rpc.erro_banda:
+                    raise rpc.erro_banda
+                return type("R", (), {"data": [{"id": 1, "rpc": nome}]})()
+        return _Exec()
+
+
+def test_banco_sem_a_0063_usa_a_reserva_comum_e_avisa_uma_vez(capsys):
+    cliente = _RpcFalso(RuntimeError(
+        "{'code': 'PGRST202', 'message': 'Could not find the function "
+        "public.precos_pncp_reservar_banda'}"))
+    fila = pi.FilaSupabase(cliente)
+    for _ in range(3):
+        assert fila.reservar_banda("d", ["pncp_contratacao"], 3, 600, 7)[0]["rpc"] == \
+            "precos_pncp_reservar"
+    nomes = [n for n, _ in cliente.chamadas]
+    assert nomes.count("precos_pncp_reservar_banda") == 1
+    assert capsys.readouterr().out.count("reserva_sem_banda") == 1
+
+
+def test_com_a_0063_passa_a_prioridade_minima_e_outro_erro_nao_e_engolido():
+    cliente = _RpcFalso()
+    fila = pi.FilaSupabase(cliente)
+    fila.reservar_banda("d", ["pncp_contratacao"], 3, 600, pi.BANDA_ATUALIZACAO)
+    assert cliente.chamadas == [("precos_pncp_reservar_banda", {
+        "p_dono": "d", "p_fontes": ["pncp_contratacao"], "p_limite": 3, "p_lease_s": 600,
+        "p_prioridade_minima": pi.BANDA_ATUALIZACAO})]
+    fila = pi.FilaSupabase(_RpcFalso(RuntimeError("canceling statement due to statement timeout")))
+    with pytest.raises(RuntimeError, match="statement timeout"):
+        fila.reservar_banda("d", ["pncp_contratacao"], 3, 600, 7)
+
+
+def test_pista_do_compras_gov_nao_usa_a_banda(monkeypatch):
+    class _SemBanda(pi.FilaEmMemoria):
+        def reservar_banda(self, *a, **k):
+            raise AssertionError("o Compras.gov não tem fatia")
+    fila = _SemBanda()
+    fila.criar([{"campanha": "c", "fonte": "comprasgov_lote", "particao": "2026-12-01"}])
+    monkeypatch.setattr(pi, "executar", lambda tarefa, **_: "concluida")
+    servico = pi.Servico(fila=fila, lote=pi.ComprasGovLote(pi.ClienteHttp(pi.Limitador(1000))),
+                         armazem=None, dono="a",
+                         fontes_da_pista=("comprasgov_lote",))
+    assert servico.passo() == 1
