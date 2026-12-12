@@ -1563,17 +1563,34 @@ class FilaSupabase:
         return n
 
     def recentes(self, minutos: int) -> list[dict]:
+        """Tarefas tocadas na janela, pelo índice `(atualizado_em, id)` da 0062.
+
+        Paginação por chave (keyset), na ordem do índice — nunca `order(id)`
+        com `range`: com 2,5 milhões de tarefas, filtrar o tempo e ordenar
+        pelo id virava varredura da tabela inteira (3,2 GB) e estourava os
+        8 s do `authenticator` (11/12/2026, `ritmo 60`, erro 57014).
+        Tarefa atualizada no meio da leitura reaparece adiante (o tempo dela
+        andou); fica a versão mais nova, uma vez só.
+        """
         desde = (_agora() - timedelta(minutes=minutos)).isoformat()
-        saida, inicio = [], 0
+        por_id: dict = {}
+        cursor = None
         while True:
-            lote = (self._c.table("precos_pncp_tarefas")
-                    .select("fonte,faixa,estado,particao,totais,erro,atualizado_em")
-                    .gte("atualizado_em", desde).order("id")
-                    .range(inicio, inicio + 999).execute().data or [])
-            saida.extend(lote)
+            consulta = (self._c.table("precos_pncp_tarefas")
+                        .select("id,fonte,faixa,estado,particao,totais,erro,atualizado_em"))
+            if cursor is None:
+                consulta = consulta.gte("atualizado_em", desde)
+            else:
+                tempo, ultimo = cursor
+                consulta = (consulta.gte("atualizado_em", tempo)
+                            .or_(f'atualizado_em.gt."{tempo}",id.gt.{int(ultimo)}'))
+            lote = (consulta.order("atualizado_em").order("id").limit(1000)
+                    .execute().data or [])
+            for linha in lote:
+                por_id[linha["id"]] = linha
             if len(lote) < 1000:
-                return saida
-            inicio += 1000
+                return list(por_id.values())
+            cursor = (lote[-1]["atualizado_em"], lote[-1]["id"])
 
     def reabrir(self, campanha, estados, fonte):
         consulta = (self._c.table("precos_pncp_tarefas")

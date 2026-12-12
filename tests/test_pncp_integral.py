@@ -1915,6 +1915,114 @@ def test_revisita_adianta_a_pendente_mas_nunca_adia():
 
 
 # ---------------------------------------------------------------------------
+# `ritmo 60` (11/12/2026): `recentes` filtrava o tempo e ordenava pelo id com
+# OFFSET — varredura de 3,2 GB e 57014 em produção. Agora pagina por chave
+# na ordem do índice da 0062. O dublê avalia os filtros de verdade e recusa
+# OFFSET e ordem que não seja a do índice.
+# ---------------------------------------------------------------------------
+class _PostgrestDaFila:
+    def __init__(self, linhas, depois_da_1a=None):
+        self.linhas, self.paginas, self._depois = linhas, 0, depois_da_1a
+
+    def table(self, nome):
+        assert nome == "precos_pncp_tarefas"
+        return _ConsultaDaFila(self)
+
+
+class _ConsultaDaFila:
+    def __init__(self, banco):
+        self.b, self.filtros, self.ordem, self.lim, self.colunas = banco, [], [], None, None
+
+    def select(self, colunas):
+        self.colunas = colunas.split(",")
+        return self
+
+    def gte(self, coluna, valor):
+        assert coluna == "atualizado_em"
+        self.filtros.append(lambda l, v=datetime.fromisoformat(valor): l["_t"] >= v)
+        return self
+
+    def or_(self, texto):
+        import re
+        achado = re.fullmatch(r'atualizado_em\.gt\."([^"]+)",id\.gt\.(\d+)', texto)
+        assert achado, texto
+        t, i = datetime.fromisoformat(achado.group(1)), int(achado.group(2))
+        self.filtros.append(lambda l: l["_t"] > t or l["id"] > i)
+        return self
+
+    def order(self, coluna):
+        self.ordem.append(coluna)
+        return self
+
+    def limit(self, n):
+        self.lim = n
+        return self
+
+    def range(self, *_):
+        raise AssertionError("OFFSET numa fila de milhões de linhas")
+
+    def execute(self):
+        assert self.ordem == ["atualizado_em", "id"], self.ordem   # a ordem do índice
+        assert self.lim and self.lim <= 1000
+        self.b.paginas += 1
+        assert self.b.paginas < 50, "não termina"
+        vivas = sorted((l for l in self.b.linhas if all(f(l) for f in self.filtros)),
+                       key=lambda l: (l["_t"], l["id"]))[:self.lim]
+        dados = [{c: (l["_t"].isoformat() if c == "atualizado_em" else l[c])
+                  for c in self.colunas} for l in vivas]
+        if self.b.paginas == 1 and self.b._depois:
+            self.b._depois(self.b.linhas)
+        return type("R", (), {"data": dados})()
+
+
+def _fila_de_tarefas(agora):
+    linhas, i = [], 0
+
+    def nova(t, estado="concluida"):
+        nonlocal i
+        i += 1
+        linhas.append({"id": i, "_t": t, "fonte": "pncp_contratacao", "faixa": "historico",
+                       "estado": estado, "particao": f"p{i}", "totais": {"inseridas": 1},
+                       "erro": ""})
+    for k in range(300):                                     # fora da janela
+        nova(agora - timedelta(minutes=90, seconds=k))
+    empate = agora - timedelta(minutes=30)
+    for _ in range(1500):                                    # 1.500 no MESMO instante
+        nova(empate)                                         # (atravessa a página)
+    for k in range(1200):
+        nova(agora - timedelta(minutes=59, seconds=-k))
+    return linhas
+
+
+def test_recentes_pagina_pelo_indice_sem_offset_e_sem_perder_empate(monkeypatch):
+    agora = datetime(2026, 12, 11, 18, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(pi, "_agora", lambda: agora)
+    linhas = _fila_de_tarefas(agora)
+    banco = _PostgrestDaFila(linhas)
+    saida = pi.FilaSupabase(banco).recentes(60)
+    esperado = {l["id"] for l in linhas if l["_t"] >= agora - timedelta(minutes=60)}
+    assert len(esperado) == 2700
+    assert [t["id"] for t in saida] and len(saida) == len({t["id"] for t in saida})
+    assert {t["id"] for t in saida} == esperado
+    assert banco.paginas == 3                                # 1.000 + 1.000 + 700
+    r = pi.ritmo(saida, 60)
+    assert r["fontes"]["pncp_contratacao"]["inseridas"] == 2700
+
+
+def test_recentes_tarefa_atualizada_no_meio_da_leitura_conta_uma_vez_a_mais_nova(monkeypatch):
+    agora = datetime(2026, 12, 11, 18, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(pi, "_agora", lambda: agora)
+    linhas = _fila_de_tarefas(agora)
+    primeira_da_janela = min((l for l in linhas if l["_t"] >= agora - timedelta(minutes=60)),
+                             key=lambda l: (l["_t"], l["id"]))
+
+    def concluiu_agora(tabela):                              # o executor confirmou
+        primeira_da_janela.update(_t=agora + timedelta(seconds=1), estado="parcial")
+    saida = pi.FilaSupabase(_PostgrestDaFila(linhas, concluiu_agora)).recentes(60)
+    ids = [t["id"] for t in saida]
+    assert len(ids) == len(set(ids)) == 2700
+    ela = next(t for t in saida if t["id"] == primeira_da_janela["id"])
+    assert ela["estado"] == "parcial"
 # Fatia da atualização (0063, 12/12/2026): com o PNCP a ~1–2 req/s, a releitura
 # da faixa `atualizacao` (0,05 inserção por chamada) tomava o orçamento inteiro
 # e `recente`/`historico` (0,73) ficaram 3 h sem uma execução. A contratação
