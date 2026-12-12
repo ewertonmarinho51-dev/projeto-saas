@@ -146,8 +146,9 @@ def test_so_o_servidor_executa(banco):
     (f"revoke execute on function {FUNCAO} from service_role", "service_role_sem_execute"),
     (f"grant execute on function {FUNCAO} to authenticated", "usuario_executa"),
     (f"alter function {FUNCAO} security definer", "virou_definer"),
-    ("insert into public.precos_pncp_tarefas (campanha, fonte, particao, faixa, prioridade) "
-     "values ('c0063', 'pncp_contratacao', 'baixa', 'atualizacao', 3)", "atualizacao_fora_da_banda"),
+    ("insert into public.precos_pncp_tarefas (campanha, fonte, particao, faixa, prioridade, "
+     "criado_em) values ('c0063', 'pncp_contratacao', 'baixa', 'atualizacao', 3, "
+     "now() - interval '1 hour')", "atualizacao_fora_da_banda"),
 ])
 def test_conferencia_morde(banco, estrago, motivo):
     with banco.transaction(force_rollback=True), banco.cursor() as c:
@@ -155,3 +156,14 @@ def test_conferencia_morde(banco, estrago, motivo):
         c.execute(estrago)
         with pytest.raises(Exception, match=f"A 0063 não cumpriu o que afirma:.*{motivo}"):
             c.execute(CONFERENCIA)
+
+
+@requer_pg
+def test_tarefa_criada_durante_a_migracao_nao_derruba_a_conferencia(banco):
+    # produção: o código antigo cria contratação fora da banda enquanto o
+    # UPDATE lê a tabela; ela entra na banda pela repetição do UPDATE
+    with banco.transaction(force_rollback=True), banco.cursor() as c:
+        voltar_a_ser_servidor(c)
+        c.execute("insert into public.precos_pncp_tarefas (campanha, fonte, particao, faixa, "
+                  "prioridade) values ('c0063', 'pncp_contratacao', 'nova', 'atualizacao', 3)")
+        c.execute(CONFERENCIA)

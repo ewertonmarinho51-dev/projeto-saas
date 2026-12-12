@@ -112,10 +112,15 @@ begin
     faltou := faltou || ' service_role_sem_execute';
   end if;
   -- só as vivas (pelo índice parcial da 0059); a concluída fora da banda
-  -- já foi coberta pelo UPDATE acima, na mesma transação
+  -- já foi coberta pelo UPDATE acima, na mesma transação. Só as criadas
+  -- ANTES desta migração: o código antigo segue criando tarefa fora da banda
+  -- enquanto o UPDATE lê a tabela (dezenas de segundos), e essas o UPDATE
+  -- não vê — elas entram na banda pela repetição do UPDATE depois da
+  -- implantação (ver ORDEM DE IMPLANTAÇÃO), não derrubam esta migração.
   if exists (select 1 from public.precos_pncp_tarefas
               where fonte = 'pncp_contratacao' and faixa = 'atualizacao'
-                and prioridade < 1000000 and estado in ('pendente', 'parcial')) then
+                and prioridade < 1000000 and estado in ('pendente', 'parcial')
+                and criado_em < now() - interval '5 minutes') then
     faltou := faltou || ' atualizacao_fora_da_banda';
   end if;
   if faltou <> '' then
