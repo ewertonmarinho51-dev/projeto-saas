@@ -1,6 +1,12 @@
 -- ## 0063 — Fatia fixa da faixa `atualizacao` na pista de contratações do PNCP
--- ## ESTADO: aplicável. NÃO aplicada em produção (registrar aqui data e nome
--- ##   `m0063_precos_pncp_fatia_da_atualizacao` quando for).
+-- ## ESTADO: APLICADA em produção em 12/12/2026 17:37 UTC (MCP apply_migration,
+-- ##   `m0063_precos_pncp_fatia_da_atualizacao`, versão 20261212173729),
+-- ##   conferência passou. Antes: função ausente, 69.362 contratações de
+-- ##   atualização vivas fora da banda. Depois: função só de service_role (sem
+-- ##   definer), 69.357 vivas na banda, 0 da descoberta/Compras.gov na banda;
+-- ##   3 que estavam em execução ficaram fora e foram postas na banda por id às
+-- ##   17:45. O MCP cortou aos 60 s, mas a transação confirmou (o UPDATE lê a
+-- ##   tabela inteira: ~33 s só a leitura) — conferir antes de repetir.
 -- ## ENSAIO: CI (`tests/test_migracao_0063.py`, PostgreSQL).
 --
 -- O ACHADO (12/12/2026, produção)
