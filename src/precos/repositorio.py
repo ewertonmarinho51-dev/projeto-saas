@@ -432,6 +432,19 @@ INDICE_PNCP_SIMULTANEAS = 4
 _VAGAS_INDICE_PNCP = __import__("threading").BoundedSemaphore(INDICE_PNCP_SIMULTANEAS)
 
 
+def rpc_da_busca_do_indice() -> str:
+    """
+    Qual RPC do índice chamar: a busca em camadas (0064) só com a flag
+    LIDA e ligada. Flag que não pôde ser lida fica na busca antiga — a
+    função nova nunca liga por acidente.
+    """
+    try:
+        ligada = db.flag_ativa(governanca.FLAG_BUSCA_INDICE_CAMADAS)
+    except Exception:  # noqa: BLE001 — leitura de flag nunca liga a novidade
+        ligada = False
+    return "precos_pncp_buscar_camadas" if ligada else "precos_pncp_buscar"
+
+
 def buscar_indice_pncp(termos: list[str], *, uf: str | None = None,
                        desde=None, ate=None, limite: int = 50) -> list[dict]:
     """
@@ -441,7 +454,7 @@ def buscar_indice_pncp(termos: list[str], *, uf: str | None = None,
     derruba a busca é a fonte (`pncp_indice.PNCPIndice`).
     """
     with _VAGAS_INDICE_PNCP:
-        resposta = _cliente().rpc("precos_pncp_buscar", {
+        resposta = _cliente().rpc(rpc_da_busca_do_indice(), {
             "p_termos": [str(t) for t in termos],
             "p_uf": (uf or None) and str(uf).upper(),
             "p_desde": desde.isoformat() if desde else None,

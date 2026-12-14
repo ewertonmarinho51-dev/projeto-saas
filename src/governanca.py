@@ -369,6 +369,13 @@ FLAG_TETO_AUTOMATICO = "cotacao_automatica_teto"
 # busca, sem tocar em referência gravada.
 FLAG_PNCP_INDICE = "price_source_pncp_indice"
 
+# Busca do índice do PNCP EM CAMADAS (0064, 14/12/2026): todos os termos
+# primeiro, afrouxando até metade deles só se faltar linha. Com ~7,6 M
+# linhas a busca antiga passava de 8 s em termos comuns e o item perdia a
+# fonte (125 de 274 no lote de 12/12). Nasce DESLIGADA; flag ilegível =
+# busca antiga. Desligar volta à `precos_pncp_buscar` na próxima consulta.
+FLAG_BUSCA_INDICE_CAMADAS = "precos_busca_indice_camadas"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag
