@@ -1,5 +1,6 @@
 -- ## 0064 — Busca do índice do PNCP em camadas (função NOVA, atrás de flag)
--- ## ESTADO: NÃO APLICADA. Escrita em 14/12/2026.
+-- ## ESTADO: APLICADA em produção em 14/12/2026 (m0064_precos_pncp_buscar_em_camadas),
+-- ##   conferida como `authenticated`: 50 linhas com bruto recomposto. Flag OFF.
 -- ## ENSAIO: CI (`tests/test_migracao_0064.py`, PostgreSQL) e, em produção,
 -- ##   função temporária equivalente (`pg_temp`, só leitura) em 14/12/2026:
 -- ##   12 itens reais do lote de 12/12 → atual 5/12 acima de 8 s (mediana
