@@ -581,6 +581,34 @@ def test_busca_em_camadas_so_com_a_flag_lida_e_ligada(monkeypatch):
     assert governanca.FLAG_BUSCA_INDICE_CAMADAS == "precos_busca_indice_camadas"
 
 
+def test_trilha_grava_o_tempo_de_cada_fonte(monkeypatch, armazem):
+    # 14/12/2026: o lote levava ~19 s por item e a trilha só tinha o total;
+    # cada fonte passa a ter o seu tempo na busca_concluida.
+    import time as _time
+
+    monkeypatch.setattr(cotacoes, "hoje_da_execucao", lambda: date(2025, 6, 30))
+    cliente = ligar_banco_falso(monkeypatch)
+    c = cotacoes.criar_cotacao(CTX, {"nome": "Tempos", "data_base": "2025-06-30"})
+    item = cotacoes.salvar_item(CTX, str(c["id"]), {
+        "descricao": "CIMENTO CP 2 F", "unidade": "UNIDADE", "quantidade": "10"})
+    lenta = _FonteFalsa(Fonte("compras_gov_precos", "Compras.gov", "sistema_oficial"), [])
+    original = lenta.pesquisar
+
+    def devagar(consulta):
+        _time.sleep(0.2)
+        return original(consulta)
+
+    lenta.pesquisar = devagar
+    r = cotacoes.pesquisar_item(CTX, str(c["id"]), str(item["id"]), modo="manual",
+                                fontes=[lenta, indice.PNCPIndice(armazem.buscar)])
+    assert set(r.tempos_s) == {"compras_gov_precos", "pncp"}
+    payload = [e for e in cliente.tabelas["pesquisa_preco_eventos"]
+               if e["tipo"] == "busca_concluida"][-1]["payload"]
+    assert payload["tempos_s"]["compras_gov_precos"] >= 0.15
+    assert payload["tempos_s"]["pncp"] < payload["tempos_s"]["compras_gov_precos"]
+    assert payload["coleta_s"] >= payload["tempos_s"]["compras_gov_precos"]
+
+
 def test_pesquisa_do_item_grava_a_referencia_do_indice(monkeypatch, armazem):
     monkeypatch.setattr(cotacoes, "hoje_da_execucao", lambda: date(2025, 6, 30))
     ligar_banco_falso(monkeypatch)
