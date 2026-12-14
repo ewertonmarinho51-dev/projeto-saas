@@ -98,3 +98,48 @@ Sem acesso a logs do worker/API nem à VPS nesta etapa. Tempos medidos como
 `postgres` no SQL Editor (sem JWT); o caminho real passa pelo PostgREST,
 com o limite de 8 s. Uma rodada por grupo, sem percentis. A distribuição
 "antes/depois" exige rodar de novo o mesmo recorte depois da correção.
+
+## Ensaio da correção (14/12, só leitura, função temporária `pg_temp`)
+
+Busca em camadas: primeiro as linhas com **todos** os termos; só desce
+para "todos menos um", "menos dois"… até o mínimo atual (metade dos
+termos) se faltarem linhas para o limite. Cada camada é um OU de
+conjunções que o GIN resolve sem visitar as linhas que não servem. Quando
+a camada teria mais de 64 combinações, vale a regra antiga para o resto.
+
+Grupos curtos (limite 50, 12 meses, cache quente):
+
+| Grupo | atual | camadas |
+|---|---:|---:|
+| papel a4 75g branco | 27,9 s | 0,08 s |
+| luva procedimento látex descartável | 15,1 s | 0,12 s |
+| detergente líquido neutro 500ml | 8,3 s | 0,09 s |
+| caneta esferográfica azul escrita | 4,5 s | 0,47 s |
+
+Amostra de 12 itens reais do lote `e7193085` (ordem por md5 do id; termos
+= palavras da descrição, até 12, mais longas primeiro, como
+`grupos_da_consulta`). Descrições não saem do banco.
+
+| item | termos | atual (ms) | camadas (ms) | linhas atual/nova | em comum |
+|---:|---:|---:|---:|---:|---:|
+| 1 | 12 | 8.220 | 1.776 | 50/50 | 50 |
+| 2 | 11 | 9.228 | 1.219 | 22/22 | 22 |
+| 3 | 9 | 4.096 | 398 | 50/50 | 46 |
+| 4 | 12 | 2.434 | 545 | 29/29 | 29 |
+| 5 | 12 | 9.517 | 1.000 | 50/50 | 45 |
+| 6 | 12 | 8.639 | 1.450 | 50/50 | 36 |
+| 7 | 8 | 4.953 | 673 | 50/50 | 50 |
+| 8 | 10 | 940 | 867 | 50/50 | 50 |
+| 9 | 12 | 80 | 885 | 5/5 | 5 |
+| 10 | 12 | 8.746 | 946 | 50/50 | 45 |
+| 11 | 11 | 6.946 | 1.176 | 50/50 | 50 |
+| 12 | 3 | 284 | 42 | 50/50 | 50 |
+
+- Atual: **5/12 acima de 8 s** (teriam falhado em produção), mediana ~7 s.
+  Camadas: máximo 1,8 s, mediana ~0,9 s.
+- Mesma quantidade de linhas em todos os itens; **95,4%** das linhas em
+  comum (478/501). As diferenças são linhas que casam com MAIS termos
+  entrando no lugar de linhas que casavam com menos e tinham `ts_rank`
+  maior. É mudança de ordenação, não de regra da cesta. Ainda falta provar
+  o efeito na cesta (ablação com o motor) antes de ligar.
+- O item 9 ficou mais lento (80 → 885 ms), ainda abaixo de 2 s.
