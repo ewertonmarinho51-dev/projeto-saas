@@ -64,6 +64,24 @@ def test_desfechos_distinguiveis():
               equivalencias={"similar": 1}).desfecho == "revisar_similaridade"
 
 
+def test_sem_preco_com_fonte_caida_e_consulta_parcial_e_volta_sozinho():
+    # 14/12/2026: 35 dos 39 "sem referência" do lote de 12/12 eram o índice
+    # do PNCP em tempo esgotado. Falta de preço com fonte caída é
+    # transitória, não ausência.
+    caida = {"compras_gov_precos": Desfecho.SEM_RESULTADO.value, "pncp": Desfecho.FALHA.value}
+    for diagnostico in ("zero_resultados", "sem_comparaveis", "amostra_insuficiente"):
+        r = _r(diagnostico=diagnostico, desfechos=caida)
+        assert r.desfecho == "consulta_parcial", diagnostico
+        assert "consulta_parcial" not in r.motivos_extras
+        assert execucao.reavaliar_pendencia(
+            {"estado": "pending"}, {"desfecho": r.desfecho, "assinatura": "a"}, "a")
+    # com todas as fontes de pé, continua sendo ausência de preço
+    assert _r(diagnostico="zero_resultados").desfecho == "sem_referencia_compativel"
+    # similar à espera do servidor continua pedindo revisão, com o aviso extra
+    r = _r(diagnostico="sem_comparaveis", desfechos=caida, equivalencias={"similar": 1})
+    assert r.desfecho == "revisar_similaridade" and "consulta_parcial" in r.motivos_extras
+
+
 def test_motivos_adicionais_sem_contar_o_item_duas_vezes():
     r = _r(desfechos={"compras_gov_precos": Desfecho.COM_PRECOS.value,
                       "pncp": Desfecho.FALHA.value},

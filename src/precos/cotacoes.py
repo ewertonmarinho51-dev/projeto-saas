@@ -680,7 +680,13 @@ def desfecho_do_resultado(r: "ResultadoPesquisa") -> tuple[str, list[str]]:
     else:
         principal = "pronto_para_revisao"
     extras = []
-    if falhou_alguma:
+    if falhou_alguma and principal in ("sem_referencia_compativel", "amostra_insuficiente"):
+        # 14/12/2026: no lote de 12/12, 35 dos 39 "sem referência" tinham o
+        # índice do PNCP fora do ar (tempo esgotado). Falta de preço com
+        # fonte caída NÃO é ausência: vira consulta parcial, que é
+        # transitória (`execucao.TRANSITORIOS`) e volta sozinha.
+        principal = "consulta_parcial"
+    elif falhou_alguma:
         extras.append("consulta_parcial")
     if similares and principal != "revisar_similaridade":
         extras.append("revisar_similaridade")
