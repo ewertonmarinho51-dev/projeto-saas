@@ -143,3 +143,22 @@ Amostra de 12 itens reais do lote `e7193085` (ordem por md5 do id; termos
   maior. É mudança de ordenação, não de regra da cesta. Ainda falta provar
   o efeito na cesta (ablação com o motor) antes de ligar.
 - O item 9 ficou mais lento (80 → 885 ms), ainda abaixo de 2 s.
+
+## Ablação antes de ligar a flag (14/12/2026)
+
+Outros 12 itens do mesmo lote (posições 13–24 na ordem por md5 do id), janela de 12 meses,
+limite 50, as duas funções já em produção, SEM o limite de 8 s (para a atual responder).
+Medido nos 10 primeiros resultados, antes da equivalência do app: mediana do valor, CV bruto,
+quantos têm a mesma unidade do item e quantos casam com todos os termos.
+
+| Resultado | Itens |
+|---|---|
+| idênticos nas quatro medidas | 8 de 12 |
+| melhor com camadas (unidade igual 4 → 9, todos os termos 0 → 9, CV 71 → 34) | 1 |
+| diferença pequena, sem direção (mediana ±, unidade igual ±1–2) | 3 |
+| pior em todas as medidas | 0 |
+
+Todos os 24 itens devolveram 50 linhas nas duas funções. Conclusão: a ordem por camada não
+piora a matéria-prima da cesta na amostra; o ganho real é a busca responder (5/12 itens da
+primeira amostra passavam de 8 s e ficavam sem a fonte). A cesta continua montada pelas
+regras de sempre (≥3 preços, CV < 25%, teto 5, revisão humana).
