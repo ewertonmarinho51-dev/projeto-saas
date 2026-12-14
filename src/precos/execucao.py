@@ -267,6 +267,12 @@ def reavaliar_pendencia(item: dict, ultima: dict | None, assinatura: str) -> boo
     Item aceito nunca entra. Item com preço proposto pela automática volta
     uma vez quando a assinatura muda (a regra que montou a cesta mudou).
     """
+    if ultima and ultima.get("adiadas") and \
+            str(item.get("estado") or "") != EstadoItem.COMPLETO.value:
+        # 14/12/2026: o Compras.gov foi cortado pelo prazo do lote nesta
+        # busca — a cesta ainda não viu tudo. Volta na rodada de
+        # recuperação (sem prazo), mesmo com preço proposto.
+        return True
     if not precisa_de_reprocesso(item):
         # Preço proposto pela AUTOMÁTICA com regra antiga (28/11/2026): a
         # cesta pode ter referência que a equivalência ou a triagem de hoje

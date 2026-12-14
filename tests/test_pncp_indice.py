@@ -607,6 +607,20 @@ def test_trilha_grava_o_tempo_de_cada_fonte(monkeypatch, armazem):
     assert payload["tempos_s"]["compras_gov_precos"] >= 0.15
     assert payload["tempos_s"]["pncp"] < payload["tempos_s"]["compras_gov_precos"]
     assert payload["coleta_s"] >= payload["tempos_s"]["compras_gov_precos"]
+    assert "fontes_adiadas" not in payload and r.fontes_adiadas == []
+
+    # fonte cortada pelo prazo do lote: a trilha diz qual, para a recuperação
+    def adiada(consulta):
+        resultado = original(consulta)
+        resultado.adiada = True
+        return resultado.falhar("tempo do lote esgotado")
+
+    lenta.pesquisar = adiada
+    r = cotacoes.pesquisar_item(CTX, str(c["id"]), str(item["id"]), modo="manual",
+                                fontes=[lenta, indice.PNCPIndice(armazem.buscar)])
+    payload = [e for e in cliente.tabelas["pesquisa_preco_eventos"]
+               if e["tipo"] == "busca_concluida"][-1]["payload"]
+    assert r.fontes_adiadas == payload["fontes_adiadas"] == ["compras_gov_precos"]
 
 
 def test_pesquisa_do_item_grava_a_referencia_do_indice(monkeypatch, armazem):

@@ -42,8 +42,8 @@ from typing import Callable, Protocol
 from fastapi import APIRouter, Body, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from src import db
-from src.precos import cotacoes, pncp
+from src import db, governanca
+from src.precos import compras_gov, cotacoes, pncp
 from src.precos import repositorio as repo
 from src.precos.execucao import JANELA_MAXIMA_DIAS, modo_da_ultima_busca, precisa_de_busca
 from src.streamlit_opcional import sessao_da_requisicao
@@ -154,6 +154,15 @@ def _seletor_jev():
     except Exception:  # noqa: BLE001 — IA é opcional de verdade
         return None
     return seletor.seletor_padrao()
+
+
+def _flag_lida(nome: str) -> bool:
+    """Flag LIDA e ligada. Falha de leitura = desligada (nada novo liga
+    por acidente)."""
+    try:
+        return bool(db.flag_ativa(nome))
+    except Exception:  # noqa: BLE001
+        return False
 
 
 def job_do_banco(linha: dict) -> Job:
@@ -450,6 +459,12 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                               parametros={**parametros, "item_ids": item_ids})
             desfechos, tentativas = desfechos_do_registro(job.get("resultado"), item_ids)
             tentados |= set(desfechos)
+            # Compras.gov com prazo por item na passada principal (flag,
+            # 14/12/2026); o que ficar adiado volta no fim, sem prazo.
+            adiados: set[str] = set()
+            marca_do_prazo = (compras_gov.PRAZO_NO_LOTE.set(compras_gov.PRAZO_NO_LOTE_S)
+                              if modo == "automatico" and _flag_lida(
+                                  governanca.FLAG_COMPRAS_GOV_PRAZO_NO_LOTE) else None)
 
             def rodar(alvo: list[str], ja: set[str]) -> str | None:
                 while True:
@@ -474,6 +489,10 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                         item_ids=alvo, **passo_extra, **opcoes)
                     for resultado in resultados:
                         chave = str(resultado.item_id)
+                        if getattr(resultado, "fontes_adiadas", None):
+                            adiados.add(chave)
+                        else:
+                            adiados.discard(chave)
                         desfechos[chave] = resultado.desfecho
                         tentativas[chave] = tentativas.get(chave, 0) + 1
                     feitos = min(len(desfechos), total) if total else len(desfechos)
@@ -513,6 +532,16 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                 parada = rodar(novos, tentados)
                 if parada:
                     return parada
+            # Rodada de RECUPERAÇÃO: os itens em que o Compras.gov foi
+            # cortado pelo prazo, agora sem prazo. Os outros já têm o
+            # resultado na tela; estes completam a cesta por último.
+            if marca_do_prazo is not None:
+                compras_gov.PRAZO_NO_LOTE.reset(marca_do_prazo)
+                marca_do_prazo = None
+                if adiados:
+                    parada = rodar([i for i in item_ids if i in adiados], set())
+                    if parada:
+                        return parada
             # item do recorte que já não precisava de busca quando a vez dele
             # chegou (concluído pelo servidor no meio do lote): conta uma vez
             for item_id in item_ids or []:

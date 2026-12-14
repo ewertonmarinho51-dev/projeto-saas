@@ -376,6 +376,13 @@ FLAG_PNCP_INDICE = "price_source_pncp_indice"
 # busca antiga. Desligar volta à `precos_pncp_buscar` na próxima consulta.
 FLAG_BUSCA_INDICE_CAMADAS = "precos_busca_indice_camadas"
 
+# Compras.gov com PRAZO por item na passada principal do lote (14/12/2026):
+# a consulta ao vivo levou 52 de 61 s num item. Com a flag, o que não
+# couber em `compras_gov.PRAZO_NO_LOTE_S` fica ADIADO e o mesmo lote o
+# busca de novo, sem prazo, na rodada de recuperação. Nasce DESLIGADA;
+# flag ilegível = sem prazo (comportamento anterior).
+FLAG_COMPRAS_GOV_PRAZO_NO_LOTE = "precos_compras_gov_prazo_no_lote"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag

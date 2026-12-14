@@ -28,6 +28,7 @@ descrição é feita aqui, sobre o que a janela devolveu.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import threading
 import time
@@ -66,6 +67,22 @@ TIMEOUT_S = 30
 # (docs/pesquisa-precos-2026-11/E_ESTABILIDADE_E_PARALELO.md).
 SIMULTANEAS = 4
 _VAGAS = threading.BoundedSemaphore(SIMULTANEAS)
+
+# Tempo do Compras.gov POR ITEM na passada principal do lote (14/12/2026):
+# medido 52 s de 61 s da busca de um item (índice 1,8 s, BPS 0,4 s). Com a
+# flag `precos_compras_gov_prazo_no_lote`, o worker põe o prazo neste
+# contexto; o que não couber vira consulta ADIADA e é buscado na rodada de
+# recuperação, sem prazo. Fora do lote (ou sem flag) nada muda.
+PRAZO_NO_LOTE_S = 15.0
+PRAZO_NO_LOTE: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "compras_gov_prazo_no_lote", default=None)
+_LIMITE = threading.local()
+
+
+def _restante() -> float | None:
+    """Segundos que faltam para o prazo do item nesta thread (None = sem prazo)."""
+    ate = getattr(_LIMITE, "ate", None)
+    return None if ate is None else ate - time.monotonic()
 
 # Busca pela DESCRIÇÃO: quantos grupos do catálogo (PDM) consultar. Uma
 # página de 500 compras por PDM sai em ~1,6 s (medido em 14/10/2026: 180
@@ -140,7 +157,9 @@ class ComprasGovAdapter(FontePesquisaPreco):
         requisicao = urllib.request.Request(
             url, headers={"Accept": "application/json",
                           "User-Agent": "GovDocs/pesquisa-precos"})
-        with urllib.request.urlopen(requisicao, timeout=TIMEOUT_S) as resposta:
+        restante = _restante()
+        espera = TIMEOUT_S if restante is None else max(1.0, min(TIMEOUT_S, restante))
+        with urllib.request.urlopen(requisicao, timeout=espera) as resposta:
             return resposta.read().decode("utf-8")
 
     def _obter(self, caminho: str, parametros: dict,
@@ -157,6 +176,13 @@ class ComprasGovAdapter(FontePesquisaPreco):
             return self._memoria[url]
         recuo = RECUO_INICIAL_S
         for tentativa in range(1, TENTATIVAS + 1):
+            restante = _restante()
+            if restante is not None and restante <= 0:
+                resultado.adiada = True
+                resultado.falhar(
+                    f"{self.fonte.nome}: tempo do lote esgotado neste item; "
+                    "a consulta segue na rodada de recuperação")
+                return None
             try:
                 resultado.chamadas += 1
                 with _VAGAS:
@@ -178,6 +204,9 @@ class ComprasGovAdapter(FontePesquisaPreco):
                 # Esgotar o tempo de leitura não é soluço de rede: é a API
                 # lenta para ESTA consulta, e repetir multiplicava a espera
                 # (3 × 45 s por item). Falha uma vez e segue.
+                restante = _restante()
+                if restante is not None and restante <= 1.0:
+                    resultado.adiada = True
                 resultado.falhar(
                     f"{self.fonte.nome} não respondeu em {TIMEOUT_S} s em "
                     f"{caminho}")
@@ -207,6 +236,17 @@ class ComprasGovAdapter(FontePesquisaPreco):
     # caminhos de busca
     # ------------------------------------------------------------------
     def pesquisar(self, consulta: Consulta) -> ResultadoBusca:
+        """A busca do item, com o prazo do lote quando o worker o pôs
+        (`PRAZO_NO_LOTE`); o prazo vale para esta thread e esta chamada."""
+        prazo = PRAZO_NO_LOTE.get()
+        anterior = getattr(_LIMITE, "ate", None)
+        _LIMITE.ate = None if prazo is None else time.monotonic() + prazo
+        try:
+            return self._pesquisar(consulta)
+        finally:
+            _LIMITE.ate = anterior
+
+    def _pesquisar(self, consulta: Consulta) -> ResultadoBusca:
         """
         Pelo código quando há; pela DESCRIÇÃO e especificação quando não.
 
