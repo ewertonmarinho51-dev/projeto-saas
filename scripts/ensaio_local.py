@@ -252,6 +252,8 @@ SEQUENCIA_EM_ENSAIO = (
     "0062_precos_pncp_tarefas_atualizado_idx.sql",
     # A 0063 dá à atualização da contratação uma banda e a reserva por banda.
     "0063_precos_pncp_fatia_da_atualizacao.sql",
+    # A 0064 cria a busca do índice em camadas (função nova, atrás de flag).
+    "0064_precos_pncp_buscar_em_camadas.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

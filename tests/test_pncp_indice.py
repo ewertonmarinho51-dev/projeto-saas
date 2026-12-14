@@ -499,6 +499,32 @@ def test_flag_ligada_troca_o_adapter_de_evidencia_pelo_indice(monkeypatch):
                           "p_limite": 50}
 
 
+def test_busca_em_camadas_so_com_a_flag_lida_e_ligada(monkeypatch):
+    # 0064 (14/12/2026): a busca em camadas é função NOVA; o app só a chama
+    # com a flag dela ligada — e flag ilegível fica na antiga.
+    cliente = ligar_banco_falso(monkeypatch)
+    ligadas = {governanca.FLAG_PNCP_INDICE}
+    monkeypatch.setattr(db, "flag_ativa", lambda nome: nome in ligadas)
+    consulta = Consulta(descricao="Cimento CP", uf="pa", limite=50)
+
+    cotacoes._fontes_padrao()[1].pesquisar(consulta)
+    ligadas.add(governanca.FLAG_BUSCA_INDICE_CAMADAS)
+    cotacoes._fontes_padrao()[1].pesquisar(consulta)
+    assert [n for n, _ in cliente.rpcs] == ["precos_pncp_buscar",
+                                            "precos_pncp_buscar_camadas"]
+    assert cliente.rpcs[0][1] == cliente.rpcs[1][1]        # mesmo contrato
+
+    def so_o_indice(nome):
+        if nome == governanca.FLAG_BUSCA_INDICE_CAMADAS:
+            raise db.ErroBanco("flags indisponíveis")
+        return nome == governanca.FLAG_PNCP_INDICE
+
+    monkeypatch.setattr(db, "flag_ativa", so_o_indice)
+    cotacoes._fontes_padrao()[1].pesquisar(consulta)
+    assert cliente.rpcs[-1][0] == "precos_pncp_buscar"
+    assert governanca.FLAG_BUSCA_INDICE_CAMADAS == "precos_busca_indice_camadas"
+
+
 def test_pesquisa_do_item_grava_a_referencia_do_indice(monkeypatch, armazem):
     monkeypatch.setattr(cotacoes, "hoje_da_execucao", lambda: date(2025, 6, 30))
     ligar_banco_falso(monkeypatch)
