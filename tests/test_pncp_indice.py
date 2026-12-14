@@ -440,6 +440,62 @@ def test_mesma_compra_no_compras_gov_e_no_indice_conta_uma_vez():
     assert any("mesma compra" in o or "contada" in o for o in coleta.ocorrencias)
 
 
+class _TempoEsgotado(Exception):
+    """Como o postgrest-py levanta o 57014 (APIError com `code`)."""
+    code = "57014"
+
+    def __init__(self):
+        super().__init__("canceling statement due to statement timeout")
+
+
+def test_descricao_longa_que_estoura_o_tempo_tenta_de_novo_com_6_palavras(armazem):
+    # 14/12/2026: 5 de 110 itens ainda perdiam o índice por tempo; com as 6
+    # palavras mais longas a busca volta em < 1 s (medido em produção).
+    pedidos = []
+
+    def lento_com_muitas(termos, **kw):
+        pedidos.append(list(termos))
+        if len(termos) > 6:
+            raise _TempoEsgotado()
+        return armazem.buscar(termos, **kw)
+
+    descricao = "cimento portland composto cpiie32 saco papel kraft 50kg resistente obra"
+    resultado = indice.PNCPIndice(lento_com_muitas).pesquisar(Consulta(descricao=descricao))
+    assert [len(t) for t in pedidos] == [10, 6]
+    assert pedidos[1] == pedidos[0][:6]              # as 6 mais longas, na mesma ordem
+    assert resultado.desfecho is not Desfecho.FALHA and resultado.chamadas == 2
+    assert any("6 palavras mais longas" in o for o in resultado.ocorrencias)
+
+    # outro erro (banco fora) NÃO repete: falha na hora
+    pedidos.clear()
+
+    def fora(termos, **kw):
+        pedidos.append(list(termos))
+        raise ConnectionError("banco fora")
+
+    assert indice.PNCPIndice(fora).pesquisar(Consulta(descricao=descricao)).desfecho \
+        is Desfecho.FALHA
+    assert len(pedidos) == 1
+
+    # retentativa que também esgota: falha, sem terceira chamada
+    pedidos.clear()
+
+    def sempre_lento(termos, **kw):
+        pedidos.append(list(termos))
+        raise _TempoEsgotado()
+
+    assert indice.PNCPIndice(sempre_lento).pesquisar(Consulta(descricao=descricao)).desfecho \
+        is Desfecho.FALHA
+    assert [len(t) for t in pedidos] == [10, 6]
+
+    # descrição curta que estoura: não há o que cortar, falha direto
+    pedidos.clear()
+    indice.PNCPIndice(sempre_lento).pesquisar(Consulta(descricao="cimento portland"))
+    assert len(pedidos) == 1
+    assert indice.tempo_esgotado(_TempoEsgotado()) and not indice.tempo_esgotado(
+        ConnectionError("banco fora"))
+
+
 def test_indice_fora_do_ar_e_falha_da_fonte_nao_da_pesquisa():
     def fora(termos, **kw):
         raise ConnectionError("banco fora")
