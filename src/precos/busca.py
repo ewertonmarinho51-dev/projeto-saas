@@ -47,6 +47,8 @@ class Coleta:
     # ~19 s por item e a trilha só tinha o total — sem isto não há como
     # saber qual portal segura a fila
     tempos_s: dict[str, float] = field(default_factory=dict)
+    # fontes cortadas pelo tempo do lote: voltam na rodada de recuperação
+    adiadas: set[str] = field(default_factory=set)
     codigo_confirmado: bool = False
     _ocorrencias_da_fusao: list[str] = field(default_factory=list, repr=False)
 
@@ -230,6 +232,8 @@ def coletar(item: dict, fontes: list[FontePesquisaPreco], *,
             continue
         coleta.tempos_s[fid] = round(time.monotonic() - comeco, 3)
         coleta.desfechos[fid] = busca.desfecho.value
+        if getattr(busca, "adiada", False):
+            coleta.adiadas.add(fid)
         coletadas.extend(busca.referencias)
         pdms_inferidos.update(getattr(busca, "pdms_inferidos", None) or ())
         coleta.codigo_confirmado |= bool(

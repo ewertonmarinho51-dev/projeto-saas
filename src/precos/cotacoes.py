@@ -593,6 +593,7 @@ class ResultadoPesquisa:
     duracao_s: float = 0.0
     tempos_s: dict = field(default_factory=dict)      # por fonte, na coleta final
     coleta_s: float = 0.0
+    fontes_adiadas: list[str] = field(default_factory=list)   # cortadas pelo prazo do lote
     estimativa: estatistica.Estimativa | None = None
     sugestao: dict | None = None
     # política da cotação automática (vazio = sem teto, o comportamento
@@ -985,6 +986,7 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         elegiveis=coleta.elegiveis(estatistica.PISO_COMPARABILIDADE),
         desfechos=dict(coleta.desfechos), ocorrencias=list(coleta.ocorrencias),
         tempos_s=dict(coleta.tempos_s), coleta_s=round(coleta.duracao_s, 3),
+        fontes_adiadas=sorted(coleta.adiadas),
         termos=list(termos), politica=politica.versao if politica else "",
         expansao=plano.para_registro(), equivalencias=coleta.por_equivalencia(),
         assinatura=assinatura_de_dados(item, fontes, politica.versao if politica else ""))
@@ -1235,6 +1237,8 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                  "duracao_s": round(resultado.duracao_s, 3),
                  **({"tempos_s": resultado.tempos_s, "coleta_s": resultado.coleta_s}
                     if resultado.tempos_s else {}),
+                 **({"fontes_adiadas": resultado.fontes_adiadas}
+                    if resultado.fontes_adiadas else {}),
                  "em": datetime.now(timezone.utc).isoformat(
                      timespec="seconds")})
 

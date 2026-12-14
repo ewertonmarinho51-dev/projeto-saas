@@ -19,7 +19,7 @@ from govconect_api.config import carregar
 from govconect_api.main import criar_app
 from govconect_api.verificador import VerificadorSupabase
 from src import db
-from src.precos import cotacoes
+from src.precos import compras_gov, cotacoes
 from src.precos import repositorio as repo
 
 from apoio_jwt import EMISSOR, TENANT_A, USUARIO_A, Emissor, PostgrestFalso
@@ -720,3 +720,59 @@ def test_so_lote_abandonado_e_404(emissor, banco):
     r = _api(emissor, banco, FilaFalsa()).get(
         f"/api/v1/precos/pesquisas/{P}/coleta/atual", headers=_h(emissor))
     assert r.status_code == 404
+
+
+# ---------------------------------------------------------------------------
+# Compras.gov com prazo no lote e rodada de recuperação (14/12/2026)
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("ligada", [True, False])
+def test_compras_gov_adiado_volta_sem_prazo_no_fim_do_lote(banco, dominio, monkeypatch, ligada):
+    passos = []
+
+    def passo(ctx, pesquisa_id, *, modo, tamanho, ja_tentados, item_ids=None, **opcoes):
+        pendentes = [i for i in item_ids if i not in ja_tentados]
+        if not pendentes:
+            return [], 0
+        item = pendentes[0]
+        ja_tentados.add(item)
+        prazo = compras_gov.PRAZO_NO_LOTE.get()
+        passos.append((item, prazo))
+        adiada = ["compras_gov_itens"] if item == "i2" and prazo is not None else []
+        r = type("R", (), {"item_id": item, "desfecho": "revisar_cv",
+                           "fontes_adiadas": adiada})()
+        return [r], len(pendentes) - 1
+
+    monkeypatch.setattr(cotacoes, "pesquisar_em_lote", passo)
+    monkeypatch.setattr(db, "flag_ativa", lambda nome: ligada and nome == "precos_compras_gov_prazo_no_lote")
+    banco.responder("GET", "api_jobs", 200, [_job(parametros={
+        "modo": "automatico", "item_ids": ["i1", "i2", "i3"]})])
+    assert _processar(banco, _token(time.time() + 3600), fontes=[]) == "succeeded"
+    if ligada:
+        # passada principal COM prazo; i2 (adiado) volta no fim SEM prazo
+        assert passos == [("i1", compras_gov.PRAZO_NO_LOTE_S), ("i2", compras_gov.PRAZO_NO_LOTE_S),
+                          ("i3", compras_gov.PRAZO_NO_LOTE_S), ("i2", None)]
+    else:
+        assert passos == [("i1", None), ("i2", None), ("i3", None)]
+    assert compras_gov.PRAZO_NO_LOTE.get() is None          # nada vaza do job
+    final = _patches(banco)[-1]["resultado"]
+    assert final["processados"] == 3
+
+
+def test_flag_do_prazo_ilegivel_fica_sem_prazo(banco, dominio, monkeypatch):
+    vistos = []
+
+    def passo(ctx, pesquisa_id, *, modo, tamanho, ja_tentados, item_ids=None, **opcoes):
+        vistos.append(compras_gov.PRAZO_NO_LOTE.get())
+        ja_tentados.update(item_ids)
+        return [type("R", (), {"item_id": i, "desfecho": "revisar_cv",
+                               "fontes_adiadas": []})() for i in item_ids], 0
+
+    def quebrada(nome):
+        raise db.ErroBanco("flags indisponíveis")
+
+    monkeypatch.setattr(cotacoes, "pesquisar_em_lote", passo)
+    monkeypatch.setattr(db, "flag_ativa", quebrada)
+    banco.responder("GET", "api_jobs", 200, [_job(parametros={
+        "modo": "automatico", "item_ids": ["i1"]})])
+    assert _processar(banco, _token(time.time() + 3600), fontes=[]) == "succeeded"
+    assert vistos and set(vistos) == {None}
