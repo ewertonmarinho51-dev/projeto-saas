@@ -440,6 +440,62 @@ def test_mesma_compra_no_compras_gov_e_no_indice_conta_uma_vez():
     assert any("mesma compra" in o or "contada" in o for o in coleta.ocorrencias)
 
 
+class _TempoEsgotado(Exception):
+    """Como o postgrest-py levanta o 57014 (APIError com `code`)."""
+    code = "57014"
+
+    def __init__(self):
+        super().__init__("canceling statement due to statement timeout")
+
+
+def test_descricao_longa_que_estoura_o_tempo_tenta_de_novo_com_6_palavras(armazem):
+    # 14/12/2026: 5 de 110 itens ainda perdiam o índice por tempo; com as 6
+    # palavras mais longas a busca volta em < 1 s (medido em produção).
+    pedidos = []
+
+    def lento_com_muitas(termos, **kw):
+        pedidos.append(list(termos))
+        if len(termos) > 6:
+            raise _TempoEsgotado()
+        return armazem.buscar(termos, **kw)
+
+    descricao = "cimento portland composto cpiie32 saco papel kraft 50kg resistente obra"
+    resultado = indice.PNCPIndice(lento_com_muitas).pesquisar(Consulta(descricao=descricao))
+    assert [len(t) for t in pedidos] == [10, 6]
+    assert pedidos[1] == pedidos[0][:6]              # as 6 mais longas, na mesma ordem
+    assert resultado.desfecho is not Desfecho.FALHA and resultado.chamadas == 2
+    assert any("6 palavras mais longas" in o for o in resultado.ocorrencias)
+
+    # outro erro (banco fora) NÃO repete: falha na hora
+    pedidos.clear()
+
+    def fora(termos, **kw):
+        pedidos.append(list(termos))
+        raise ConnectionError("banco fora")
+
+    assert indice.PNCPIndice(fora).pesquisar(Consulta(descricao=descricao)).desfecho \
+        is Desfecho.FALHA
+    assert len(pedidos) == 1
+
+    # retentativa que também esgota: falha, sem terceira chamada
+    pedidos.clear()
+
+    def sempre_lento(termos, **kw):
+        pedidos.append(list(termos))
+        raise _TempoEsgotado()
+
+    assert indice.PNCPIndice(sempre_lento).pesquisar(Consulta(descricao=descricao)).desfecho \
+        is Desfecho.FALHA
+    assert [len(t) for t in pedidos] == [10, 6]
+
+    # descrição curta que estoura: não há o que cortar, falha direto
+    pedidos.clear()
+    indice.PNCPIndice(sempre_lento).pesquisar(Consulta(descricao="cimento portland"))
+    assert len(pedidos) == 1
+    assert indice.tempo_esgotado(_TempoEsgotado()) and not indice.tempo_esgotado(
+        ConnectionError("banco fora"))
+
+
 def test_indice_fora_do_ar_e_falha_da_fonte_nao_da_pesquisa():
     def fora(termos, **kw):
         raise ConnectionError("banco fora")
@@ -523,6 +579,34 @@ def test_busca_em_camadas_so_com_a_flag_lida_e_ligada(monkeypatch):
     cotacoes._fontes_padrao()[1].pesquisar(consulta)
     assert cliente.rpcs[-1][0] == "precos_pncp_buscar"
     assert governanca.FLAG_BUSCA_INDICE_CAMADAS == "precos_busca_indice_camadas"
+
+
+def test_trilha_grava_o_tempo_de_cada_fonte(monkeypatch, armazem):
+    # 14/12/2026: o lote levava ~19 s por item e a trilha só tinha o total;
+    # cada fonte passa a ter o seu tempo na busca_concluida.
+    import time as _time
+
+    monkeypatch.setattr(cotacoes, "hoje_da_execucao", lambda: date(2025, 6, 30))
+    cliente = ligar_banco_falso(monkeypatch)
+    c = cotacoes.criar_cotacao(CTX, {"nome": "Tempos", "data_base": "2025-06-30"})
+    item = cotacoes.salvar_item(CTX, str(c["id"]), {
+        "descricao": "CIMENTO CP 2 F", "unidade": "UNIDADE", "quantidade": "10"})
+    lenta = _FonteFalsa(Fonte("compras_gov_precos", "Compras.gov", "sistema_oficial"), [])
+    original = lenta.pesquisar
+
+    def devagar(consulta):
+        _time.sleep(0.2)
+        return original(consulta)
+
+    lenta.pesquisar = devagar
+    r = cotacoes.pesquisar_item(CTX, str(c["id"]), str(item["id"]), modo="manual",
+                                fontes=[lenta, indice.PNCPIndice(armazem.buscar)])
+    assert set(r.tempos_s) == {"compras_gov_precos", "pncp"}
+    payload = [e for e in cliente.tabelas["pesquisa_preco_eventos"]
+               if e["tipo"] == "busca_concluida"][-1]["payload"]
+    assert payload["tempos_s"]["compras_gov_precos"] >= 0.15
+    assert payload["tempos_s"]["pncp"] < payload["tempos_s"]["compras_gov_precos"]
+    assert payload["coleta_s"] >= payload["tempos_s"]["compras_gov_precos"]
 
 
 def test_pesquisa_do_item_grava_a_referencia_do_indice(monkeypatch, armazem):

@@ -43,6 +43,10 @@ class Coleta:
     unicas: int = 0
     erro: str = ""
     duracao_s: float = 0.0
+    # segundos de CADA fonte nesta coleta (14/12/2026): o lote levava
+    # ~19 s por item e a trilha só tinha o total — sem isto não há como
+    # saber qual portal segura a fila
+    tempos_s: dict[str, float] = field(default_factory=dict)
     codigo_confirmado: bool = False
     _ocorrencias_da_fusao: list[str] = field(default_factory=list, repr=False)
 
@@ -215,13 +219,16 @@ def coletar(item: dict, fontes: list[FontePesquisaPreco], *,
         nome = getattr(getattr(fonte, "fonte", None), "nome", "fonte")
         if fontes_mod.fornece_preco(fonte):
             de_preco.add(fid)
+        comeco = time.monotonic()
         try:
             busca = fonte.pesquisar(consulta)
         except Exception as exc:  # noqa: BLE001 — adapter nenhum derruba a busca
+            coleta.tempos_s[fid] = round(time.monotonic() - comeco, 3)
             coleta.desfechos[fid] = Desfecho.FALHA.value
             coleta.ocorrencias.append(
                 f"{nome}: indisponível no momento ({type(exc).__name__})")
             continue
+        coleta.tempos_s[fid] = round(time.monotonic() - comeco, 3)
         coleta.desfechos[fid] = busca.desfecho.value
         coletadas.extend(busca.referencias)
         pdms_inferidos.update(getattr(busca, "pdms_inferidos", None) or ())

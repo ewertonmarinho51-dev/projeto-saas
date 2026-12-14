@@ -883,6 +883,17 @@ class Coletor:
 Buscador = Callable[..., list]
 
 
+# Retentativa do índice com menos palavras quando o banco esgota o tempo
+# (57014 — `statement_timeout` de 8 s do PostgREST).
+TERMOS_NA_RETENTATIVA = 6
+
+
+def tempo_esgotado(erro: BaseException) -> bool:
+    """O banco cancelou a consulta por tempo (código 57014)."""
+    texto = f"{getattr(erro, 'code', '')} {erro}".lower()
+    return "57014" in texto or "statement timeout" in texto
+
+
 class PNCPIndice(FontePesquisaPreco):
     """
     Resultados homologados do PNCP por DESCRIÇÃO, lidos do índice.
@@ -922,10 +933,30 @@ class PNCPIndice(FontePesquisaPreco):
                                       ate=consulta.data_final,
                                       limite=consulta.limite)
             except Exception as erro:  # noqa: BLE001 — índice fora não derruba a busca
-                return resultado.falhar(
-                    "o índice do PNCP não respondeu agora "
-                    f"({type(erro).__name__}); a pesquisa continua nas "
-                    "demais fontes")
+                linhas = None
+                if tempo_esgotado(erro) and len(termos) > TERMOS_NA_RETENTATIVA:
+                    # 14/12/2026: descrição longa (9+ palavras) estoura os 8 s
+                    # do banco; com as 6 palavras mais longas a mesma busca
+                    # volta em < 1 s (medido em produção nos 5 itens que
+                    # ainda falhavam). Uma tentativa só, e fica registrado.
+                    termos = termos[:TERMOS_NA_RETENTATIVA]
+                    try:
+                        resultado.chamadas += 1
+                        linhas = self._buscar(termos, uf=consulta.uf,
+                                              desde=consulta.data_inicial,
+                                              ate=consulta.data_final,
+                                              limite=consulta.limite)
+                        resultado.registrar(
+                            "PNCP: descrição longa demais para o índice no "
+                            f"tempo; buscada pelas {TERMOS_NA_RETENTATIVA} "
+                            "palavras mais longas")
+                    except Exception as erro_de_novo:  # noqa: BLE001
+                        erro = erro_de_novo
+                if linhas is None:
+                    return resultado.falhar(
+                        "o índice do PNCP não respondeu agora "
+                        f"({type(erro).__name__}); a pesquisa continua nas "
+                        "demais fontes")
             if not isinstance(linhas, list):
                 return resultado.falhar("o índice do PNCP devolveu resposta "
                                         "inesperada")
