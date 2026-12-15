@@ -1161,19 +1161,36 @@ def listar_eventos(pesquisa_id: str, limite: int = 200) -> list[dict]:
         raise db._traduzir_erro(exc) from exc  # noqa: SLF001
 
 
-def buscas_da_pesquisa(pesquisa_id: str, limite: int = 5000) -> list[dict]:
-    """As buscas da trilha (item, data, modo), da mais nova para a mais velha."""
+def buscas_da_pesquisa(pesquisa_id: str, limite: int = 20000,
+                       pagina: int = 1000) -> list[dict]:
+    """
+    As buscas da trilha (item, data, modo), da mais nova para a mais velha.
+
+    Paginado (15/12/2026): o PostgREST devolve no máximo mil linhas por
+    pedido, e o `limit(5000)` de antes era cortado em silêncio — a cotação
+    de 383 itens já tem 1.417 buscas, e o item cuja última busca caísse
+    depois da milésima parecia nunca buscado.
+    """
+    saida: list[dict] = []
     try:
-        resposta = (_cliente().table(TABELA_EVENTOS)
-                    .select("item_id,criado_em,modo:payload->>modo,"
-                            "expansao:payload->expansao,"
-                            "desfecho:payload->>desfecho,"
-                            "assinatura:payload->>assinatura,"
-                            "adiadas:payload->fontes_adiadas")
-                    .eq("pesquisa_id", pesquisa_id)
-                    .in_("tipo", ["busca_concluida", "busca_falhou"])
-                    .order("criado_em", desc=True).limit(limite).execute())
-        return resposta.data or []
+        while len(saida) < limite:
+            resposta = (_cliente().table(TABELA_EVENTOS)
+                        .select("item_id,criado_em,modo:payload->>modo,"
+                                "expansao:payload->expansao,"
+                                "desfecho:payload->>desfecho,"
+                                "desfechos:payload->desfechos,"
+                                "assinatura:payload->>assinatura,"
+                                "adiadas:payload->fontes_adiadas")
+                        .eq("pesquisa_id", pesquisa_id)
+                        .in_("tipo", ["busca_concluida", "busca_falhou"])
+                        .order("criado_em", desc=True).order("id", desc=True)
+                        .range(len(saida), min(limite, len(saida) + pagina) - 1)
+                        .execute())
+            linhas = resposta.data or []
+            saida.extend(linhas)
+            if len(linhas) < pagina:
+                break
+        return saida
     except SemSessao:
         raise
     except Exception as exc:  # noqa: BLE001

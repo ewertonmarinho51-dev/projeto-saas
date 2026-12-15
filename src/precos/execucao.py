@@ -289,7 +289,21 @@ def reavaliar_pendencia(item: dict, ultima: dict | None, assinatura: str) -> boo
         return True
     if str(ultima.get("desfecho") or "") in TRANSITORIOS:
         return True
+    if fonte_falhou(ultima):
+        # 15/12/2026: busca anterior a #256 com fonte fora do ar gravou
+        # "sem referência"/"revisar CV" e o item nunca mais voltou — na
+        # cotação de 383 itens, 97 dos 251 pendentes (92 com o índice do
+        # PNCP em falha). Fonte que não respondeu não é ausência de preço.
+        return True
     return str(ultima.get("assinatura") or "") != assinatura
+
+
+def fonte_falhou(ultima: dict | None) -> bool:
+    """Alguma fonte FALHOU na busca registrada (`desfechos` da trilha)?"""
+    from .fontes import Desfecho
+
+    desfechos = (ultima or {}).get("desfechos")
+    return isinstance(desfechos, dict) and Desfecho.FALHA.value in desfechos.values()
 
 
 # Prioridade na fila: o que o processo largou no meio, depois o que nunca
