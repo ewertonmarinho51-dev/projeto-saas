@@ -383,6 +383,12 @@ FLAG_BUSCA_INDICE_CAMADAS = "precos_busca_indice_camadas"
 # flag ilegível = sem prazo (comportamento anterior).
 FLAG_COMPRAS_GOV_PRAZO_NO_LOTE = "precos_compras_gov_prazo_no_lote"
 
+# Preço que ENTROU no índice do PNCP depois da última busca do item
+# (15/12/2026, migração 0065): a pergunta "há novidade?" e a busca do item
+# passam a olhar o que entrou desde então, não só o top N de relevância da
+# base inteira. Default OFF; flag ilegível = comportamento de antes.
+FLAG_BUSCA_INDICE_NOVOS = "precos_busca_indice_novos"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag

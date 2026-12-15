@@ -33,6 +33,7 @@ provas e na medição de bancada; o de banco mora em `scripts/indexar_pncp.py`).
 
 from __future__ import annotations
 
+import contextvars
 import json
 import time
 import urllib.error
@@ -894,6 +895,13 @@ def tempo_esgotado(erro: BaseException) -> bool:
     return "57014" in texto or "statement timeout" in texto
 
 
+# Instante da última busca do item (menos a sobreposição), posto pelo lote
+# automático quando a flag `precos_busca_indice_novos` está ligada: a fonte
+# soma às linhas de sempre as que ENTRARAM no índice depois dele (0065).
+NOVOS_DESDE: contextvars.ContextVar[datetime | None] = contextvars.ContextVar(
+    "pncp_indice_novos_desde", default=None)
+
+
 class PNCPIndice(FontePesquisaPreco):
     """
     Resultados homologados do PNCP por DESCRIÇÃO, lidos do índice.
@@ -907,11 +915,12 @@ class PNCPIndice(FontePesquisaPreco):
     fonte = pncp.FONTE_PNCP
     capacidades = frozenset({Capacidade.PRECO, Capacidade.EVIDENCIA})
 
-    def __init__(self, buscar: Buscador) -> None:
+    def __init__(self, buscar: Buscador, buscar_novos: Callable | None = None) -> None:
         from .fontes import com_memoria
 
         # a fase seguinte da expansão não repete a consulta da anterior
         self._buscar = com_memoria(buscar)
+        self._buscar_novos = buscar_novos
 
     def pesquisar(self, consulta: Consulta) -> ResultadoBusca:
         from .compras_gov import _casa, _tokens
@@ -968,6 +977,7 @@ class PNCPIndice(FontePesquisaPreco):
                 vistas.setdefault(chave, linha)
                 if _casa(procurados, _tokens(str(linha.get("descricao") or ""))):
                     casou.add(chave)
+        self._somar_novos(consulta, grupos, vistas, casou, resultado)
         recusadas = 0
         for chave, linha in vistas.items():
             if chave not in casou:
@@ -982,6 +992,48 @@ class PNCPIndice(FontePesquisaPreco):
                 f"PNCP: {recusadas} registro(s) do índice sem preço "
                 "conferível foram ignorados")
         return resultado
+
+    def _somar_novos(self, consulta, grupos, vistas, casou, resultado) -> None:
+        """
+        O que entrou no índice depois da última busca do item (0065), além
+        do top N de relevância: um preço importado hoje fora dos 50 mais
+        relevantes da base inteira chegava à "novidade" e sumia de novo na
+        busca. Falha aqui não derruba a fonte (as linhas de sempre já
+        vieram): fica registrada e o item volta na próxima rodada.
+        """
+        from .compras_gov import _casa, _tokens
+
+        desde = NOVOS_DESDE.get()
+        if desde is None or self._buscar_novos is None:
+            return
+        somadas = 0
+        for termos in grupos:
+            try:
+                resultado.chamadas += 1
+                linhas = self._buscar_novos(termos, visivel_desde=desde, uf=consulta.uf,
+                                            desde=consulta.data_inicial,
+                                            ate=consulta.data_final, limite=consulta.limite)
+            except Exception as erro:  # noqa: BLE001
+                resultado.registrar(
+                    "PNCP: preços que entraram no índice desde a última busca não "
+                    f"puderam ser consultados agora ({type(erro).__name__})")
+                return
+            if not isinstance(linhas, list):
+                return
+            procurados = {t.upper() for t in termos}
+            for linha in linhas:
+                if not isinstance(linha, dict) or linha.get("vigente") is False:
+                    continue
+                chave = str(linha.get("id_externo") or id(linha))
+                if chave not in vistas:
+                    somadas += 1
+                vistas.setdefault(chave, linha)
+                if _casa(procurados, _tokens(str(linha.get("descricao") or ""))):
+                    casou.add(chave)
+        if somadas:
+            resultado.registrar(
+                f"PNCP: {somadas} registro(s) que entraram no índice desde a última "
+                "busca somados aos mais relevantes")
 
     def healthcheck(self) -> bool:
         try:
