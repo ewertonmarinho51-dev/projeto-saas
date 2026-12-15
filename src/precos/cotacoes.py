@@ -736,6 +736,19 @@ def _instante(valor) -> datetime | None:
     return momento if momento.tzinfo else momento.replace(tzinfo=timezone.utc)
 
 
+# Quanto ANTES da última busca a pergunta "o que entrou?" começa (0065): o
+# marco é o instante da escrita, não do commit, e uma transação do
+# importador em curso naquela hora pode ter ficado visível depois. A
+# gravação das referências é idempotente por `id_externo`.
+SOBREPOSICAO_DA_NOVIDADE = timedelta(hours=1)
+
+
+def novos_desde(ultima: dict | None) -> datetime | None:
+    """Desde quando perguntar ao índice o que entrou, para este item."""
+    momento = _instante((ultima or {}).get("criado_em"))
+    return momento - SOBREPOSICAO_DA_NOVIDADE if momento else None
+
+
 def novidade_no_indice(item: dict, ultima: dict | None, fontes) -> bool:
     """
     O índice do PNCP ganhou referência PERTINENTE ao item depois da última
@@ -755,8 +768,17 @@ def novidade_no_indice(item: dict, ultima: dict | None, fontes) -> bool:
     grupos = grupos_da_consulta(Consulta(descricao=str(item.get("descricao") or "")))
     if desde is None or not grupos:
         return False
+    # 15/12/2026 (0065): com a flag, a pergunta é "o que ENTROU desde a
+    # última busca", filtrada ANTES do limite; antes era o top 20 de
+    # relevância da base inteira com a data de coleta conferida depois — o
+    # preço novo fora dos 20 mais relevantes nunca era visto.
+    delta = repo.busca_dos_novos_ligada()
     try:
-        linhas = repo.buscar_indice_pncp(grupos[0], limite=20)
+        if delta:
+            linhas = repo.buscar_indice_pncp_novos(grupos[0], visivel_desde=novos_desde(ultima),
+                                                   limite=20)
+        else:
+            linhas = repo.buscar_indice_pncp(grupos[0], limite=20)
     except Exception:  # noqa: BLE001 — índice fora não decide o recorte
         return False
     if not isinstance(linhas, list):
@@ -766,7 +788,8 @@ def novidade_no_indice(item: dict, ultima: dict | None, fontes) -> bool:
         if not isinstance(linha, dict):
             continue
         coletada = _instante(linha.get("coletado_em"))
-        if (linha.get("vigente", True) is not False and coletada and coletada > desde
+        nova = delta or (coletada is not None and coletada > desde)
+        if (linha.get("vigente", True) is not False and nova
                 and pertinente(str(linha.get("descricao") or ""))):
             return True
     return False
@@ -829,7 +852,7 @@ def _fontes_padrao():
         from .pncp_indice import PNCPIndice
 
         fontes = [f for f in fontes if not isinstance(f, PNCPAdapter)]
-        fontes.append(PNCPIndice(repo.buscar_indice_pncp))
+        fontes.append(PNCPIndice(repo.buscar_indice_pncp, repo.buscar_indice_pncp_novos))
 
     # BPS: flag + mapeamento conferido + licença aprovada com prova — as
     # três em `fontes_externas`, e ali flag ilegível também não liga
@@ -1325,7 +1348,7 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
             return reavaliar_pendencia(item, por_item.get(str(item["id"])), assinatura_de_dados(
                 item, fontes_da_assinatura, politica.versao if politica else ""))
 
-        return [i for i in itens if ainda_pede(i)], cotacao
+        return _com_ultima_busca([i for i in itens if ainda_pede(i)], por_item), cotacao
 
     entram: set[str] = set()
     a_conferir: list[tuple[dict, dict | None]] = []
@@ -1344,7 +1367,15 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
             # busca: o pendente volta, uma vez por atualização (13/11/2026)
             a_conferir.append((item, ultima))
     entram |= _novidades_em_paralelo(a_conferir, fontes_da_assinatura)
-    return [i for i in itens if str(i["id"]) in entram], cotacao
+    return _com_ultima_busca([i for i in itens if str(i["id"]) in entram], por_item), cotacao
+
+
+def _com_ultima_busca(itens: list[dict], por_item: dict) -> list[dict]:
+    """Cada item leva o instante da sua última busca (só para o lote saber
+    desde quando somar o que entrou no índice; não é gravado)."""
+    for item in itens:
+        item["_ultima_busca_em"] = (por_item.get(str(item["id"])) or {}).get("criado_em")
+    return itens
 
 
 def recorte_do_lote(cotacao_id: str, *, modo: str, item_ids=None,
@@ -1411,7 +1442,14 @@ def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
     for item in escolhidos:
         ja_tentados.add(str(item["id"]))
 
+    from .pncp_indice import NOVOS_DESDE
+
+    # a flag é lida uma vez por passo; só a automática soma o que entrou
+    novos = modo == "automatico" and repo.busca_dos_novos_ligada()
+
     def um_item(item: dict) -> ResultadoPesquisa:
+        desde = novos_desde({"criado_em": item.get("_ultima_busca_em")}) if novos else None
+        marca = NOVOS_DESDE.set(desde)
         try:
             # estado da cotação sincronizado UMA vez por passo, não por item
             return pesquisar_item(ctx, cotacao_id, str(item["id"]),
@@ -1435,6 +1473,8 @@ def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
             except Exception:  # noqa: BLE001 — o retorno ainda leva a falha
                 pass
             return falha
+        finally:
+            NOVOS_DESDE.reset(marca)
 
     resultados = _itens_em_paralelo(um_item, escolhidos, paralelo)
     if resultados:

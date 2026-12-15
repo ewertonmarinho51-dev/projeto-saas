@@ -254,6 +254,8 @@ SEQUENCIA_EM_ENSAIO = (
     "0063_precos_pncp_fatia_da_atualizacao.sql",
     # A 0064 cria a busca do índice em camadas (função nova, atrás de flag).
     "0064_precos_pncp_buscar_em_camadas.sql",
+    # A 0065 marca quando a linha ficou visível e busca só o que entrou depois.
+    "0065_precos_pncp_buscar_novos.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

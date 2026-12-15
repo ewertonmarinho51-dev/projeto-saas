@@ -463,6 +463,33 @@ def buscar_indice_pncp(termos: list[str], *, uf: str | None = None,
     return resposta.data
 
 
+def busca_dos_novos_ligada() -> bool:
+    """A busca do que entrou depois (0065) só com a flag LIDA e ligada."""
+    try:
+        return bool(db.flag_ativa(governanca.FLAG_BUSCA_INDICE_NOVOS))
+    except Exception:  # noqa: BLE001 — leitura de flag nunca liga a novidade
+        return False
+
+
+def buscar_indice_pncp_novos(termos: list[str], *, visivel_desde, uf: str | None = None,
+                             desde=None, ate=None, limite: int = 50) -> list[dict]:
+    """
+    As linhas do índice do PNCP que ficaram visíveis DEPOIS de
+    `visivel_desde` (0065) e casam com pelo menos metade dos termos — o
+    filtro de instante vem antes do ranking e do limite. Mesmo contrato de
+    linha de `buscar_indice_pncp`. Erro sobe.
+    """
+    with _VAGAS_INDICE_PNCP:
+        resposta = _cliente().rpc("precos_pncp_buscar_novos", {
+            "p_termos": [str(t) for t in termos],
+            "p_visivel_desde": visivel_desde.isoformat(),
+            "p_uf": (uf or None) and str(uf).upper(),
+            "p_desde": desde.isoformat() if desde else None,
+            "p_ate": ate.isoformat() if ate else None,
+            "p_limite": int(limite)}).execute()
+    return resposta.data
+
+
 def buscar_indice_bps(termos: list[str], *, catmat: str | None = None,
                       uf: str | None = None, desde=None, ate=None,
                       limite: int = 50) -> list[dict]:
