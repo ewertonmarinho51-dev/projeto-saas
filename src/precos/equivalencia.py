@@ -603,6 +603,45 @@ def classificar(descricao_item: str, descricao_fonte: str, *,
                 semelhanca: Decimal = Decimal(0),
                 convertida: bool = False) -> Equivalencia | None:
     """
+    A classe do candidato pelos atributos (`_classificar_atributos`) somada
+    aos REQUISITOS do pedido (`requisitos`, pacote 2.0): polaridade,
+    mínimo/máximo, dimensões ordenadas, conteúdo vendido, medida
+    aproximada, componentes e instrução embutida.
+
+    O veto de requisito vale também com o mesmo código oficial — código de
+    catálogo não contorna contradição. Requisito sem prova rebaixa a
+    confirmação para "similar para revisão"; nunca promove o que os
+    atributos recusaram.
+    """
+    from . import requisitos as req
+
+    base = _classificar_atributos(
+        descricao_item, descricao_fonte, unidade_item=unidade_item,
+        unidade_fonte=unidade_fonte, mesmo_codigo=mesmo_codigo,
+        semelhanca=semelhanca, convertida=convertida)
+    avaliacao = req.avaliar(descricao_item, descricao_fonte)
+    if avaliacao.decisao == req.VETO:
+        divergem = tuple(avaliacao.motivos[:1] if base is None
+                         else (*base.divergem, *[m for m in avaliacao.motivos
+                                                 if m not in base.divergem]))
+        conferidos = base.conferidos if base is not None else ()
+        return Equivalencia(INCOMPATIVEL, conferidos, (),
+                            divergem or tuple(avaliacao.motivos))
+    if avaliacao.decisao == req.REVISAO and (
+            base is None or base.classe != INCOMPATIVEL):
+        conferidos = base.conferidos if base is not None else ()
+        faltam = (base.faltam if base is not None else ()) + tuple(
+            avaliacao.motivos)
+        return Equivalencia(SIMILAR, conferidos, faltam)
+    return base
+
+
+def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
+                           unidade_item: str = "", unidade_fonte: str = "",
+                           mesmo_codigo: bool = False,
+                           semelhanca: Decimal = Decimal(0),
+                           convertida: bool = False) -> Equivalencia | None:
+    """
     A classe do candidato, ou `None` quando o item não traz atributo
     quantificável (nada a comprovar além da redação).
 

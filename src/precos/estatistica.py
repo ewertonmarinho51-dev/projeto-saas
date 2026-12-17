@@ -22,6 +22,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
 
 from .matching import Comparabilidade
 from .modelo import (CENTAVO, MOTIVO_NATUREZA_NAO_COMPARAVEL,
@@ -355,6 +356,10 @@ class Cesta:
     # segurou FORA da cesta: candidatas, gravadas com o motivo, à espera
     # da revisão do servidor.
     em_revisao_cv: list[Referencia] = field(default_factory=list)
+    # Pacote 2.0: apresentação sem prova (conteúdo omitido, campo × texto
+    # divergentes, conversão sem decisão do pedido). Candidatas à revisão
+    # do servidor, nunca da cesta automática.
+    em_revisao_prova: list[Referencia] = field(default_factory=list)
 
     @property
     def valores(self) -> list[Decimal]:
@@ -480,6 +485,28 @@ def cv_aceito(cv: Decimal | None) -> bool:
     return cv is not None and cv < CV_DISPERSAO
 
 
+def cv_abaixo_do_limite(valores: list[Decimal],
+                        limite: Decimal = CV_DISPERSAO) -> bool | None:
+    """
+    CV amostral < `limite`, decidido em aritmética RACIONAL exata — sem
+    raiz quadrada nem arredondamento (pacote 2.0, CV01–CV07).
+
+    Com S = Σp e Q = Σp², CV < L ⇔ m(mQ − S²) < L²(m − 1)S². Para L = 25%:
+    16m(mQ − S²) < (m − 1)S². `None` para série com menos de 2 preços (CV
+    indisponível); 75, 100 e 125 dão os dois lados iguais — reprova.
+    """
+    serie = [Fraction(v) for v in valores if v is not None]
+    m = len(serie)
+    if m < 2:
+        return None
+    s = sum(serie, Fraction(0))
+    q = sum((v * v for v in serie), Fraction(0))
+    if s <= 0:
+        return None
+    lim = Fraction(limite)
+    return m * (m * q - s * s) < lim * lim * (m - 1) * s * s
+
+
 def avaliar_barreira_cv(preservados: list[Decimal],
                         novos: list[Decimal]) -> BarreiraCV:
     """A série proposta (preservados + novos) passa pela regra do CV?"""
@@ -493,7 +520,8 @@ def avaliar_barreira_cv(preservados: list[Decimal],
         return BarreiraCV(aprovada=True, motivo="", **base)
     if cv is None:
         return BarreiraCV(aprovada=False, motivo=CV_INDISPONIVEL, **base)
-    if not cv_aceito(cv):
+    # a decisão é a racional exata; o `cv` decimal fica para exibição
+    if not cv_abaixo_do_limite(serie):
         return BarreiraCV(aprovada=False, motivo=CV_ACIMA_DO_LIMITE, **base)
     return BarreiraCV(aprovada=True, motivo="", **base)
 
@@ -576,6 +604,7 @@ def selecionar_cesta(
     # sem respaldo dos pares sai ANTES de tudo, com ou sem triagem — um
     # preço multiplicado por 500 também desloca a mediana com que a
     # triagem julga os outros.
+    ranqueadas = _barreira_de_apresentacao(ranqueadas, cesta, texto_item)
     ranqueadas = _barreira_de_conversao(ranqueadas, cesta)
     if saneamento is not None:
         # Auditoria de 18/10/2026 (C-1): o atributo que define o produto
@@ -589,6 +618,10 @@ def selecionar_cesta(
     for referencia, comparabilidade in ranqueadas:
         if referencia.valor_unitario_normalizado is None:
             referencia.status = StatusReferencia.REJEITADA
+            if comparabilidade is not None and \
+                    comparabilidade.classe_equivalencia == "incompativel":
+                referencia.com_motivo("[barreira por atributo] "
+                                      + comparabilidade.equivalencia.explicacao)
             cesta.descartadas.append(referencia)
             continue
         # A natureza é conferida ANTES da comparabilidade, e a ordem
@@ -693,6 +726,47 @@ def _rodizio_por_fonte(elegiveis):
     for rodada in range(max((len(f) for f in filas), default=0)):
         saida.extend(f[rodada] for f in filas if rodada < len(f))
     return saida
+
+
+def _contradita(referencia, comparabilidade, texto_item: str) -> bool:
+    """Outro produto pela equivalência ou pelo atributo do item: essa
+    contradição prevalece sobre a falta de prova da apresentação."""
+    if getattr(comparabilidade, "classe_equivalencia", "") == "incompativel":
+        return True
+    if not texto_item:
+        return False
+    from . import atributos
+
+    achado = atributos.conflito(texto_item, referencia.descricao_original)
+    return achado is not None and achado.tipo == atributos.CONTRADIZ
+
+
+def _barreira_de_apresentacao(ranqueadas, cesta: Cesta, texto_item: str = ""):
+    """
+    Apresentação sem prova (`apresentacao`, pacote 2.0) sai da disputa
+    antes da estatística: revisão quando falta prova ou a fonte se
+    contradiz (`em_revisao_prova`, disponível ao servidor), rejeitada
+    quando a apresentação exata foi contrariada. Referência que já é OUTRO
+    produto segue para as barreiras de produto, que dão o motivo certo —
+    uma contradição prevalece sobre a omissão.
+    """
+    seguem = []
+    for referencia, comparabilidade in ranqueadas:
+        decisao = (referencia.apresentacao or {}).get("decisao")
+        if decisao not in ("revisao", "veto") and \
+                (referencia.identidade or {}).get("conflito"):
+            decisao = "revisao"          # conflito de identidade entre portais
+        if decisao not in ("revisao", "veto") or _contradita(
+                referencia, comparabilidade, texto_item):
+            seguem.append((referencia, comparabilidade))
+            continue
+        cesta.descartadas.append(referencia)
+        if decisao == "revisao":
+            referencia.status = StatusReferencia.REVISAO_MANUAL
+            cesta.em_revisao_prova.append(referencia)
+        else:
+            referencia.status = StatusReferencia.REJEITADA
+    return seguem
 
 
 def _barreira_de_conversao(ranqueadas, cesta: Cesta):

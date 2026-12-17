@@ -1,0 +1,175 @@
+"""
+Motor candidato em MODO SOMBRA (pacote de engenharia 2.0, A4 + A5).
+
+Roda ao lado da seleção oficial, sobre CÓPIAS profundas, e devolve só um
+diagnóstico. Não muda status, cesta, preço estimado, relatório, Jev nem
+nenhum efeito oficial — a prova disso está nos testes do módulo. Liga com
+a flag `precos_motor_sombra` (nasce desligada; ilegível = desligada).
+
+O que o candidato faz diferente do oficial:
+
+* forma E (todas as elegíveis com preço na unidade do item), ordena por
+  critério TÉCNICO fixado antes do preço (prova documental da origem,
+  escala de quantidade, atualidade, chave canônica) e escolhe B com
+  `selecao.selecionar`, que não recebe preço;
+* conta as escolhas humanas como fixadas (nunca saem; teto de 5 desconta
+  as vagas ocupadas);
+* decide as INCLUSÕES NOVAS pela barreira exata de CV < 25% da cesta que
+  resultaria; reprovada, a proposta fica retida para análise — nunca
+  procura subconjunto "verde";
+* compara B com a série elegível inteira (CV_E, centros, composição) só
+  como sinal; o segundo corte não é obrigação global;
+* confiança numérica: indisponível, com o motivo (sem validação externa
+  por cesta).
+
+Estratos: a fonte (portal) de cada referência, com a composição de E como
+peso — limitação declarada no diagnóstico (não há composição externa
+fixada no protocolo). Comprador sem prova vai para UM grupo comum, nunca
+para grupos artificiais independentes.
+"""
+
+from __future__ import annotations
+
+import copy
+import math
+from datetime import date
+from decimal import Decimal
+from statistics import median
+
+from . import selecao
+from .estatistica import cv_abaixo_do_limite
+
+VERSAO = "2026-12-17.sombra.1"
+SEM_COMPRADOR = "sem_prova_de_comprador"
+
+
+def chave_canonica(referencia) -> str:
+    """Fonte + id nativo. Nunca valor, hash da linha, posição de chegada
+    ou UUID da execução."""
+    return f"{referencia.fonte.id}:{referencia.id_externo}"
+
+
+def _comprador(referencia) -> str:
+    bruto = referencia.bruto or {}
+    for chave in ("orgao_cnpj", "orgaoCnpj", "cnpjOrgao", "codigoUasg", "uasg",
+                  "idUnidadeOrgao"):
+        valor = bruto.get(chave)
+        if valor not in (None, ""):
+            return str(valor)
+    orgao = bruto.get("orgaoEntidade")
+    if isinstance(orgao, dict) and orgao.get("cnpj"):
+        return str(orgao["cnpj"])
+    return SEM_COMPRADOR
+
+
+def _chave_tecnica(referencia, quantidade_item: Decimal | None):
+    origem = (referencia.origem_valor or {}).get("desfecho")
+    prova = 0 if origem in (None, "admissivel") else 1
+    escala = Decimal(10 ** 9)
+    q = referencia.quantidade_original
+    if quantidade_item and q and q > 0 and quantidade_item > 0:
+        escala = Decimal(str(abs(math.log(float(q) / float(quantidade_item)))))
+    dia = referencia.data_compra or date.min
+    return (prova, escala, -dia.toordinal(), chave_canonica(referencia))
+
+
+def _cv(valores: list[Decimal]) -> Decimal | None:
+    if len(valores) < 2:
+        return None
+    media = sum(valores) / len(valores)
+    if media <= 0:
+        return None
+    var = sum((v - media) ** 2 for v in valores) / (len(valores) - 1)
+    return (var.sqrt() / media).quantize(Decimal("0.0001"))
+
+
+def _resumo(valores: list[Decimal]) -> dict:
+    if not valores:
+        return {"n": 0}
+    ordenados = sorted(valores)
+    med = median(ordenados)
+    desvios = sorted(abs(v - med) for v in ordenados)
+    mad = median(desvios)
+    return {"n": len(valores), "media": str((sum(valores) / len(valores)).quantize(Decimal("0.01"))),
+            "mediana": str(med), "minimo": str(ordenados[0]), "maximo": str(ordenados[-1]),
+            "cv": None if _cv(valores) is None else str(_cv(valores)),
+            "cv_abaixo_de_25": cv_abaixo_do_limite(valores),
+            "mad": str(mad), "mad_zero": mad == 0}
+
+
+def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = selecao.TETO
+                 ) -> dict:
+    """
+    `elegiveis`: as referências com preço na unidade do item que o fluxo
+    oficial considerou (objetos `Referencia`; são COPIADOS). `fixadas`:
+    as escolhidas por pessoa (`Referencia` ou dicts com `fonte_id`,
+    `id_externo`, `valor_unitario_normalizado`).
+    """
+    E = [copy.deepcopy(r) for r in elegiveis
+         if getattr(r, "valor_unitario_normalizado", None) is not None]
+    humanas: list[tuple[str, Decimal]] = []
+    for f in fixadas:
+        if isinstance(f, dict):
+            valor = f.get("valor_unitario_normalizado")
+            if valor in (None, ""):
+                continue
+            humanas.append((f"{f.get('fonte_id')}:{f.get('id_externo')}", Decimal(str(valor))))
+        elif getattr(f, "valor_unitario_normalizado", None) is not None:
+            humanas.append((chave_canonica(f), f.valor_unitario_normalizado))
+    ids_humanos = {i for i, _ in humanas}
+    q_item = Decimal(str(quantidade_item)) if quantidade_item not in (None, "") else None
+
+    ordem = sorted(E, key=lambda r: _chave_tecnica(r, q_item))
+    fontes = sorted({r.fonte.id for r in ordem})
+    estrato = {f: i for i, f in enumerate(fontes)}
+    compradores = sorted({_comprador(r) for r in ordem})
+    grupo = {g: i for i, g in enumerate(compradores)}
+    candidatos = [selecao.Candidato(chave_canonica(r), estrato[r.fonte.id],
+                                    grupo[_comprador(r)], i)
+                  for i, r in enumerate(ordem)]
+    pesos = [sum(1 for r in ordem if r.fonte.id == f) for f in fontes]
+    por_id = {chave_canonica(r): r for r in ordem}
+
+    # humanas fora de E entram como fixadas de estrato próprio? Não: só
+    # contam as que pertencem a E; as demais ocupam vaga do teto.
+    fixadas_em_e = ids_humanos & set(por_id)
+    vagas_humanas_fora = len(ids_humanos - fixadas_em_e)
+    teto_efetivo = max(0, teto - vagas_humanas_fora)
+    escolha = selecao.selecionar(candidatos, pesos, fixadas=frozenset(fixadas_em_e),
+                                 teto=teto_efetivo) if teto_efetivo else selecao.Selecao(
+        [], None, None, None, None, k=0, situacao="completa_por_fixadas",
+        motivos=["escolhas humanas ocupam o teto"])
+
+    valores_humanos = [v for i, v in humanas if i not in fixadas_em_e]
+    novos_ids = [i for i in escolha.ids if i not in ids_humanos]
+    valores_b = [por_id[i].valor_unitario_normalizado for i in escolha.ids] + valores_humanos
+    valores_e = [r.valor_unitario_normalizado for r in ordem]
+    aprovada = cv_abaixo_do_limite(valores_b)
+    if not novos_ids:
+        decisao = "sem_inclusao_nova"
+    elif aprovada:
+        decisao = "incluir"
+    else:
+        decisao = "retida_para_analise"
+    divergencia = None
+    if len(valores_b) and len(valores_e):
+        mb = sum(valores_b) / len(valores_b)
+        me = sum(valores_e) / len(valores_e)
+        divergencia = str(((mb - me) / me).quantize(Decimal("0.0001"))) if me else None
+    return {
+        "versao": VERSAO,
+        "efeito_oficial": False,
+        "selecao": escolha.para_registro(),
+        "ordem_tecnica": [chave_canonica(r) for r in ordem],
+        "estratos": {"fontes": fontes, "pesos": pesos,
+                     "limitacao": "composição de E (sem composição externa fixada)"},
+        "compradores_sem_prova": sum(1 for r in ordem if _comprador(r) == SEM_COMPRADOR),
+        "humanas_preservadas": sorted(ids_humanos),
+        "inclusoes_novas": novos_ids,
+        "decisao_inclusoes": decisao,
+        "cesta": _resumo(valores_b),
+        "serie_elegivel": _resumo(valores_e),
+        "divergencia_media_b_e": divergencia,
+        "confianca_percentual": None,
+        "motivo_confianca": "sem validação externa por cesta — confiança numérica indisponível",
+    }

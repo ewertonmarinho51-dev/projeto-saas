@@ -389,6 +389,19 @@ FLAG_COMPRAS_GOV_PRAZO_NO_LOTE = "precos_compras_gov_prazo_no_lote"
 # base inteira. Default OFF; flag ilegível = comportamento de antes.
 FLAG_BUSCA_INDICE_NOVOS = "precos_busca_indice_novos"
 
+# Pacote de engenharia 2.0 (17/12/2026). As três nascem DESLIGADAS e
+# flag ilegível = desligada; nenhuma é ligada por este pacote.
+#   * paginada: a sonda de novidade lê as mudanças do índice em páginas
+#     por cursor estável (migração 0066), em vez de uma página de 20;
+#   * reabre: item com novidade DESCONHECIDA por cobertura incompleta
+#     (página cheia sem continuação, orçamento esgotado) volta à fila. Sem
+#     ela, só `sim` reabre — como antes; `desconhecido` fica registrado;
+#   * sombra: o motor candidato (`precos.sombra`) roda ao lado do oficial
+#     e só grava diagnóstico — nenhum efeito oficial.
+FLAG_SONDA_PAGINADA = "precos_sonda_paginada"
+FLAG_SONDA_DESCONHECIDO_REABRE = "precos_sonda_desconhecido_reabre"
+FLAG_MOTOR_SOMBRA = "precos_motor_sombra"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag

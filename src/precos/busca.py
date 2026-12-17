@@ -23,7 +23,7 @@ from dataclasses import dataclass, field
 from datetime import date
 from decimal import Decimal, InvalidOperation
 
-from . import matching, unidades
+from . import identidade, matching, unidades
 from . import fontes as fontes_mod
 from .fontes import Desfecho, FontePesquisaPreco
 from .modelo import (NATUREZAS_COMPARAVEIS, Referencia,
@@ -85,46 +85,104 @@ class Coleta:
         return contagem
 
 
-def _mesma_compra(ref: Referencia) -> tuple | None:
+def _transacao(ref: Referencia) -> tuple[str | None, str | None, str | None]:
     """
-    Identidade MATERIAL da observação: a compra (idCompra do Compras.gov),
-    o fornecedor e o preço. O PNCP publica a mesma compra com outro id;
-    o `idCompra` vem no link do sistema de origem (`pncp._id_compra_de_origem`).
+    (compra de origem, item, fornecedor) da referência — a identidade da
+    TRANSAÇÃO, sem o preço (`identidade`, pacote 2.0). O PNCP publica a
+    compra do Compras.gov com outro id; o `idCompra` vem no link do sistema
+    de origem (`pncp._id_compra_de_origem`) e o número do item vem
+    aninhado (`bruto.item.numeroItem`).
     """
     bruto = ref.bruto or {}
-    compra = (bruto.get("idCompraOrigem") if ref.fonte.id == "pncp"
-              else bruto.get("idCompra"))
-    if not compra or not ref.ni_fornecedor or ref.valor_unitario_original is None:
-        return None
-    return (str(compra), str(ref.ni_fornecedor), ref.valor_unitario_original)
+    if ref.fonte.id == "pncp":
+        compra = bruto.get("idCompraOrigem")
+        item = (bruto.get("item") or {}).get("numeroItem") \
+            if isinstance(bruto.get("item"), dict) else bruto.get("numeroItem")
+    else:
+        compra = bruto.get("idCompra")
+        item = bruto.get("numeroItemCompra", bruto.get("numeroItem"))
+    def txt(v):
+        return None if v in (None, "") else str(v).strip() or None
+    return txt(compra), txt(item), txt(ref.ni_fornecedor)
+
+
+def _marcar_conflito(ref: Referencia, motivo: str) -> None:
+    ref.identidade = {"versao": identidade.VERSAO, "conflito": motivo}
+    ref.com_motivo(f"[identidade — revisão] {motivo}")
 
 
 def fundir_entre_portais(referencias: list[Referencia],
                          ocorrencias: list[str]) -> list[Referencia]:
     """
-    A mesma compra vista no Compras.gov E no PNCP conta UMA vez (IDX-02):
-    fica a primeira (a ordem das fontes é a da prioridade), e a outra
-    vira evidência registrada no motivo — não segundo preço na cesta.
+    A mesma TRANSAÇÃO vista no Compras.gov E no PNCP conta uma vez (IDX-02),
+    e a identidade não usa o preço (pacote 2.0, IDV01–IDV10):
+
+    * compra, item e fornecedor iguais com o mesmo preço — uma observação:
+      fica a primeira e a outra vira evidência no motivo;
+    * mesma transação com preços diferentes e sem ordem confiável de versão
+      — CONFLITO: as duas vão à revisão, sem escolher portal nem valor;
+    * itens diferentes da mesma compra são observações distintas, mesmo com
+      fornecedor e preço iguais;
+    * sem o número do item de um dos lados (possível espelho): mesmo preço
+      conta uma vez, com o aviso de diligência; preço diferente é conflito.
     """
-    vistas: dict[tuple, Referencia] = {}
     saida: list[Referencia] = []
-    fundidas = 0
+    fundidas = conflitos = 0
+    fortes: dict[tuple, Referencia] = {}
+    fracas: dict[tuple, list[Referencia]] = {}
     for ref in referencias:
-        chave = _mesma_compra(ref)
-        if chave is not None and chave in vistas:
-            if vistas[chave].fonte.id != ref.fonte.id:
-                vistas[chave].com_motivo(
-                    f"mesma compra também publicada em {ref.fonte.nome} "
-                    f"({ref.referencia_externa or ref.id_externo})")
-                fundidas += 1
+        compra, item, fornecedor = _transacao(ref)
+        if not (compra and fornecedor):
+            saida.append(ref)
+            continue
+        if item:
+            chave = (compra, item, fornecedor)
+            outra = fortes.get(chave)
+            if outra is not None and outra.fonte.id != ref.fonte.id:
+                if outra.valor_unitario_original == ref.valor_unitario_original:
+                    outra.com_motivo(
+                        f"mesma compra também publicada em {ref.fonte.nome} "
+                        f"({ref.referencia_externa or ref.id_externo})")
+                    fundidas += 1
+                    continue
+                motivo = (f"a mesma transação (compra {compra}, item {item}) "
+                          f"tem preços diferentes em {outra.fonte.nome} e "
+                          f"{ref.fonte.nome}, sem ordem confiável de versão")
+                for r in (outra, ref):
+                    _marcar_conflito(r, motivo)
+                conflitos += 1
+                saida.append(ref)
                 continue
-        if chave is not None:
-            vistas.setdefault(chave, ref)
+            fortes.setdefault(chave, ref)
+        irmas = [r for r in fracas.get((compra, fornecedor), [])
+                 if r.fonte.id != ref.fonte.id
+                 and not (item and _transacao(r)[1])]   # dois itens: distintos
+        espelho = next((r for r in irmas if r.valor_unitario_original
+                        == ref.valor_unitario_original), None)
+        if espelho is not None:
+            espelho.com_motivo(
+                f"mesma compra também publicada em {ref.fonte.nome} "
+                f"({ref.referencia_externa or ref.id_externo}) — possível "
+                "espelho sem número de item para confirmar; contada uma vez")
+            fundidas += 1
+            continue
+        if irmas:
+            motivo = (f"possível espelho da compra {compra} em outro portal "
+                      "com preço diferente e sem item identificável — "
+                      "conflito, sem suporte adicional")
+            for r in (*irmas, ref):
+                _marcar_conflito(r, motivo)
+            conflitos += 1
+        fracas.setdefault((compra, fornecedor), []).append(ref)
         saida.append(ref)
     if fundidas:
         ocorrencias.append(
             f"{fundidas} referência(s) era(m) a mesma compra em dois portais "
             "— contada(s) uma vez")
+    if conflitos:
+        ocorrencias.append(
+            f"{conflitos} transação(ões) com preços divergentes entre portais "
+            "— em revisão, sem escolher um dos valores")
     return saida
 
 
@@ -156,7 +214,12 @@ def _ranquear(coletadas: list[Referencia], item: dict, filtros: dict,
 
     unidade = str(item.get("unidade") or "")
     conteudo = unidades.conteudo_declarado(item.get("descricao"))
-    normalizadas = [unidades.normalizar(r, unidade, conteudo) for r in unicas]
+    normalizadas = [unidades.normalizar(
+        r, unidade, conteudo,
+        descricao_do_processo=str(item.get("descricao") or ""),
+        politica_apresentacao=item.get("politica_apresentacao"),
+        prova_textual_homologada=bool(item.get("prova_textual_homologada")))
+        for r in unicas]
 
     data_base = filtros.get("data_base")
     if isinstance(data_base, str):

@@ -115,12 +115,15 @@ def para_decimal(valor: Any) -> Decimal | None:
     `None` — e não `Decimal("0")`, que mentiria dizendo que a fonte
     informou zero.
     """
-    if valor is None or valor == "":
+    if valor is None or valor == "" or isinstance(valor, bool):
+        # bool é int em Python: True viraria 1 (pacote 2.0, OR15/OR16)
         return None
     try:
-        return Decimal(str(valor).strip().replace(",", "."))
+        numero = Decimal(str(valor).strip().replace(",", "."))
     except (InvalidOperation, ValueError, TypeError):
         return None
+    # "NaN" e "Infinity" são Decimal válidos e passariam como preço
+    return numero if numero.is_finite() else None
 
 
 # Data de resultado plausível (29/11/2026). O PNCP publica o que as
@@ -238,6 +241,15 @@ class Referencia:
 
     status: StatusReferencia = StatusReferencia.CANDIDATA
     motivos: list[str] = field(default_factory=list)
+
+    # ---- provas da decisão (pacote de engenharia 2.0) ------------------
+    # Registro da decisão atômica do valor (`origem.DecisaoValor`) e da
+    # apresentação (`apresentacao.Decisao`). `None` = adapter/rota que
+    # ainda não registra a prova — nunca "aprovado por omissão".
+    origem_valor: dict | None = field(default=None, repr=False)
+    apresentacao: dict | None = field(default=None, repr=False)
+    # conflito de identidade entre portais (`busca.fundir_entre_portais`)
+    identidade: dict | None = field(default=None, repr=False)
 
     @property
     def raw_hash(self) -> str:
