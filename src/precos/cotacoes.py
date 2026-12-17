@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from .. import db
+from .. import db, governanca
 from . import busca, cesta, estatistica, estados, saneamento, unidades
 from . import repositorio as repo
 from .estados import EstadoItem, EstadoPesquisa
@@ -607,6 +607,9 @@ class ResultadoPesquisa:
     # barreira do CV da cotação automática (`estatistica.BarreiraCV`):
     # aprovada ou não, com o CV exato e a quantidade — vai para a trilha
     barreira_cv: dict = field(default_factory=dict)
+    # motor candidato em modo sombra (flag `precos_motor_sombra`): só
+    # diagnóstico na trilha; vazio = sombra desligada
+    sombra: dict = field(default_factory=dict)
     # estratégia de expansão (`expansao.Plano.para_registro`): termos por
     # origem, fases e o que cada uma rendeu; e os candidatos por classe de
     # equivalência — ganho de cobertura, não só mais candidatos
@@ -749,50 +752,87 @@ def novos_desde(ultima: dict | None) -> datetime | None:
     return momento - SOBREPOSICAO_DA_NOVIDADE if momento else None
 
 
-def novidade_no_indice(item: dict, ultima: dict | None, fontes) -> bool:
+def sondar_novidade(item: dict, ultima: dict | None, fontes):
     """
     O índice do PNCP ganhou referência PERTINENTE ao item depois da última
-    busca dele (13/11/2026)? Pertinente = passa no filtro de item da busca
-    nacional (`pncp_nacional.aceitar_item`: começa pelo nome do item e traz
-    o qualificador). Uma vez por atualização: a busca nova fica mais recente
-    que a coleta, e o item não volta de novo até o índice ganhar outra.
-    Sem a fonte do índice, sem última busca ou com o índice fora: não.
+    busca dele? Resposta estruturada (`sonda.Resultado`: sim, nao,
+    desconhecido, nao_aplicavel — pacote 2.0), com cobertura por grupo,
+    páginas, cursor e motivo. Pertinente = passa no filtro de item da busca
+    nacional (`pncp_nacional.aceitar_item`).
+
+    Modos, pelas flags (todas OFF = o comportamento de 15/12/2026):
+      * sem `precos_busca_indice_novos`: top 20 de relevância da base com a
+        data de coleta conferida depois — achar prova; não achar não;
+      * com ela: uma página de 20 do que entrou (0065). Lista cheia sem
+        indicador de continuação NÃO prova o fim;
+      * com ela e `precos_sonda_paginada`: páginas por cursor estável
+        (0066), todos os grupos da consulta, até o orçamento.
+    Erro, resposta inválida ou ausência de prova viram `desconhecido` —
+    nunca `nao`.
     """
+    from . import sonda
     from .fontes import Consulta
     from .pncp_indice import PNCPIndice, grupos_da_consulta
     from .pncp_nacional import aceitar_item
 
-    if not ultima or not any(isinstance(f, PNCPIndice) for f in fontes or []):
-        return False
-    desde = _instante(ultima.get("criado_em"))
-    grupos = grupos_da_consulta(Consulta(descricao=str(item.get("descricao") or "")))
-    if desde is None or not grupos:
-        return False
-    # 15/12/2026 (0065): com a flag, a pergunta é "o que ENTROU desde a
-    # última busca", filtrada ANTES do limite; antes era o top 20 de
-    # relevância da base inteira com a data de coleta conferida depois — o
-    # preço novo fora dos 20 mais relevantes nunca era visto.
+    if not any(isinstance(f, PNCPIndice) for f in fontes or []):
+        return sonda.Resultado(sonda.NAO_APLICAVEL,
+                               motivos=["índice do PNCP fora das fontes da pesquisa"])
+    desde = _instante((ultima or {}).get("criado_em"))
+    if not ultima or desde is None:
+        return sonda.Resultado(sonda.DESCONHECIDO,
+                               motivos=["item sem busca anterior registrada"])
+    descricao = str(item.get("descricao") or "")
+    variantes = tuple(item.get("_termos_aprovados") or ())
+    grupos = grupos_da_consulta(Consulta(descricao=descricao,
+                                         termos_alternativos=variantes))
+    filtro = aceitar_item(descricao) or (lambda _d: True)
     delta = repo.busca_dos_novos_ligada()
-    try:
-        if delta:
-            linhas = repo.buscar_indice_pncp_novos(grupos[0], visivel_desde=novos_desde(ultima),
-                                                   limite=20)
-        else:
-            linhas = repo.buscar_indice_pncp(grupos[0], limite=20)
-    except Exception:  # noqa: BLE001 — índice fora não decide o recorte
-        return False
-    if not isinstance(linhas, list):
-        return False                     # resposta inesperada não reabre nada
-    pertinente = aceitar_item(str(item.get("descricao") or "")) or (lambda _d: True)
-    for linha in linhas:
-        if not isinstance(linha, dict):
-            continue
+    paginada = delta and repo.flag_lida(governanca.FLAG_SONDA_PAGINADA)
+    visivel_desde = novos_desde(ultima)
+
+    if paginada:
+        return sonda.sondar(
+            grupos=grupos, pertinente=lambda l: filtro(str(l.get("descricao") or "")),
+            buscar_pagina=lambda termos, apos, limite: repo.mudancas_do_indice_pncp(
+                termos, visivel_desde=visivel_desde, apos=apos, limite=limite))
+    if delta:
+        # 0065: uma página por relevância, sem indicador de continuação
+        def pagina_unica(termos, apos, limite):
+            linhas = repo.buscar_indice_pncp_novos(termos, visivel_desde=visivel_desde,
+                                                   limite=limite)
+            return {"linhas": linhas, "continua": None} if isinstance(linhas, list) else linhas
+        return sonda.sondar(
+            grupos=grupos, pertinente=lambda l: filtro(str(l.get("descricao") or "")),
+            buscar_pagina=pagina_unica, pagina=20, orcamento_paginas=1,
+            orcamento_grupos=1)
+
+    def nova_e_pertinente(linha: dict) -> bool:
         coletada = _instante(linha.get("coletado_em"))
-        nova = delta or (coletada is not None and coletada > desde)
-        if (linha.get("vigente", True) is not False and nova
-                and pertinente(str(linha.get("descricao") or ""))):
-            return True
-    return False
+        return (coletada is not None and coletada > desde
+                and filtro(str(linha.get("descricao") or "")))
+    return sonda.sondar(
+        grupos=grupos, buscar_pagina=None, delta_ligado=False,
+        pertinente=nova_e_pertinente, pagina=20, orcamento_grupos=1,
+        buscar_topo=lambda termos, limite: repo.buscar_indice_pncp(termos, limite=limite))
+
+
+def novidade_no_indice(item: dict, ultima: dict | None, fontes) -> bool:
+    """
+    O item volta à fila por novidade do índice? `sim` volta. `desconhecido`
+    por cobertura incompleta volta só com `precos_sonda_desconhecido_reabre`
+    (sem ela, fica registrado no item — `_sonda` — e não reabre, como
+    antes). `nao` e `nao_aplicavel` não voltam. O resultado completo fica em
+    `item["_sonda"]` para a trilha.
+    """
+    from . import sonda
+
+    resultado = sondar_novidade(item, ultima, fontes)
+    item["_sonda"] = resultado.para_registro()
+    if resultado.novidade == sonda.SIM:
+        return True
+    return resultado.recuperavel and repo.flag_lida(
+        governanca.FLAG_SONDA_DESCONHECIDO_REABRE)
 
 
 def hoje_da_execucao() -> date:
@@ -1074,6 +1114,8 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             de_pessoa_na_cesta = cesta.consideradas(
                 [l for l in existentes.values() if de_pessoa(l)])
             teto = max(0, politica.teto - len(de_pessoa_na_cesta))
+        if repo.flag_lida(governanca.FLAG_MOTOR_SOMBRA):
+            resultado.sombra = _diagnostico_sombra(novas, de_pessoa_na_cesta, item)
         escolha = estatistica.selecionar_cesta(
             novas, perfil, teto=teto, saneamento=politica_triagem,
             texto_item=str(item.get("descricao") or ""))
@@ -1085,7 +1127,13 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
                           for l in de_pessoa_na_cesta])
             manter |= {id(r) for r in escolha.selecionadas}
             manter |= {id(r) for r in escolha.em_revisao_cv}
-            manter |= {id(r) for r in escolha.excedentes[:politica.reserva]}
+            reserva = escolha.excedentes[:politica.reserva]
+            manter |= {id(r) for r in reserva}
+            # apresentação sem prova: o servidor decide. Dividem a MESMA
+            # reserva das excedentes (o teto do que se grava não cresce);
+            # o resto fica contado na trilha
+            sobra = max(0, politica.reserva - len(reserva))
+            manter |= {id(r) for r in escolha.em_revisao_prova[:sobra]}
         # as retidas pela triagem são GRAVADAS, com o fundamento: é o que
         # permite revisar e reincluir (nunca descarte silencioso)
         manter |= {id(r) for r in escolha.retidas}
@@ -1223,6 +1271,20 @@ def _triagem_com_jev(linhas: list[dict], triagem, sugestao: dict, de_pessoa,
     return mudancas
 
 
+def _diagnostico_sombra(novas, de_pessoa_na_cesta, item) -> dict:
+    """O motor candidato sobre CÓPIAS, antes da seleção oficial (que muda
+    status e motivos). Falha da sombra nunca derruba a busca oficial."""
+    from . import sombra
+
+    try:
+        return sombra.diagnosticar(list(novas), fixadas=de_pessoa_na_cesta,
+                                   quantidade_item=item.get("quantidade"),
+                                   texto_item=str(item.get("descricao") or ""))
+    except Exception as exc:  # noqa: BLE001
+        return {"versao": sombra.VERSAO, "efeito_oficial": False,
+                "falhou": type(exc).__name__}
+
+
 def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                      filtros: dict, termo: str, inicio: float, *,
                      falhou: bool = False) -> None:
@@ -1253,6 +1315,7 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                     if resultado.saneamento else {}),
                  **({"barreira_cv": resultado.barreira_cv}
                     if resultado.barreira_cv else {}),
+                 **({"sombra": resultado.sombra} if resultado.sombra else {}),
                  "diagnostico": resultado.diagnostico,
                  "desfecho": resultado.desfecho,
                  "motivos_extras": resultado.motivos_extras,
@@ -1752,6 +1815,16 @@ def _impedimento_de_inclusao(linha: dict, item: dict | None = None) -> str:
         if conflito:
             return (f"esta referência é de outro objeto ({conflito}) e não "
                     "pode compor a cesta deste item")
+        # pacote 2.0: o VETO técnico (requisito, polaridade, conteúdo) vale
+        # igual no automático e no manual; "similar" segue para decisão
+        # humana, que é justamente o que o clique registra
+        classe = equivalencia.classificar(
+            str(item.get("descricao") or ""), str(linha.get("descricao_original") or ""),
+            unidade_item=str(item.get("unidade") or ""),
+            unidade_fonte=str(linha.get("unidade_original") or ""))
+        if classe is not None and classe.classe == equivalencia.INCOMPATIVEL:
+            return ("esta referência contradiz o pedido ("
+                    + "; ".join(classe.divergem[:2]) + ") e não pode compor a cesta")
     if cesta._decimal(linha.get("valor_unitario_normalizado")) is None:
         return ("esta referência não tem preço na unidade do item (unidade "
                 "não comprovada) e não pode compor a cesta")

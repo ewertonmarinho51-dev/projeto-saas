@@ -256,6 +256,8 @@ SEQUENCIA_EM_ENSAIO = (
     "0064_precos_pncp_buscar_em_camadas.sql",
     # A 0065 marca quando a linha ficou visível e busca só o que entrou depois.
     "0065_precos_pncp_buscar_novos.sql",
+    # A 0066 pagina as mudanças do índice por cursor estável (sonda, flag OFF).
+    "0066_precos_pncp_mudancas_paginadas.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

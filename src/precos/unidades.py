@@ -366,7 +366,10 @@ def fator_de_conversao(origem: str | None, destino: str | None,
 
 
 def normalizar(referencia: Referencia, unidade_do_processo: str | None,
-               conteudo_do_processo: Decimal | None = None) -> Referencia:
+               conteudo_do_processo: Decimal | None = None, *,
+               descricao_do_processo: str | None = None,
+               politica_apresentacao: str | None = None,
+               prova_textual_homologada: bool = False) -> Referencia:
     """
     Preenche `unidade_normalizada` e `valor_unitario_normalizado` — ou
     recusa e diz por quê.
@@ -374,7 +377,16 @@ def normalizar(referencia: Referencia, unidade_do_processo: str | None,
     A referência é devolvida sempre: recusar a conversão nunca descarta o
     dado coletado. O que muda é que ela chega ao revisor com o preço na
     unidade original e o motivo visível.
+
+    Com `descricao_do_processo` (pacote 2.0), o conteúdo da apresentação é
+    provado dos dois lados antes de qualquer fator (`apresentacao`). A
+    normalização é sempre RECALCULADA do original: derivados de uma rodada
+    anterior são limpos antes, para que uma prova que falhou agora não
+    deixe o preço convertido da vez passada.
     """
+    referencia.unidade_normalizada = None
+    referencia.valor_unitario_normalizado = None
+    referencia.apresentacao = None
     if not referencia.tem_preco:
         return referencia.com_motivo("referência sem preço unitário")
 
@@ -390,6 +402,13 @@ def normalizar(referencia: Referencia, unidade_do_processo: str | None,
         return referencia.com_motivo(
             MOTIVO_ITEM_SEM_UNIDADE.format(
                 unidade=str(unidade_do_processo or "").strip() or "vazia"))
+
+    if descricao_do_processo is not None:
+        feito = _pela_apresentacao(
+            referencia, destino, descricao_do_processo,
+            politica_apresentacao, prova_textual_homologada)
+        if feito is not None:
+            return feito
 
     fator, motivo = fator_de_conversao(
         referencia.unidade_original, unidade_do_processo,
@@ -409,6 +428,38 @@ def normalizar(referencia: Referencia, unidade_do_processo: str | None,
             f"preço convertido de {canonizar(referencia.unidade_original)} "
             f"para {destino} pelo fator {format(fator, 'f')} informado pela "
             "fonte")
+    return referencia
+
+
+def _pela_apresentacao(referencia: Referencia, destino: str,
+                       descricao_do_processo: str, politica: str | None,
+                       prova_textual: bool) -> Referencia | None:
+    """A apresentação decide quando o pedido declara o conteúdo e as duas
+    siglas são de contagem/embalagem. `None` = não se aplica; segue a
+    conversão de grandeza de sempre."""
+    from . import apresentacao
+
+    origem = canonizar(referencia.unidade_original)
+    pacote = EMBALAGENS | CONTAGEM
+    if origem is None or origem not in pacote or destino not in pacote:
+        return None
+    decisao = apresentacao.avaliar(
+        pedido=descricao_do_processo,
+        descricao_fonte=referencia.descricao_original,
+        capacidade=referencia.capacidade_embalagem, politica=politica,
+        prova_textual_homologada=prova_textual)
+    if decisao is None:
+        return None
+    referencia.apresentacao = decisao.para_registro()
+    if not decisao.admite_preco:
+        return referencia.com_motivo(
+            ("[apresentação] " if decisao.decisao == apresentacao.VETO
+             else "[apresentação — revisão] ") + decisao.motivo)
+    referencia.unidade_normalizada = destino
+    referencia.valor_unitario_normalizado = decisao.preco_no_destino(
+        referencia.valor_unitario_original)
+    if decisao.decisao == apresentacao.CONVERTER:
+        referencia.com_motivo(f"[apresentação] {decisao.motivo}")
     return referencia
 
 

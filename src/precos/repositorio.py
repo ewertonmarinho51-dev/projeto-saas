@@ -471,6 +471,37 @@ def busca_dos_novos_ligada() -> bool:
         return False
 
 
+def flag_lida(nome: str) -> bool:
+    """Flag de comportamento novo: ilegível = desligada."""
+    try:
+        return bool(db.flag_ativa(nome))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def mudancas_do_indice_pncp(termos: list[str], *, visivel_desde, apos=None,
+                            uf: str | None = None, desde=None, ate=None,
+                            limite: int = 50) -> dict:
+    """
+    Uma página das mudanças do índice do PNCP depois de `visivel_desde`,
+    em ordem estável (visivel_em, id_externo), a partir do cursor `apos`
+    (0066). Devolve `{"linhas", "continua", "cursor"}`. Erro sobe — quem
+    transforma falha em `desconhecido` é a sonda.
+    """
+    apos_visivel, apos_id = (apos or (None, None))
+    with _VAGAS_INDICE_PNCP:
+        resposta = _cliente().rpc("precos_pncp_mudancas_pagina", {
+            "p_termos": [str(t) for t in termos],
+            "p_visivel_desde": visivel_desde.isoformat(),
+            "p_apos_visivel": apos_visivel,
+            "p_apos_id": apos_id,
+            "p_uf": (uf or None) and str(uf).upper(),
+            "p_desde": desde.isoformat() if desde else None,
+            "p_ate": ate.isoformat() if ate else None,
+            "p_limite": int(limite)}).execute()
+    return resposta.data
+
+
 def buscar_indice_pncp_novos(termos: list[str], *, visivel_desde, uf: str | None = None,
                              desde=None, ate=None, limite: int = 50) -> list[dict]:
     """

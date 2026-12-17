@@ -477,7 +477,11 @@ def comparar(referencia: Referencia, *, descricao: str,
         unidade_fonte=referencia.unidade_original or "",
         mesmo_codigo=catalogo_fator.score == UM,
         semelhanca=descricao_fator.score,
-        convertida=referencia.valor_unitario_normalizado is not None)
+        # A conversão só prova a contagem quando a APRESENTAÇÃO foi provada
+        # dos dois lados (`apresentacao`). Ter preço normalizado não basta:
+        # fator 1 entre siglas iguais não diz nada sobre o conteúdo (pacote
+        # 2.0, caso do papel).
+        convertida=_apresentacao_provada(referencia))
     if equivalencia is not None:
         if equivalencia.classe == eqv.INCOMPATIVEL:
             identidade = ZERO
@@ -499,6 +503,11 @@ def comparar(referencia: Referencia, *, descricao: str,
         fatores=identidade_fatores + circunstancia_fatores,
         equivalencia=equivalencia,
     )
+
+
+def _apresentacao_provada(referencia: Referencia) -> bool:
+    decisao = (getattr(referencia, "apresentacao", None) or {}).get("decisao")
+    return decisao in ("direta", "converter")
 
 
 def ordenar_por_comparabilidade(

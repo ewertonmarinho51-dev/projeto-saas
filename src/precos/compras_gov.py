@@ -38,6 +38,7 @@ import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 
+from . import origem
 from .fontes import (PAGINA_MAXIMA, PAGINA_MINIMA, Consulta,
                      FontePesquisaPreco, ResultadoBusca)
 from .modelo import (Fonte, NaturezaValor, Referencia, data_do_resultado, para_data,
@@ -494,7 +495,8 @@ def _iso(valor: date | None) -> str | None:
 
 def _referencia_de_preco_praticado(bruto: dict) -> Referencia:
     """`1_consultarMaterial` → modelo normalizado."""
-    return Referencia(
+    decisao = origem.decidir_preco_praticado(bruto)
+    referencia = Referencia(
         fonte=FONTE_PRECOS,
         id_externo=str(bruto.get("idCompraItem")
                        or bruto.get("idItemCompra") or ""),
@@ -502,8 +504,9 @@ def _referencia_de_preco_praticado(bruto: dict) -> Referencia:
         descricao_original=(bruto.get("descricaoDetalhadaItem")
                             or bruto.get("descricaoItem") or ""),
         unidade_original=bruto.get("siglaUnidadeFornecimento"),
-        quantidade_original=para_decimal(bruto.get("quantidade")),
-        valor_unitario_original=para_decimal(bruto.get("precoUnitario")),
+        quantidade_original=decisao.quantidade,
+        # o número e o campo saem da MESMA decisão (`origem`)
+        valor_unitario_original=decisao.valor,
         capacidade_embalagem=para_decimal(
             bruto.get("capacidadeUnidadeFornecimento")),
         codigo_catalogo=_texto(bruto.get("codigoItemCatalogo")),
@@ -525,9 +528,13 @@ def _referencia_de_preco_praticado(bruto: dict) -> Referencia:
         # efetivamente pagou — é o nome e o propósito do endpoint, e
         # `precoUnitario` é o valor da compra realizada. É a única
         # origem deste projeto cuja natureza não depende de qual campo
-        # veio preenchido.
-        natureza_valor=NaturezaValor.PRATICADO,
+        # veio preenchido. Sem número utilizável, `OUTRO`: nada a compor.
+        natureza_valor=decisao.natureza,
+        origem_valor=decisao.para_registro(),
     )
+    for motivo in decisao.motivos:
+        referencia.com_motivo(motivo)
+    return referencia
 
 
 def _referencia_de_item_contratado(bruto: dict) -> Referencia:
@@ -550,14 +557,10 @@ def _referencia_de_item_contratado(bruto: dict) -> Referencia:
     estimado continua coletado, listado e auditável — o que ele não faz
     mais é entrar sozinho.
     """
-    homologado = para_decimal(bruto.get("valorUnitarioResultado"))
-    estimado = para_decimal(bruto.get("valorUnitarioEstimado"))
-    if homologado is not None:
-        natureza = NaturezaValor.HOMOLOGADO
-    elif estimado is not None:
-        natureza = NaturezaValor.ESTIMADO_ORIGEM
-    else:
-        natureza = NaturezaValor.OUTRO
+    # Pacote 2.0 (16/12/2026): a natureza e o valor saíam de testes
+    # diferentes (`is not None` × `or`), e um resultado de ZERO virava a
+    # estimativa com rótulo de homologado. Agora é uma decisão só.
+    decisao = origem.decidir_item_contratado(bruto)
     referencia = Referencia(
         fonte=FONTE_ITENS,
         id_externo=str(bruto.get("idCompraItem") or ""),
@@ -565,9 +568,10 @@ def _referencia_de_item_contratado(bruto: dict) -> Referencia:
         descricao_original=(bruto.get("descricaodetalhada")
                             or bruto.get("descricaoResumida") or ""),
         unidade_original=bruto.get("unidadeMedida"),
-        quantidade_original=para_decimal(
-            bruto.get("quantidadeResultado") or bruto.get("quantidade")),
-        valor_unitario_original=homologado or estimado,
+        # a quantidade vem do mesmo registro da decisão; a da contratação
+        # nunca substitui a do resultado (zero não é "faltou")
+        quantidade_original=decisao.quantidade,
+        valor_unitario_original=decisao.valor,
         # este endpoint não informa itens por embalagem; sem esse dado a
         # conversão de embalagem para unidade fica bloqueada, por regra
         capacidade_embalagem=None,
@@ -583,12 +587,11 @@ def _referencia_de_item_contratado(bruto: dict) -> Referencia:
         data_resultado=data_do_resultado(bruto)[0],
         data_compra=para_data(bruto.get("dataInclusaoPncp")),
         referencia_externa=_texto(bruto.get("numeroControlePNCPCompra")),
-        natureza_valor=natureza,
+        natureza_valor=decisao.natureza,
+        origem_valor=decisao.para_registro(),
     )
-    if natureza is NaturezaValor.ESTIMADO_ORIGEM:
-        referencia.com_motivo(
-            "preço ESTIMADO pelo órgão de origem — a contratação ainda não "
-            "tem resultado homologado")
+    for motivo in decisao.motivos:
+        referencia.com_motivo(motivo)
     return referencia
 
 
