@@ -295,3 +295,17 @@ def test_sombra_reprovada_retem_sem_buscar_subconjunto_verde():
     d = sombra.diagnosticar(refs)
     assert d["decisao_inclusoes"] == "retida_para_analise"
     assert len(d["selecao"]["ids"]) == 3
+
+
+# ---------------------------------------------------------------- paridade manual
+def test_inclusao_manual_recusa_o_mesmo_veto_do_automatico():
+    from src.precos import cotacoes
+
+    linha = {"descricao_original": "Luva de procedimento COM látex tamanho M",
+             "unidade_original": "UN", "valor_unitario_normalizado": "10.00",
+             "natureza_valor": "praticado", "status": "candidata",
+             "fonte_id": "compras_gov_precos"}
+    item = {"descricao": "LUVA DE PROCEDIMENTO SEM LÁTEX TAMANHO M", "unidade": "UNIDADE"}
+    assert "contradiz o pedido" in cotacoes._impedimento_de_inclusao(linha, item)
+    igual = {**linha, "descricao_original": "LUVA DE PROCEDIMENTO SEM LÁTEX TAMANHO M"}
+    assert "contradiz o pedido" not in cotacoes._impedimento_de_inclusao(igual, item)

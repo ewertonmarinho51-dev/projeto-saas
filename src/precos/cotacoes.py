@@ -1814,6 +1814,16 @@ def _impedimento_de_inclusao(linha: dict, item: dict | None = None) -> str:
         if conflito:
             return (f"esta referência é de outro objeto ({conflito}) e não "
                     "pode compor a cesta deste item")
+        # pacote 2.0: o VETO técnico (requisito, polaridade, conteúdo) vale
+        # igual no automático e no manual; "similar" segue para decisão
+        # humana, que é justamente o que o clique registra
+        classe = equivalencia.classificar(
+            str(item.get("descricao") or ""), str(linha.get("descricao_original") or ""),
+            unidade_item=str(item.get("unidade") or ""),
+            unidade_fonte=str(linha.get("unidade_original") or ""))
+        if classe is not None and classe.classe == equivalencia.INCOMPATIVEL:
+            return ("esta referência contradiz o pedido ("
+                    + "; ".join(classe.divergem[:2]) + ") e não pode compor a cesta")
     if cesta._decimal(linha.get("valor_unitario_normalizado")) is None:
         return ("esta referência não tem preço na unidade do item (unidade "
                 "não comprovada) e não pode compor a cesta")
