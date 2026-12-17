@@ -1277,8 +1277,9 @@ def _diagnostico_sombra(novas, de_pessoa_na_cesta, item) -> dict:
     from . import sombra
 
     try:
-        return sombra.diagnosticar([r for r, _ in novas], fixadas=de_pessoa_na_cesta,
-                                   quantidade_item=item.get("quantidade"))
+        return sombra.diagnosticar(list(novas), fixadas=de_pessoa_na_cesta,
+                                   quantidade_item=item.get("quantidade"),
+                                   texto_item=str(item.get("descricao") or ""))
     except Exception as exc:  # noqa: BLE001
         return {"versao": sombra.VERSAO, "efeito_oficial": False,
                 "falhou": type(exc).__name__}

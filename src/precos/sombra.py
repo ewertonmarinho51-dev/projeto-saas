@@ -97,16 +97,56 @@ def _resumo(valores: list[Decimal]) -> dict:
             "mad": str(mad), "mad_zero": mad == 0}
 
 
-def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = selecao.TETO
-                 ) -> dict:
+def motivo_de_inelegibilidade(referencia, comparabilidade=None, texto_item: str = ""
+                              ) -> str | None:
+    """As barreiras TÉCNICAS do fluxo oficial, nenhuma delas por preço:
+    preço na unidade do item, natureza comparável (estimativa de origem não
+    entra), comparabilidade acima do piso, equivalência elegível sem pessoa,
+    produto não contradito, apresentação provada e identidade sem conflito.
+    `None` = elegível para o universo E da sombra."""
+    from .estatistica import PISO_COMPARABILIDADE, _contradita
+    from .modelo import NATUREZAS_COMPARAVEIS
+
+    if getattr(referencia, "valor_unitario_normalizado", None) is None:
+        return "sem preço na unidade do item"
+    if referencia.natureza_valor not in NATUREZAS_COMPARAVEIS:
+        return "natureza não comparável"
+    if (referencia.apresentacao or {}).get("decisao") in ("revisao", "veto"):
+        return "apresentação sem prova"
+    if (referencia.identidade or {}).get("conflito"):
+        return "conflito de identidade"
+    if comparabilidade is not None:
+        if comparabilidade.score < PISO_COMPARABILIDADE:
+            return "abaixo do piso de comparabilidade"
+        classe = getattr(comparabilidade, "classe_equivalencia", None) or \
+            (comparabilidade.equivalencia.classe
+             if getattr(comparabilidade, "equivalencia", None) else None)
+        if classe in ("similar", "incompativel"):
+            return f"equivalência {classe}"
+    if _contradita(referencia, comparabilidade, texto_item):
+        return "produto contradito pelo item"
+    return None
+
+
+def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = selecao.TETO,
+                 texto_item: str = "") -> dict:
     """
-    `elegiveis`: as referências com preço na unidade do item que o fluxo
-    oficial considerou (objetos `Referencia`; são COPIADOS). `fixadas`:
-    as escolhidas por pessoa (`Referencia` ou dicts com `fonte_id`,
-    `id_externo`, `valor_unitario_normalizado`).
+    `elegiveis`: referências (`Referencia`) ou pares (`Referencia`,
+    `Comparabilidade`) que o fluxo oficial recebeu; são COPIADAS e passam
+    pelas barreiras técnicas (`motivo_de_inelegibilidade`) ANTES de formar
+    E — a sombra compara o algoritmo de seleção, não outro universo.
+    `fixadas`: as escolhidas por pessoa (`Referencia` ou dicts com
+    `fonte_id`, `id_externo`, `valor_unitario_normalizado`).
     """
-    E = [copy.deepcopy(r) for r in elegiveis
-         if getattr(r, "valor_unitario_normalizado", None) is not None]
+    E = []
+    fora: dict[str, int] = {}
+    for elemento in elegiveis:
+        r, comp = elemento if isinstance(elemento, tuple) else (elemento, None)
+        motivo = motivo_de_inelegibilidade(r, comp, texto_item)
+        if motivo:
+            fora[motivo] = fora.get(motivo, 0) + 1
+            continue
+        E.append(copy.deepcopy(r))
     humanas: list[tuple[str, Decimal]] = []
     for f in fixadas:
         if isinstance(f, dict):
@@ -161,6 +201,7 @@ def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = sel
         "efeito_oficial": False,
         "selecao": escolha.para_registro(),
         "ordem_tecnica": [chave_canonica(r) for r in ordem],
+        "fora_de_e": fora,
         "estratos": {"fontes": fontes, "pesos": pesos,
                      "limitacao": "composição de E (sem composição externa fixada)"},
         "compradores_sem_prova": sum(1 for r in ordem if _comprador(r) == SEM_COMPRADOR),

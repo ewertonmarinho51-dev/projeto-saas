@@ -309,3 +309,30 @@ def test_inclusao_manual_recusa_o_mesmo_veto_do_automatico():
     assert "contradiz o pedido" in cotacoes._impedimento_de_inclusao(linha, item)
     igual = {**linha, "descricao_original": "LUVA DE PROCEDIMENTO SEM LÁTEX TAMANHO M"}
     assert "contradiz o pedido" not in cotacoes._impedimento_de_inclusao(igual, item)
+
+
+# ---------------------------------------------------------------- revisão do PR #262
+@pytest.mark.parametrize("fonte,esperado", [
+    ("CANETA ESFEROGRAFICA AZUL COM REFIL SUBSTITUIVEL", equivalencia.EQUIVALENTE),
+    ("REFIL PARA CANETA ESFEROGRAFICA AZUL", equivalencia.INCOMPATIVEL),
+])
+def test_refil_so_veta_quando_o_objeto_e_o_refil(fonte, esperado):
+    assert equivalencia.classificar("CANETA ESFEROGRAFICA AZUL", fonte).classe == esperado
+
+
+@pytest.mark.parametrize("fonte,esperado", [
+    ("FITA ADESIVA 50 MM X 50 M", equivalencia.EQUIVALENTE),    # largura na folga de 5%
+    ("FITA ADESIVA 50 MM X 48 M", equivalencia.INCOMPATIVEL),   # números trocados (D12)
+    ("FITA ADESIVA 24 MM X 50 M", equivalencia.INCOMPATIVEL),
+])
+def test_dimensoes_respeitam_a_folga_existente(fonte, esperado):
+    assert equivalencia.classificar("FITA ADESIVA 48 MM X 50 M", fonte).classe == esperado
+
+
+def test_sombra_nao_forma_universo_com_estimativa_de_origem():
+    refs = [_ref(i, "10", f"O{i}") for i in range(3)]
+    for r in refs:
+        r.natureza_valor = NaturezaValor.ESTIMADO_ORIGEM
+    d = sombra.diagnosticar(refs)
+    assert d["selecao"]["ids"] == [] and d["decisao_inclusoes"] == "sem_inclusao_nova"
+    assert d["fora_de_e"] == {"natureza não comparável": 3}

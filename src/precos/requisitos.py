@@ -332,13 +332,31 @@ def _dimensoes(pedido: str, fonte: str) -> list[Requisito]:
     a = (_dec(p.group(1)) * _COMPRIMENTO[p.group(2)], _dec(p.group(3)) * _COMPRIMENTO[p.group(4)])
     b = (_dec(f.group(1)) * _COMPRIMENTO[f.group(2)], _dec(f.group(3)) * _COMPRIMENTO[f.group(4)])
     exigido = p.group(0).lower()
+    # a mesma folga que `equivalencia._classificar_atributos` já admite
+    # (largura 5%, comprimento 10%): 48 mm × 50 m confere com 50 mm × 50 m
+    from .equivalencia import _FOLGA
+
+    def perto(exigida: Decimal, ofertada: Decimal, folga: Decimal) -> bool:
+        return exigida == ofertada or (exigida > 0 and
+                                       abs(ofertada - exigida) <= exigida * folga)
+    # os mesmos NÚMEROS escritos em ordem trocada (48 mm × 50 m contra
+    # 50 mm × 48 m) são outro produto, mesmo se a conversão cair na folga
+    escritos_p = (_dec(p.group(1)), _dec(p.group(3)))
+    escritos_f = (_dec(f.group(1)), _dec(f.group(3)))
+    trocada = a != b and (a == (b[1], b[0]) or (
+        escritos_p != escritos_f and escritos_p == escritos_f[::-1]))
+    if a != b and not trocada and perto(a[0], b[0], _FOLGA["largura"]) and \
+            perto(a[1], b[1], _FOLGA["comprimento"]):
+        return [Requisito("dimensões", "ordem", exigido, f.group(0).lower(),
+                          CONFIRMADA, "dimensões na mesma ordem, dentro da folga "
+                          "de largura (5%) e comprimento (10%)", p.group(0), f.group(0))]
     if a == b:
         return [Requisito("dimensões", "ordem", exigido, f.group(0).lower(),
                           CONFIRMADA, "dimensões confirmadas na mesma ordem",
                           p.group(0), f.group(0))]
     motivo = (f"dimensões exigidas {exigido}; a referência oferece "
               f"{f.group(0).lower()}")
-    if a == (b[1], b[0]):
+    if trocada:
         motivo += " (os mesmos números em outra ordem são outro produto)"
     return [Requisito("dimensões", "ordem", exigido, f.group(0).lower(), VETO,
                       motivo, p.group(0), f.group(0))]
@@ -413,8 +431,14 @@ def _conteudo_fixo(pedido: str, fonte: str) -> list[Requisito]:
     return []
 
 
+# O objeto ofertado É o refil quando a descrição começa por ele ("REFIL
+# PARA CANETA…") ou o declara como o item ("…, TIPO REFIL"). Produto que
+# traz ou aceita refil ("CANETA … COM REFIL SUBSTITUÍVEL") não é refil.
+_E_REFIL = re.compile(r"^\W*REFI[LS](?![A-Z])|(?:TIPO|APRESENTACAO|FORMA)\s*:?\s*REFI[LS](?![A-Z])")
+
+
 def _refil(pedido: str, fonte: str) -> list[Requisito]:
-    if re.search(r"(?<![A-Z])REFI[LS]", fonte) and not re.search(r"(?<![A-Z])REFI[LS]", pedido):
+    if _E_REFIL.search(fonte) and not re.search(r"(?<![A-Z])REFI[LS]", pedido):
         return [Requisito("apresentação", "igual", "produto pronto", "refil", VETO,
                           "a referência é refil e o pedido não admite refil — "
                           "apresentação distinta")]
