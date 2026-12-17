@@ -52,7 +52,7 @@ _COLUNAS_ITEM = ("id,numero,codigo,tipo_catalogo,descricao,unidade,quantidade,"
                  "lote,uf,revisao")
 # Só o pedaço de `estatisticas` que a tela usa (PostgREST lê dentro do JSON):
 # a memória inteira de cada um dos 210 itens não viaja na consulta.
-_COLUNAS_ITEM_COM_CV = (_COLUNAS_ITEM + ",barreira_cv:estatisticas->barreira_cv"
+_COLUNAS_ITEM_COM_CV = (_COLUNAS_ITEM + ",desfechos,barreira_cv:estatisticas->barreira_cv"
                         ",pendencias:estatisticas->pendencias")
 _COLUNAS_REFERENCIA = (
     "id,fonte_id,fonte_nome,fonte_tipo,id_externo,referencia_externa,"

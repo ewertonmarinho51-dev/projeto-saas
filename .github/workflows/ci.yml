@@ -301,8 +301,19 @@ jobs:
           GOVCONECT_RLS_PG_DSN: "host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres"
           GOVCONECT_GOTRUE_TAR: ${{ runner.temp }}/rls-bin/auth.tar.xz
           GOVCONECT_POSTGREST_BIN: ${{ runner.temp }}/rls-bin/postgrest
+          # O obtido de cada cenário FL do contrato v2, para o verificador do pacote.
+          GOVCONECT_FL_SAIDA: ${{ runner.temp }}/fl_contrato_v2.jsonl
           PYTHONUTF8: "1"
         run: python -m pytest -q tests_rls
+
+      - name: Guardar o obtido dos cenários FL
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fl-contrato-v2
+          path: ${{ runner.temp }}/fl_contrato_v2.jsonl
+          if-no-files-found: warn
+          retention-days: 30
 
   # Web Next.js (apps/web): lint, tipos, provas de unidade, build e a
   # varredura do que vai ao navegador atrás de segredo.

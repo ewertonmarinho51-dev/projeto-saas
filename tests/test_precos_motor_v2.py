@@ -336,3 +336,51 @@ def test_sombra_nao_forma_universo_com_estimativa_de_origem():
     d = sombra.diagnosticar(refs)
     assert d["selecao"]["ids"] == [] and d["decisao_inclusoes"] == "sem_inclusao_nova"
     assert d["fora_de_e"] == {"natureza não comparável": 3}
+
+
+# ---------------------------------------------------------------- cenários de fluxo (FL)
+def test_fl01_proposta_com_fonte_em_falha_nao_e_apta():
+    from src.precos import cotacoes
+
+    proposta = {"estado": "review", "preco_estimado": "24.00",
+                "estatisticas": {"barreira_cv": {"aprovada": True}, "pendencias": []}}
+    assert cotacoes.proposta_apta(proposta)
+    assert cotacoes.proposta_apta({**proposta, "desfechos": {"pncp": "success_empty"}})
+    assert not cotacoes.proposta_apta(
+        {**proposta, "desfechos": {"compras_gov_precos": "success_with_prices", "pncp": "failure"}})
+
+
+def test_fl06_cotacao_arquivada_durante_a_busca_nao_grava(monkeypatch):
+    from src.precos import cotacoes
+    from src.precos import repositorio as repo
+    from tests.cotacoes_apoio import ligar_banco_falso
+    from tests.test_cotacoes_g2_servico import CTX, ITEM, _fonte
+
+    ligar_banco_falso(monkeypatch)
+    cid = str(cotacoes.criar_cotacao(CTX, {"nome": "FL06"})["id"])
+    iid = str(cotacoes.salvar_item(CTX, cid, ITEM)["id"])
+    base = _fonte()
+
+    class ArquivaNoMeio:
+        fonte = base.fonte
+
+        def pesquisar(self, consulta):
+            cotacoes.arquivar(CTX, cid)
+            return base.pesquisar(consulta)
+
+    with pytest.raises(cotacoes.CotacaoImutavel):
+        cotacoes.pesquisar_item(CTX, cid, iid, modo="automatico", fontes=[ArquivaNoMeio()])
+    item = repo.obter_item(iid)
+    assert repo.listar_referencias(iid) == [] and item.get("preco_estimado") in (None, "")
+    assert item["estado"] == "error" and "nada gravado" in item["erro"]
+    assert not [e for e in repo.buscas_da_pesquisa(cid)]
+
+
+def test_fl08_estrato_externo_sem_suporte_retem_a_inclusao():
+    refs = [_ref(i, p, f"O{i}") for i, p in enumerate(("10", "10.2", "9.9", "10.1"))]
+    d = sombra.diagnosticar(refs, composicao_externa={FONTE.id: 1, "pncp": 1})
+    assert d["sem_suporte"] and d["estratos_sem_suporte"] == ["pncp"]
+    assert d["decisao_inclusoes"] == "retida_para_analise"
+    assert d["estratos"]["limitacao"] == "composição externa fixada"
+    completo = sombra.diagnosticar(refs, composicao_externa={FONTE.id: 1})
+    assert not completo["sem_suporte"] and completo["decisao_inclusoes"] == "incluir"

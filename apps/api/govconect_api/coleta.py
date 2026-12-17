@@ -386,6 +386,16 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     job = r.dados[0]
     if job["estado"] in ESTADOS_FINAIS:
         return job["estado"]      # aviso repetido pela fila: já resolvido
+    # Conta revogada depois do pedido: o RLS confere o token, não o cadastro
+    # (`verificador` faz isso na API). O lote não grava nada em nome dela —
+    # conferido a cada aviso, ou seja, a cada fatia (contrato FL15).
+    conta = rest.requisitar(credencial.token(), "GET", "usuarios", params={
+        "select": "ativo", "auth_user_id": f"eq.{auth_user_id}", "limit": "1"})
+    if conta.status != 200 or not conta.dados or conta.dados[0].get("ativo") is not True:
+        atualizar_job(rest, credencial, job_id, estado="failed", erro_codigo="ACCOUNT_REVOKED",
+                      concluido_em=_agora_iso(),
+                      resultado={"mensagem": "conta desativada: o lote parou sem gravar"})
+        return "failed"
 
     pesquisa_id = str(job["recurso_id"])
     parametros = job.get("parametros") or {}

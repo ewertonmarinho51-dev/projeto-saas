@@ -129,7 +129,7 @@ def motivo_de_inelegibilidade(referencia, comparabilidade=None, texto_item: str 
 
 
 def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = selecao.TETO,
-                 texto_item: str = "") -> dict:
+                 texto_item: str = "", composicao_externa: dict | None = None) -> dict:
     """
     `elegiveis`: referências (`Referencia`) ou pares (`Referencia`,
     `Comparabilidade`) que o fluxo oficial recebeu; são COPIADAS e passam
@@ -137,6 +137,10 @@ def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = sel
     E — a sombra compara o algoritmo de seleção, não outro universo.
     `fixadas`: as escolhidas por pessoa (`Referencia` ou dicts com
     `fonte_id`, `id_externo`, `valor_unitario_normalizado`).
+    `composicao_externa`: pesos inteiros por fonte, fixados no protocolo
+    ANTES de ver preço. Estrato com peso e sem nenhuma observação em E fica
+    sem suporte: a inclusão é retida para análise (busca adicional ou
+    restrição declarada do alcance), nunca declarada representativa.
     """
     E = []
     fora: dict[str, int] = {}
@@ -160,14 +164,18 @@ def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = sel
     q_item = Decimal(str(quantidade_item)) if quantidade_item not in (None, "") else None
 
     ordem = sorted(E, key=lambda r: _chave_tecnica(r, q_item))
-    fontes = sorted({r.fonte.id for r in ordem})
+    externa = {str(f): int(p) for f, p in (composicao_externa or {}).items() if int(p) >= 0}
+    fontes = sorted({r.fonte.id for r in ordem} | set(externa))
     estrato = {f: i for i, f in enumerate(fontes)}
     compradores = sorted({_comprador(r) for r in ordem})
     grupo = {g: i for i, g in enumerate(compradores)}
     candidatos = [selecao.Candidato(chave_canonica(r), estrato[r.fonte.id],
                                     grupo[_comprador(r)], i)
                   for i, r in enumerate(ordem)]
-    pesos = [sum(1 for r in ordem if r.fonte.id == f) for f in fontes]
+    pesos = ([externa.get(f, 0) for f in fontes] if externa
+             else [sum(1 for r in ordem if r.fonte.id == f) for f in fontes])
+    sem_suporte = sorted(f for f, p in externa.items()
+                         if p > 0 and not any(r.fonte.id == f for r in ordem))
     por_id = {chave_canonica(r): r for r in ordem}
 
     # humanas fora de E entram como fixadas de estrato próprio? Não: só
@@ -187,6 +195,8 @@ def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = sel
     aprovada = cv_abaixo_do_limite(valores_b)
     if not novos_ids:
         decisao = "sem_inclusao_nova"
+    elif sem_suporte:
+        decisao = "retida_para_analise"
     elif aprovada:
         decisao = "incluir"
     else:
@@ -203,7 +213,10 @@ def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = sel
         "ordem_tecnica": [chave_canonica(r) for r in ordem],
         "fora_de_e": fora,
         "estratos": {"fontes": fontes, "pesos": pesos,
-                     "limitacao": "composição de E (sem composição externa fixada)"},
+                     "limitacao": ("composição externa fixada" if externa else
+                                   "composição de E (sem composição externa fixada)")},
+        "sem_suporte": bool(sem_suporte),
+        "estratos_sem_suporte": sem_suporte,
         "compradores_sem_prova": sum(1 for r in ordem if _comprador(r) == SEM_COMPRADOR),
         "humanas_preservadas": sorted(ids_humanos),
         "inclusoes_novas": novos_ids,

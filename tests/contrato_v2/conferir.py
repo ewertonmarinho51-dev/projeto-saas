@@ -25,12 +25,16 @@ SHA_BASE = "c5afa368871c73484daf5a5ee8f3796b15dfb6fc"
 def main() -> int:
     ap = argparse.ArgumentParser()
     ap.add_argument("--pacote", type=Path, required=True)
+    ap.add_argument("--fl-pilha", type=Path, default=None,
+                    help="FL gravados pelo job api-rls (artefato fl-contrato-v2)")
     args = ap.parse_args()
     saida = Path(tempfile.mkdtemp(prefix="motor-v2-")) / "saida"
     env = {**os.environ, "PYTHONUTF8": "1", "PYTHONIOENCODING": "utf-8"}
     r = subprocess.run([sys.executable, "-X", "utf8", "-B", str(AQUI / "adaptador.py"),
                         "--pacote", str(args.pacote), "--saida", str(saida),
-                        "--sha-base", SHA_BASE], capture_output=True, text=True, env=env,
+                        "--sha-base", SHA_BASE,
+                        *(["--fl-pilha", str(args.fl_pilha.resolve())] if args.fl_pilha else [])],
+                       capture_output=True, text=True, env=env,
                        cwd=AQUI.parent)
     if r.returncode != 0:
         print(r.stdout[-2000:], r.stderr[-2000:])
