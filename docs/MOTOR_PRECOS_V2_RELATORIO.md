@@ -79,8 +79,8 @@ Base corrigida separada do algoritmo novo: **não executado** como rota própria
 
   Depois, na raiz do pacote: `python -I -B verificar.py --resultados <pasta>`.
 - **Suítes:**
-  - provas novas `tests/test_precos_motor_v2.py`: 55 passed;
-  - suíte completa da raiz: ver o fechamento abaixo;
+  - provas novas `tests/test_precos_motor_v2.py`: 56 passed; mutação no CV estrito e no desempate por ID derruba as provas (prova com dente);
+  - suíte completa da raiz: 5.337 passed, 1.205 skipped (dependem de banco), 0 failed em 10 min (1 teste de wordcraft desmarcado, problema antigo do ambiente local; `test_gateway_supabase` falhou uma vez numa rodada anterior e passou isolado, 14/14 — intermitente);
   - API, `test_cesta_rotas.py`: 16 passed.
 - **Rótulos:** o gabarito não foi sobrescrito. O teste de produção do H24 agora exige revisão e diz o porquê.
 
