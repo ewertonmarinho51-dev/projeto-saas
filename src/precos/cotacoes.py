@@ -823,7 +823,7 @@ def novidade_no_indice(item: dict, ultima: dict | None, fontes) -> bool:
     por cobertura incompleta volta só com `precos_sonda_desconhecido_reabre`
     (sem ela, fica registrado no item — `_sonda` — e não reabre, como
     antes). `nao` e `nao_aplicavel` não voltam. O resultado completo fica em
-    `item["_sonda"]` para a trilha.
+    `item["_sonda"]`, e `_registrar_sonda` o leva para a trilha.
     """
     from . import sonda
 
@@ -1445,8 +1445,61 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
             # o índice do PNCP ganhou referência pertinente depois da última
             # busca: o pendente volta, uma vez por atualização (13/11/2026)
             a_conferir.append((item, ultima))
-    entram |= _novidades_em_paralelo(a_conferir, fontes_da_assinatura)
+    reabertos = _novidades_em_paralelo(a_conferir, fontes_da_assinatura)
+    entram |= reabertos
+    _registrar_sonda(cotacao_id, a_conferir, reabertos)
     return _com_ultima_busca([i for i in itens if str(i["id"]) in entram], por_item), cotacao
+
+
+def _registrar_sonda(cotacao_id: str, conferidos: list[tuple[dict, dict | None]],
+                     reabertos: set[str]) -> None:
+    """
+    A resposta da sonda de novidade vai para a trilha: UM evento
+    `busca_registrada` por rodada, com o resumo de cada item conferido
+    (novidade, cobertura, motivos, consultas e se reabriu). Sem isto, o
+    `não` da sonda não deixava rastro: o item simplesmente não voltava, e só
+    o log do banco provava que a consulta existiu (produção, 18/12/2026).
+
+    Um evento por rodada, não por item: leitores da trilha olham as N linhas
+    mais recentes (ciência, teto de custo do Jev), e 350 linhas de sonda
+    empurrariam para fora o que eles procuram. A chave de idempotência é a
+    própria resposta: a mesma resposta, desde a mesma última busca, não se
+    repete; resposta nova, sim. Falha de gravação nunca derruba a rodada.
+    """
+    import hashlib
+    import json
+
+    if not conferidos:
+        return
+    itens, versao = [], ""
+    for item, ultima in conferidos:
+        registro = item.get("_sonda") or {}
+        versao = versao or str(registro.get("versao") or "")
+        grupos = registro.get("grupos") or []
+        itens.append({
+            "item_id": str(item["id"]),
+            "desde": str((ultima or {}).get("criado_em") or ""),
+            "novidade": registro.get("novidade"),
+            "completo": bool(registro.get("completo")),
+            "motivos": [str(m) for m in (registro.get("motivos") or [])][:5],
+            "chamadas": sum(int(g.get("chamadas") or 0) for g in grupos),
+            "vistas": sum(int(g.get("vistas") or 0) for g in grupos),
+            "reabre": str(item["id"]) in reabertos,
+        })
+    itens.sort(key=lambda i: i["item_id"])
+    assinatura = hashlib.sha256(json.dumps(
+        [(i["item_id"], i["desde"], i["novidade"], i["reabre"]) for i in itens],
+        sort_keys=True).encode("utf-8")).hexdigest()[:24]
+    reabriu = sum(1 for i in itens if i["reabre"])
+    try:
+        repo.registrar_evento(
+            cotacao_id, "busca_registrada", automatico=True,
+            descricao=(f"sonda de novidade do índice do PNCP: {len(itens)} "
+                       f"item(ns) conferido(s), {reabriu} reaberto(s)"),
+            payload={"sonda": {"versao": versao, "itens": itens}},
+            idempotency_key=f"sonda:{cotacao_id}:{assinatura}")
+    except Exception:  # noqa: BLE001 — a trilha descreve a rodada; não a derruba
+        pass
 
 
 def _com_ultima_busca(itens: list[dict], por_item: dict) -> list[dict]:

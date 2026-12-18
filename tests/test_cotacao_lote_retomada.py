@@ -305,3 +305,66 @@ def test_rodada_do_fim_do_lote_nao_reconsulta_o_que_o_lote_ja_fez(monkeypatch):
     assert cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte],
                                     excluir={i1, i2}) == []
     assert conferidos == []
+
+
+class _RespostaDaSonda:
+    """O que `sondar_novidade` devolve, no formato do registro real."""
+
+    def __init__(self, novidade, *, recuperavel=False):
+        self.novidade = novidade
+        self.recuperavel = recuperavel
+
+    def para_registro(self):
+        return {"versao": "sonda-teste", "novidade": self.novidade, "completo": True,
+                "motivos": [f"motivo {self.novidade}"],
+                "grupos": [{"chamadas": 2, "vistas": 7}, {"chamadas": 1, "vistas": 3}]}
+
+
+def test_resposta_da_sonda_vai_para_a_trilha_uma_vez_por_resposta(monkeypatch):
+    # produção, 18/12/2026: a sonda paginada respondia "não" e nada ficava
+    # na trilha; só o log do banco provava que a consulta existiu
+    from src.precos import sonda
+
+    cliente, cid, (i1, i2) = _cotacao(monkeypatch)
+    fonte = _Fonte(("24.90",))
+    cotacoes.pesquisar_em_lote(CTX, cid, modo="automatico", tamanho=5, fontes=[fonte])
+    resposta = {i1: sonda.NAO, i2: sonda.SIM}
+    monkeypatch.setattr(cotacoes, "sondar_novidade",
+                        lambda item, ultima, fontes: _RespostaDaSonda(resposta[str(item["id"])]))
+    gravados = []
+    verdadeira = repo.registrar_evento
+    monkeypatch.setattr(repo, "registrar_evento",
+                        lambda *a, **kw: gravados.append((a, kw)) or verdadeira(*a, **kw))
+
+    assert cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte]) == [i2]
+    (args, kw), = [g for g in gravados if g[0][1] == "busca_registrada"]
+    itens = {i["item_id"]: i for i in kw["payload"]["sonda"]["itens"]}
+    assert itens[i1]["novidade"] == sonda.NAO and not itens[i1]["reabre"]
+    assert itens[i2]["novidade"] == sonda.SIM and itens[i2]["reabre"]
+    assert itens[i1]["chamadas"] == 3 and itens[i1]["vistas"] == 10
+    assert kw["payload"]["sonda"]["versao"] == "sonda-teste"
+    assert "2 item(ns) conferido(s), 1 reaberto(s)" in kw["descricao"]
+    assert any(e["tipo"] == "busca_registrada" for e in cliente.tabelas["pesquisa_preco_eventos"])
+
+    # mesma resposta: mesma chave (o banco não duplica); resposta nova: chave nova
+    cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte])
+    resposta[i2] = sonda.NAO
+    cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte])
+    chaves = [kw["idempotency_key"] for a, kw in gravados if a[1] == "busca_registrada"]
+    assert chaves[0] == chaves[1] != chaves[2]
+
+
+def test_falha_ao_gravar_a_sonda_nao_derruba_a_rodada(monkeypatch):
+    from src.precos import sonda
+
+    cliente, cid, (i1, i2) = _cotacao(monkeypatch)
+    fonte = _Fonte(("24.90",))
+    cotacoes.pesquisar_em_lote(CTX, cid, modo="automatico", tamanho=5, fontes=[fonte])
+    monkeypatch.setattr(cotacoes, "sondar_novidade",
+                        lambda item, ultima, fontes: _RespostaDaSonda(sonda.SIM))
+
+    def quebra(*a, **kw):
+        raise RuntimeError("trilha fora do ar")
+
+    monkeypatch.setattr(repo, "registrar_evento", quebra)
+    assert sorted(cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte])) == sorted([i1, i2])
