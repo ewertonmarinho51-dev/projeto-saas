@@ -106,6 +106,14 @@ def rotas() -> APIRouter:
         if linha.get("estado") == "complete":
             raise ErroApi(409, "ITEM_COMPLETE",
                           "Item concluído: reabra o item, com o motivo, antes de mudar a cesta.")
+        # A referência também: deste item e visível para este token. A de
+        # outro item, ou de outro município (contrato FL11), é recurso
+        # invisível — 404, nunca a regra de domínio (422).
+        da_referencia = rest.requisitar(eu.token, "GET", "pesquisa_preco_referencias", params={
+            "select": "id", "id": f"eq.{referencia_id}", "item_id": f"eq.{item_id}",
+            "limit": "1"})
+        if da_referencia.status != 200 or not da_referencia.dados:
+            raise ErroApi(404, "NOT_FOUND", "Recurso não encontrado")
 
         ctx = cotacoes.Contexto(auth_user_id=eu.auth_user_id, secretaria_id=eu.secretaria_id)
         with sessao_da_requisicao(eu.token, eu.tenant_id):

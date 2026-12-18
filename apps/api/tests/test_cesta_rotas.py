@@ -41,6 +41,7 @@ def banco():
     b = PostgrestFalso()
     b.responder("GET", "pesquisa_preco_itens", 200,
                 [{"id": I, "estado": "review", "pesquisa": {"auth_user_id": USUARIO_A}}])
+    b.responder("GET", "pesquisa_preco_referencias", 200, [{"id": R}])
     return b
 
 
@@ -109,6 +110,16 @@ def test_item_fora_do_acesso_e_404_sem_tocar_o_dominio(api, emissor, banco, domi
     banco.responder("GET", "pesquisa_preco_itens", 200, [])
     r = api.patch(URL, headers=_h(emissor), json={"incluir": False})
     assert r.status_code == 404
+    assert dominio.chamadas == []
+
+
+def test_referencia_de_outro_item_ou_ente_e_404_sem_tocar_o_dominio(api, emissor, banco, dominio):
+    """Contrato FL11: a referência invisível (outro item, outro município)
+    é 404, não a regra de domínio (422)."""
+    banco.respostas[("GET", "pesquisa_preco_referencias")] = []
+    banco.responder("GET", "pesquisa_preco_referencias", 200, [])
+    r = api.patch(URL, headers=_h(emissor), json={"incluir": True, "motivo": "x"})
+    assert r.status_code == 404 and r.json()["code"] == "NOT_FOUND"
     assert dominio.chamadas == []
 
 

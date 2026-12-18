@@ -384,3 +384,28 @@ def test_fl08_estrato_externo_sem_suporte_retem_a_inclusao():
     assert d["estratos"]["limitacao"] == "composição externa fixada"
     completo = sombra.diagnosticar(refs, composicao_externa={FONTE.id: 1})
     assert not completo["sem_suporte"] and completo["decisao_inclusoes"] == "incluir"
+
+
+def test_fl06_lote_para_na_cotacao_arquivada_sem_escrever_na_trilha(monkeypatch):
+    from src.precos import cotacoes
+    from src.precos import repositorio as repo
+    from tests.cotacoes_apoio import ligar_banco_falso
+    from tests.test_cotacoes_g2_servico import CTX, ITEM, _fonte
+
+    ligar_banco_falso(monkeypatch)
+    cid = str(cotacoes.criar_cotacao(CTX, {"nome": "FL06 lote"})["id"])
+    ids = [str(cotacoes.salvar_item(CTX, cid, ITEM)["id"]) for _ in range(2)]
+    base = _fonte()
+
+    class ArquivaNoMeio:
+        fonte = base.fonte
+
+        def pesquisar(self, consulta):
+            cotacoes.arquivar(CTX, cid)
+            return base.pesquisar(consulta)
+
+    with pytest.raises(cotacoes.CotacaoImutavel):
+        cotacoes.pesquisar_em_lote(CTX, cid, modo="automatico", item_ids=ids, tamanho=2,
+                                   fontes=[ArquivaNoMeio()])
+    assert repo.buscas_da_pesquisa(cid) == []
+    assert all(repo.listar_referencias(i) == [] for i in ids)

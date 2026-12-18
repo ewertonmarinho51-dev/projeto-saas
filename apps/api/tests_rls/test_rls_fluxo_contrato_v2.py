@@ -408,10 +408,18 @@ def test_fl16_inclusao_manual_de_estimado_com_resultado_zero(pilha):
 def test_fl17_if_match_obsoleto(pilha):
     api = _api(pilha)
     pid, item, candidata, revisao = _item_em_revisao(pilha)
+    # outra pessoa (o administrador) muda a cesta antes: a revisão lida fica velha
+    tirada = _sql(pilha, "select id::text from public.pesquisa_preco_referencias where item_id = %s "
+                         "and status = 'selected' order by id_externo limit 1", (item,), um=True)[0]
+    primeira = _patch(api, pilha.contas["admin_a"], pid, item, tirada, if_match=f'"{revisao}"',
+                      incluir=False)
+    assert primeira.status_code == 200, primeira.text
+    assert primeira.json()["revisao"] > revisao
     antes = _efeitos(pilha, pid)
-    r = _patch(api, pilha.contas["a1"], pid, item, candidata, if_match=f'"{revisao - 1}"')
+    r = _patch(api, pilha.contas["a1"], pid, item, candidata, if_match=f'"{revisao}"')
     obtido = {"http": r.status_code, "efeitos_oficiais": _diferencas(antes, _efeitos(pilha, pid))}
-    _gravar("FL17", obtido, "pilha: PATCH /referencias/{id} com If-Match de revisão anterior")
+    _gravar("FL17", obtido, "pilha: PATCH /referencias/{id} com If-Match da revisão lida antes "
+                            "da mudança do administrador")
     assert r.status_code == 409 and obtido["efeitos_oficiais"] == 0
 
 

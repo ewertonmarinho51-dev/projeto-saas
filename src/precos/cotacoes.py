@@ -1534,6 +1534,10 @@ def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
             return pesquisar_item(ctx, cotacao_id, str(item["id"]),
                                   modo=modo, sincronizar=False,
                                   cotacao=cotacao, **opcoes)
+        except CotacaoImutavel:
+            # arquivada ou aplicada no meio do lote: o lote PARA, e nada vai
+            # para a trilha da cotação que já não aceita escrita (FL06)
+            raise
         except (ErroCotacao, db.ErroBanco, estados.TransicaoInvalida) as exc:
             falha = ResultadoPesquisa(
                 item_id=str(item["id"]), modo=modo,
