@@ -431,6 +431,15 @@ def _fl(c, log):
         d = sombra.diagnosticar(novas, fixadas=humanas)
         obtido = {"preservadas": len(d["humanas_preservadas"]),
                   "adicoes": len(d["inclusoes_novas"])}
+    elif cen == "estrato_externo_material_ausente_apos_busca":
+        # composição externa fixada ANTES do preço: dois estratos essenciais;
+        # a busca só trouxe observações do primeiro
+        refs = [_ref(f"e{i}", ITEM_CONTROLE, v) for i, v in enumerate(("10", "10.2", "9.9", "10.1"))]
+        for r in refs:
+            r.valor_unitario_normalizado = r.valor_unitario_original
+        d = sombra.diagnosticar(refs, composicao_externa={FONTE_PRECOS.id: 1, "pncp": 1},
+                                texto_item=ITEM_CONTROLE)
+        obtido = {"sem_suporte": d["sem_suporte"], "apta": d["decisao_inclusoes"] == "incluir"}
     elif cen == "amostra_com_cinco_precos_sem_calibrador":
         refs = [_ref(f"a{i}", ITEM_CONTROLE, v) for i, v in
                 enumerate(("9.8", "10", "10.2", "10.1", "9.9"))]
@@ -455,7 +464,22 @@ def _fl(c, log):
     return obtido
 
 
-def rodar_cenarios(pacote: Path, saida: Path) -> list[str]:
+def _da_pilha(arquivo: Path | None, saida: Path) -> dict:
+    """Os FL que só a pilha real alcança (job `api-rls`): o obtido de cada um,
+    copiado com a camada atingida para `logs/fluxo_pilha.txt`."""
+    if arquivo is None or not arquivo.exists():
+        return {}
+    log = Log(saida, "fluxo_pilha.txt")
+    vistos = {}
+    for linha in _jsonl(arquivo):
+        log.caso(linha["id"], linha.get("camada", "pilha"), linha.get("detalhe", {}), linha["obtido"])
+        vistos[linha["id"]] = linha["obtido"]
+    log.fechar()
+    return {"obtidos": vistos, "rel": log.rel}
+
+
+def rodar_cenarios(pacote: Path, saida: Path, fl_pilha: Path | None = None) -> list[str]:
+    pilha = _da_pilha(fl_pilha, saida)
     logs = {k: Log(saida, f"{k}.txt") for k in ("origem", "apresentacao", "identidade",
                                                  "sonda", "cv", "fluxo")}
     linhas, fora = [], []
@@ -480,6 +504,10 @@ def rodar_cenarios(pacote: Path, saida: Path) -> list[str]:
                 logs["fluxo"].caso(i, "erro do adaptador", c["entrada"],
                                    f"{type(exc).__name__}: {exc}")
                 o, lg = None, None
+            if o is None and i in pilha.get("obtidos", {}):
+                o, lg = pilha["obtidos"][i], None
+                linhas.append({"id": i, "obtido": o, "prova": pilha["rel"]})
+                continue
             if o is None:
                 fora.append(i)
                 continue
@@ -559,6 +587,8 @@ def main() -> int:
     ap.add_argument("--saida", type=Path, required=True)
     ap.add_argument("--sha-base", required=True)
     ap.add_argument("--provas-pytest", type=Path, default=None)
+    ap.add_argument("--fl-pilha", type=Path, default=None,
+                    help="JSONL dos FL gravado pelo job api-rls (GOVCONECT_FL_SAIDA)")
     args = ap.parse_args()
     saida = args.saida.resolve()
     if saida.is_relative_to(args.pacote.resolve()):
@@ -571,14 +601,16 @@ def main() -> int:
     sujo = subprocess.run(["git", "status", "--porcelain", "--", "src", "tests"], cwd=RAIZ,
                           capture_output=True, text=True).stdout.strip()
     rodar_pares(args.pacote, saida)
-    fora = rodar_cenarios(args.pacote, saida)
+    fora = rodar_cenarios(args.pacote, saida, args.fl_pilha)
     rodar_selecao(args.pacote, saida)
     rodar_originais(args.pacote, saida, args.provas_pytest or saida / "nao-existe")
     meta = {"sha_base": args.sha_base, "sha_candidato": sha,
             "arvore_suja": bool(sujo), "versao_politica": VERSAO_POLITICA,
             "comando": " ".join([sys.executable, *sys.argv]),
             "ambiente": f"{platform.platform()} · Python {platform.python_version()} · "
-                        "sem banco descartável (PostgreSQL ausente) · sem rede",
+                        + ("FL da pilha real do CI (job api-rls): " + str(args.fl_pilha)
+                         if args.fl_pilha else
+                         "sem banco descartável (PostgreSQL ausente)") + " · sem rede",
             "inicio_utc": inicio, "fim_utc": datetime.now(timezone.utc).isoformat(),
             "duracao_s": round(time.monotonic() - t0, 1),
             "cenarios_nao_executados": fora, "producao": False}

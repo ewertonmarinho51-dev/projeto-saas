@@ -852,6 +852,12 @@ def proposta_apta(item: dict) -> bool:
         return False
     if item.get("preco_estimado") in (None, ""):
         return False
+    # Fonte que falhou na última busca deixa a proposta PARCIAL: pode estar
+    # certa, mas o aceite em lote não a confirma sem pessoa (contrato FL01).
+    from .fontes import Desfecho
+
+    if any(str(d) == Desfecho.FALHA.value for d in (item.get("desfechos") or {}).values()):
+        return False
     gravado = item.get("estatisticas")
     if not isinstance(gravado, dict):
         gravado = {"pendencias": item.get("pendencias"),
@@ -1043,6 +1049,16 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             break
         if ampliada.elegiveis(piso_auto) >= coleta.elegiveis(piso_auto):
             coleta, termos = ampliada, proximos
+    # A cotação pode ter sido arquivada ENQUANTO as fontes respondiam: nada
+    # do que veio é gravado (contrato FL06). O item, que já estava buscando,
+    # sai por ERRO com o motivo; referência, preço, cesta e trilha da busca
+    # ficam como estavam.
+    try:
+        _exigir_editavel(repo.obter_pesquisa(cotacao_id))
+    except CotacaoImutavel:
+        repo.mover_item(item_id, EstadoItem.ERRO, EstadoItem.BUSCANDO,
+                        erro="cotação arquivada ou aplicada durante a busca; nada gravado")
+        raise
     resultado = ResultadoPesquisa(
         item_id=item_id, modo=modo, diagnostico="", brutas=coleta.brutas,
         unicas=coleta.unicas,
@@ -1518,6 +1534,10 @@ def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
             return pesquisar_item(ctx, cotacao_id, str(item["id"]),
                                   modo=modo, sincronizar=False,
                                   cotacao=cotacao, **opcoes)
+        except CotacaoImutavel:
+            # arquivada ou aplicada no meio do lote: o lote PARA, e nada vai
+            # para a trilha da cotação que já não aceita escrita (FL06)
+            raise
         except (ErroCotacao, db.ErroBanco, estados.TransicaoInvalida) as exc:
             falha = ResultadoPesquisa(
                 item_id=str(item["id"]), modo=modo,
