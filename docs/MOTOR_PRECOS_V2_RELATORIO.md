@@ -106,3 +106,25 @@ Base corrigida separada do algoritmo novo: **não executado** como rota própria
 - **Evidência científica:** insuficiente para trocar o algoritmo oficial. Não há medição em cotação real nem validação externa por cesta, e a confiança numérica fica indisponível de propósito.
 - **Riscos remanescentes:** a barreira de apresentação com política `indefinida` manda para revisão mais itens de embalagem do que antes (efeito esperado). A sonda estruturada faz mais consultas por item quando a flag paginada for ligada.
 - **Implantação:** fora desta execução.
+
+## Atualização de 18/12/2026: cenários de fluxo (FL) executados
+
+Os 15 FL que faltavam rodam agora na pilha real do CI, no job `api-rls`: Postgres com o schema inteiro (até a 0066), GoTrue, PostgREST, as rotas da API, `processar_job` e Celery + Redis. Usam dois entes, um dono, um leitor, um administrador e uma conta de outro município. Só as fontes externas são canais de ensaio. A prova está em `apps/api/tests_rls/test_rls_fluxo_contrato_v2.py`. O obtido sai no artefato `fl-contrato-v2` e entra na conferência com `conferir.py --fl-pilha`. O FL08 roda no adaptador, na sombra com composição externa.
+
+**Resultado:** 92/92 cenários executados e conformes. O verificador acusa 64 divergências, todas dos casos originais "sem prova de aceite no ensaio"; antes eram 65.
+
+Os cenários acharam seis defeitos. Todos foram corrigidos e cada correção tem prova que falha sem ela (mutação conferida):
+
+| Cenário | Defeito medido | Correção |
+|---|---|---|
+| FL01 | A proposta ficava "apta" com o PNCP em falha, e o "Concluir cotação" a aceitaria em lote. | `proposta_apta` recusa quando há fonte em falha. A API passa a ler `desfechos`. |
+| FL06 | Cotação arquivada durante a busca recebia referências e preço. | `pesquisar_item` confere de novo antes de gravar. O item sai por ERRO com o motivo. |
+| FL06 (pilha) | O lote transformava a imutabilidade em `busca_falhou` (3 eventos na cotação arquivada), e o job terminava `succeeded`. | O lote para, e o job falha com `IMMUTABLE`. |
+| FL08 | A sombra não aceitava composição externa. | Aceita pesos por fonte. Estrato sem observação fica `sem_suporte`, e a inclusão é retida. |
+| FL11 | A referência de outro ente, usada pelo próprio item, devolvia 422. | A rota confere referência do item e visível: 404. |
+| FL15 (revogação) | O worker não conferia a conta: o RLS só olha o token. | O worker confere `usuarios.ativo` a cada aviso. Se a conta foi revogada, o job falha com `ACCOUNT_REVOKED` sem gravar. |
+
+**Limites:**
+- A revogação é conferida a cada aviso ou fatia do lote, não a cada item.
+- No FL06 existe uma janela de milissegundos entre a nova conferência e a gravação. Fechá-la pede um gatilho no banco, que não foi feito.
+- O FL12 compara os bytes do artefato guardado no depósito em memória da prova (em produção é o Redis) e o hash registrado em `pesquisa_preco_emissoes`.
