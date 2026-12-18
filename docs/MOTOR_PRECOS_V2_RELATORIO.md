@@ -128,3 +128,15 @@ Os cenários acharam seis defeitos. Todos foram corrigidos e cada correção tem
 - A revogação é conferida a cada aviso ou fatia do lote, não a cada item.
 - No FL06 existe uma janela de milissegundos entre a nova conferência e a gravação. Fechá-la pede um gatilho no banco, que não foi feito.
 - O FL12 compara os bytes do artefato guardado no depósito em memória da prova (em produção é o Redis) e o hash registrado em `pesquisa_preco_emissoes`.
+
+## Atualização de 18/12/2026 (noite): em produção, 0066 aplicada e flags ligadas
+
+- **Versão:** `sha-699e9c9bdb11`, com o #263. Foi validada com uma cotação real de teste de três itens, arquivada no fim:
+  - o Compras.gov falhou na primeira passada e respondeu na segunda;
+  - só o item sem fonte em falha ficou apto;
+  - o arquivamento não gravou nada além do próprio evento.
+- **Flags ligadas** (`config_app`, 23:21–23:30 UTC): `precos_motor_sombra`, `precos_sonda_desconhecido_reabre`, `precos_busca_indice_novos` e `precos_sonda_paginada`. Para desligar uma, basta pôr `off` na linha dela; o efeito vem em até 60 s.
+- **0066:** aplicada pelo ritual, com custo medido antes e conferência por comportamento. O cabeçalho do arquivo traz os números.
+- **Sombra conferida:** o diagnóstico foi gravado em `payload.sombra` de `busca_concluida` nos três itens, e o resultado oficial ficou idêntico.
+- **Sonda paginada conferida:** a nova coleta chamou `rpc/precos_pncp_mudancas_pagina` (200) e não reabriu nenhum item, porque não havia novidade.
+- **Lacuna de observabilidade:** o resultado da sonda (`item["_sonda"]`) fica só em memória e não chega à trilha, embora o comentário do código diga que chega. Hoje, o que prova que a sonda rodou são os logs da API do banco.
