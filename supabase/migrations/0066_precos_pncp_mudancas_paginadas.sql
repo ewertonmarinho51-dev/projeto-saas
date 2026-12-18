@@ -26,8 +26,22 @@
 --   drop function if exists public.precos_pncp_mudancas_pagina(
 --     text[], timestamptz, timestamptz, text, text, date, date, integer);
 --
--- Ensaio: SÓ em banco descartável (`scripts/ensaio_local.py`). Não aplicada
--- em produção por este pacote.
+-- Ensaio: schema real na pilha do CI (job api-rls, verde no 699e9c9). Sem
+-- projeto Supabase descartável: criar branch tem custo e não foi autorizado.
+--
+-- ESTADO: APLICADA EM PRODUÇÃO em 18/12/2026, ~23:29 UTC, como
+-- `m0066_precos_pncp_mudancas_paginadas`, a pedido do dono ("Aplicar e
+-- ligar"). A conferência do bloco final passou. Antes/depois: funções em
+-- public 193 → 194; grants de tabela em public 882 → 882 (inalterados).
+-- Comportamento conferido como `authenticated` (statement_timeout 8 s):
+-- página de 20 com `continua` e cursor; a 2ª página pelo cursor não repete
+-- nenhuma linha; `anon` recebe insufficient_privilege.
+-- Custo medido antes de aplicar (mesma consulta, janela inteira desde
+-- 15/12, ~1,06 mi de linhas com visivel_em): termo comum 105 ms; termo raro
+-- (varre a janela toda) 1,5 s. Escala com o tamanho da janela; a sonda usa a
+-- janela desde a última busca do item.
+-- Flags ligadas na sequência: precos_busca_indice_novos e
+-- precos_sonda_paginada (23:30 UTC).
 
 create or replace function public.precos_pncp_mudancas_pagina(
   p_termos text[],
