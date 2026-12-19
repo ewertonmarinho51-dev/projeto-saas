@@ -2202,12 +2202,13 @@ def sinal_disco_local(caminho: str = "/", minimo_gb: float = 1.0,
 
 
 # Disco do banco que o dono autorizou (03/12/2026: 24 GB; 08/12/2026: 40 GB,
-# com o banco a 20,3 GB e a pausa a 1h dali; o plano Pro inclui 8 GB e o
-# excedente é cobrado por GB-mês). A pausa vem a 85% disto (34 GB). O script de
+# com o banco a 20,3 GB e a pausa a 1h dali; 19/12/2026: 90 GB, com a carga
+# parada desde 17/12 na pausa de 34 GB; o plano Pro inclui 8 GB e o
+# excedente é cobrado por GB-mês). A pausa vem a 85% disto (76,5 GB). O script de
 # implantação passa o mesmo valor; este padrão existe para que nenhum caminho
 # (rodada manual, `uma-vez`, contêiner recriado sem o script) volte aos 8 GB —
 # foi o que fez o alerta de 03/12 ler "pausa a 6,8 GB".
-LIMITE_DISCO_PADRAO_GB = 40.0
+LIMITE_DISCO_PADRAO_GB = 90.0
 
 
 @dataclass
