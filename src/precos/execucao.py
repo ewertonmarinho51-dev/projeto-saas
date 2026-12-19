@@ -532,8 +532,9 @@ def pesquisar_item(item: dict, fontes: list[FontePesquisaPreco], *,
         # retidas pela triagem (com o motivo técnico); o resto fica contado
         manter = ({id(r) for r in cesta.selecionadas}
                   | {id(r) for r in cesta.em_revisao_cv}
-                  | {id(r) for r in cesta.excedentes[:politica.reserva]}
-                  | {id(r) for r in cesta.retidas})
+                  | {id(r) for r in (cesta.excedentes
+                                     + cesta.atributo_confirmado)[:politica.reserva]}
+                  | {id(r) for r in estatistica.retidas_a_gravar(cesta, politica)})
         resultado.referencias = [par for par in ranqueadas
                                  if id(par[0]) in manter]
     resultado.estimativa = estatistica.estimar(

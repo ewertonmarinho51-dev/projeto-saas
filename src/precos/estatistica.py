@@ -360,6 +360,12 @@ class Cesta:
     # divergentes, conversão sem decisão do pedido). Candidatas à revisão
     # do servidor, nunca da cesta automática.
     em_revisao_prova: list[Referencia] = field(default_factory=list)
+    # As de `retidas` que saíram pela barreira por atributo: no automático
+    # só uma amostra é gravada (`retidas_a_gravar`); o resto fica contado.
+    barradas_atributo: list[Referencia] = field(default_factory=list)
+    # Abaixo do piso de semelhança, mas com o atributo que define o
+    # produto PROVADO (`atributos.confirmado`): vão para o servidor.
+    atributo_confirmado: list[Referencia] = field(default_factory=list)
 
     @property
     def valores(self) -> list[Decimal]:
@@ -418,6 +424,9 @@ class PoliticaAmostraAutomatica:
     # Compras.gov; o manual continua pedindo 500
     limite_por_grupo: int = 100
     reserva: int = 10
+    # barradas por atributo gravadas por item, para cada desfecho
+    # (rejeitada | revisão). 19/12/2026: um item de grampo gravava ~150.
+    barradas_por_desfecho: int = 10
     # Maior teto que uma versão desta política já teve. A EMISSÃO e o
     # aviso de integridade perguntam por ele, não pelo teto de hoje: cesta
     # de 6 a 15 formada sob a .3 é histórico legítimo e continua emitível;
@@ -659,6 +668,11 @@ def selecionar_cesta(
                 f"comparabilidade {comparabilidade.percentual}% abaixo do "
                 f"piso automático — disponível para inclusão manual")
             cesta.descartadas.append(referencia)
+            provado = _atributo_provado(texto_item, referencia)
+            if provado:
+                referencia.com_motivo(f"mesma {provado} do item; a redação "
+                                      "da fonte difere — confira e inclua")
+                cesta.atributo_confirmado.append(referencia)
             continue
         elegiveis.append((referencia, comparabilidade))
 
@@ -703,6 +717,42 @@ def selecionar_cesta(
         cesta.motivos.append(
             "nenhuma referência atingiu a comparabilidade mínima")
     return cesta
+
+
+def _atributo_provado(texto_item: str, referencia: Referencia) -> str:
+    from . import atributos
+
+    return (atributos.confirmado(texto_item, referencia.descricao_original)
+            if texto_item else "")
+
+
+def retidas_a_gravar(cesta: Cesta, politica: PoliticaAmostraAutomatica,
+                     ja_gravadas: set[tuple[str, str]] = frozenset()
+                     ) -> list[Referencia]:
+    """
+    As retidas que a cotação automática grava. Todas, menos as barradas por
+    atributo, que entram por amostra (`barradas_por_desfecho`, na ordem da
+    comparabilidade): centenas de grampos de outra bitola não ajudam a
+    revisão. A que JÁ tem linha no item é sempre regravada, para o status
+    antigo não sobreviver, e ocupa a amostra; o total vai para a trilha.
+    """
+    barradas = {id(r) for r in cesta.barradas_atributo}
+
+    def gravada(r: Referencia) -> bool:
+        return (r.fonte.id, r.id_externo) in ja_gravadas
+
+    vagas: dict = {}
+    for r in cesta.barradas_atributo:
+        vagas.setdefault(r.status, politica.barradas_por_desfecho)
+        vagas[r.status] -= gravada(r)
+    saida = []
+    for r in cesta.retidas:
+        if id(r) in barradas and not gravada(r):
+            if vagas[r.status] <= 0:
+                continue
+            vagas[r.status] -= 1
+        saida.append(r)
+    return saida
 
 
 def _rodizio_por_fonte(elegiveis):
@@ -803,8 +853,9 @@ def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str):
     """
     Tira da disputa o que a própria descrição da fonte mostra ser outro
     produto (rejeitada) ou não permite conferir (revisão). As duas ficam
-    em `retidas` — GRAVADAS com o motivo, para o servidor reincluir se
-    discordar. Nunca some referência.
+    em `retidas` com o motivo, para o servidor reincluir se discordar; a
+    cotação automática grava uma amostra e conta o resto na trilha
+    (`retidas_a_gravar`).
     """
     from . import atributos
 
@@ -821,6 +872,7 @@ def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str):
                              else StatusReferencia.REVISAO_MANUAL)
         referencia.com_motivo(atributos.motivo(achado))
         cesta.retidas.append(referencia)
+        cesta.barradas_atributo.append(referencia)
     return seguem
 
 
