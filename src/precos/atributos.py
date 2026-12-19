@@ -246,9 +246,11 @@ def _caneta(item: str, ref: str) -> Conflito | None:
 # saíram a R$ 3,80 com referências de grampo 26/6 — a bitola é o que faz o
 # grampo servir no grampeador, e ninguém a confrontava. Bitola é
 # "série / perna" (26/6, 9/14, 106/6, 106/06); datas (15/12/2026) ficam de
-# fora pelos limites. O catálogo às vezes escreve "TAMANHO: 26,6".
+# fora pelos limites. O catálogo às vezes escreve "TAMANHO: 26,6" — série
+# de dois dígitos ou mais; "TAMANHO: 2,7" e "11,5 X 0,7 X 14 MM" são
+# medidas em milímetro, não bitola.
 _BITOLA = re.compile(r"(?<![\d/.,])(\d{1,3})\s*/\s*(\d{1,2})(?![\d/])")
-_BITOLA_TAMANHO = re.compile(r"\bTAMANHO\s*:?\s*(\d{1,3}),(\d{1,2})(?![\d/]|,\d)")
+_BITOLA_TAMANHO = re.compile(r"\bTAMANHO\s*:?\s*(\d{2,3}),(\d{1,2})(?![\d/]|,\d|\s*(?:X|×|MM|CM)\b)")
 
 
 def _bitolas(texto: str) -> set[str]:
@@ -270,6 +272,22 @@ def _grampo(item: str, ref: str) -> Conflito | None:
                         f"grampo {', '.join(sorted(da_ref))}; o item pede "
                         f"{', '.join(sorted(pedidas))}")
     return None
+
+
+def confirmado(texto_item: str, descricao_referencia: str) -> str:
+    """
+    O atributo que DEFINE o produto, quando a fonte prova o mesmo do item
+    (hoje, a bitola do grampo); "" se não há prova. Serve à revisão: a
+    referência com a bitola exata e redação longa fica abaixo do piso de
+    semelhança, e o servidor precisa vê-la. Nunca põe nada na cesta.
+    """
+    item, ref = _norm(texto_item), _norm(descricao_referencia)
+    grampo = {"GRAMPO", "GRAMPOS"}
+    if not (grampo & _palavras(item)) or \
+            (re.findall(r"[A-Z]+", ref) or [""])[0] not in grampo:
+        return ""
+    iguais = _bitolas(item) & _bitolas(ref)
+    return f"bitola {', '.join(sorted(iguais))}" if iguais else ""
 
 
 # ---------------------------------------------------------------------------
