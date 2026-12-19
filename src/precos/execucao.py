@@ -433,7 +433,9 @@ def pesquisar_item(item: dict, fontes: list[FontePesquisaPreco], *,
                    piso: Decimal | None = None,
                    motor_semantico=None, termos_locais: bool = False,
                    regras: str = estatistica.REGRAS_MEDIA_PADRAO,
-                   politica=None, saneamento=None) -> ResultadoItem:
+                   politica=None, saneamento=None,
+                   ja_gravadas: set[tuple[str, str]] = frozenset()
+                   ) -> ResultadoItem:
     """
     O pipeline de um item, do zero à estimativa.
 
@@ -446,6 +448,10 @@ def pesquisar_item(item: dict, fontes: list[FontePesquisaPreco], *,
     dentro do seu próprio `try`, e uma exceção vira ocorrência
     registrada — a pesquisa segue com as demais fontes. Só se TODAS
     falharem o item vai para `error`.
+
+    `ja_gravadas`: (fonte, id externo) das referências que o item já tem.
+    A barrada por atributo que estiver ali volta no resultado mesmo fora
+    da amostra, para o status antigo ser reescrito.
     """
     filtros = filtros or {}
     inicio = time.monotonic()
@@ -534,7 +540,8 @@ def pesquisar_item(item: dict, fontes: list[FontePesquisaPreco], *,
                   | {id(r) for r in cesta.em_revisao_cv}
                   | {id(r) for r in (cesta.excedentes
                                      + cesta.atributo_confirmado)[:politica.reserva]}
-                  | {id(r) for r in estatistica.retidas_a_gravar(cesta, politica)})
+                  | {id(r) for r in estatistica.retidas_a_gravar(
+                      cesta, politica, ja_gravadas)})
         resultado.referencias = [par for par in ranqueadas
                                  if id(par[0]) in manter]
     resultado.estimativa = estatistica.estimar(
@@ -592,6 +599,12 @@ def executar_lote(pesquisa: dict, itens: list[dict],
             repositorio.mover_item(item_id, EstadoItem.BUSCANDO, estado_atual)
             por_id[item_id]["estado"] = EstadoItem.BUSCANDO.value
 
+            # só com a política de amostra há referência barrada que pode
+            # ficar de fora; sem ela, tudo é regravado
+            ja_gravadas = set() if politica is None else {
+                (str(r.get("fonte_id")), str(r.get("id_externo")))
+                for r in repositorio.listar_referencias(item_id)}
+
             resultado = pesquisar_item(
                 item, fontes, perfil=perfil, filtros=filtros,
                 motor_semantico=motor_semantico,
@@ -599,7 +612,8 @@ def executar_lote(pesquisa: dict, itens: list[dict],
                 # a regra com que a PESQUISA foi criada, não a de hoje
                 regras=str(pesquisa.get("versao_regras") or
                            estatistica.REGRAS_LEGADAS),
-                politica=politica, saneamento=saneamento)
+                politica=politica, saneamento=saneamento,
+                ja_gravadas=ja_gravadas)
 
             if resultado.falhou:
                 # `desfechos` e `erro` são gravados junto do estado: sem

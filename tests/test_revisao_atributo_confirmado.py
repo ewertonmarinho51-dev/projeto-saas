@@ -150,6 +150,36 @@ def test_caminho_de_execucao_usa_as_mesmas_regras():
     assert sum(i.startswith("errada") for i in ids) == POL.barradas_por_desfecho
 
 
+class _Repo:
+    """O item já tem, SELECIONADA, uma referência que a barreira recusa."""
+
+    def __init__(self):
+        self.linhas = {"errada40": "selected"}
+
+    def listar_referencias(self, item_id):
+        return [{"fonte_id": "pncp", "id_externo": i} for i in self.linhas]
+
+    def mover_item(self, *a, **k):
+        return {}
+
+    def registrar_referencias(self, item_id, pares):
+        self.linhas.update({r.id_externo: r.status.value for r, _ in pares})
+        return []
+
+    def registrar_estimativa(self, *a, **k):
+        return {}
+
+
+def test_lote_reclassifica_a_selecionada_que_a_barreira_recusou():
+    repositorio = _Repo()
+    execucao.executar_lote(
+        {"filtros": {}}, [{**ITEM, "id": "i1", "numero": 1, "estado": "pending"}],
+        [_Fonte()], repositorio, politica=POL, saneamento=POLITICA_PADRAO)
+    assert repositorio.linhas["errada40"] == "rejected"
+    assert sum(i.startswith("errada") for i in repositorio.linhas) == \
+        POL.barradas_por_desfecho
+
+
 @pytest.mark.parametrize("ref", [
     'Grampo material: metal, aplicação: concertina, tamanho: 2,7, tipo: "c" ',
     "Grampo Grampeador material: metal, tamanho: 11,5 x 0,7 x 14 mm, uso: grampeador",
