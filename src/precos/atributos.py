@@ -239,10 +239,95 @@ def _caneta(item: str, ref: str) -> Conflito | None:
     return None
 
 
+# ---------------------------------------------------------------------------
+# Grampo: bitola (26/6, 23/8, 24/10...)
+# ---------------------------------------------------------------------------
+# Cotação de 210 itens em produção (19/12/2026): grampo 23/8, 23/13 e 24/10
+# saíram a R$ 3,80 com referências de grampo 26/6 — a bitola é o que faz o
+# grampo servir no grampeador, e ninguém a confrontava. Bitola é
+# "série / perna" (26/6, 9/14, 106/6, 106/06); datas (15/12/2026) ficam de
+# fora pelos limites. O catálogo às vezes escreve "TAMANHO: 26,6".
+_BITOLA = re.compile(r"(?<![\d/.,])(\d{1,3})\s*/\s*(\d{1,2})(?![\d/])")
+_BITOLA_TAMANHO = re.compile(r"\bTAMANHO\s*:?\s*(\d{1,3}),(\d{1,2})(?![\d/]|,\d)")
+
+
+def _bitolas(texto: str) -> set[str]:
+    pares = _BITOLA.findall(texto) + _BITOLA_TAMANHO.findall(texto)
+    return {f"{int(a)}/{int(b)}" for a, b in pares}
+
+
+def _grampo(item: str, ref: str) -> Conflito | None:
+    pedidas = _bitolas(item)
+    if not pedidas:
+        return None
+    da_ref = _bitolas(ref)
+    if not da_ref:
+        return Conflito(AUSENTE, "bitola",
+                        f"a fonte não informa a bitola do grampo; o item "
+                        f"pede {', '.join(sorted(pedidas))}")
+    if not (da_ref & pedidas):
+        return Conflito(CONTRADIZ, "bitola",
+                        f"grampo {', '.join(sorted(da_ref))}; o item pede "
+                        f"{', '.join(sorted(pedidas))}")
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Bastão de cola quente: produto, espessura e venda por peso
+# ---------------------------------------------------------------------------
+# Mesma cotação: o bastão de cola quente fina (R$ 0,87 no processo) saiu a
+# R$ 25,55 com referências de PACOTE de 1 kg / 500 g cotadas por
+# "unidade", e com um "Bastão, Material: Madeira" na cesta.
+COLA_QUENTE = frozenset({"COLA", "SILICONE", "TERMOPLASTICO", "TERMOPLASTICA"})
+FINO = frozenset({"FINO", "FINA", "FINOS", "FINAS"})
+GROSSO = frozenset({"GROSSO", "GROSSA", "GROSSOS", "GROSSAS"})
+_PESO = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(KG|KGS|G|GR|GRS|GRAMAS|QUILOS?)\b")
+# um bastão avulso pesa de 10 a 40 g ("contendo até 10 g" é do bastão);
+# a partir de 100 g é pacote
+PESO_DE_PACOTE_G = 100
+
+
+def _peso_de_pacote(texto: str):
+    for numero, unidade in _PESO.findall(texto):
+        gramas = float(numero.replace(",", "."))
+        if unidade.startswith(("KG", "QUILO")):
+            gramas *= 1000
+        if gramas >= PESO_DE_PACOTE_G:
+            return numero, unidade
+    return None
+# o item que já fala em peso ou embalagem é comprado assim: não se decide
+VENDA_POR_EMBALAGEM = frozenset({"KG", "QUILO", "QUILOS", "GRAMAS", "PACOTE",
+                                 "PACOTES", "EMBALAGEM", "CAIXA", "PCT"})
+
+
+def _bastao(item: str, ref: str) -> Conflito | None:
+    palavras_item, palavras_ref = _palavras(item), _palavras(ref)
+    if not (COLA_QUENTE & palavras_item):
+        return None
+    if not (COLA_QUENTE & palavras_ref):
+        return Conflito(CONTRADIZ, "produto",
+                        "bastão sem cola/silicone na descrição da fonte; o "
+                        "item pede bastão de cola quente")
+    for pedido, outro, nome in ((FINO, GROSSO, "fino"), (GROSSO, FINO, "grosso")):
+        if pedido & palavras_item and outro & palavras_ref \
+                and not (pedido & palavras_ref):
+            return Conflito(CONTRADIZ, "espessura",
+                            f"bastão {'grosso' if nome == 'fino' else 'fino'}"
+                            f"; o item pede {nome}")
+    peso = _peso_de_pacote(ref)
+    if peso and not _PESO.search(item) and not (VENDA_POR_EMBALAGEM & palavras_item):
+        return Conflito(CONTRADIZ, "embalagem",
+                        f"a fonte vende por peso ({peso[0]} {peso[1].lower()})"
+                        f"; o item pede o bastão avulso")
+    return None
+
+
 # Produto (primeira palavra da descrição de catálogo da FONTE) → regra.
 # Só se aplica quando o item também nomeia o produto.
 REGRAS = {"PAPEL": _papel, "CLIPE": _clipe, "CLIPES": _clipe,
-          "CLIPS": _clipe, "GRAMPEADOR": _grampeador, "CANETA": _caneta}
+          "CLIPS": _clipe, "GRAMPEADOR": _grampeador, "CANETA": _caneta,
+          "GRAMPO": _grampo, "GRAMPOS": _grampo, "BASTAO": _bastao,
+          "BASTOES": _bastao}
 
 
 def conflito(texto_item: str, descricao_referencia: str) -> Conflito | None:
@@ -257,9 +342,12 @@ def conflito(texto_item: str, descricao_referencia: str) -> Conflito | None:
     regra = REGRAS.get(primeira)
     if regra is None:
         return None
-    produto = primeira.rstrip("S")
+    produto = {"BASTOES": "BASTAO"}.get(primeira, primeira.rstrip("S"))
     # palavra inteira: "PAPELÃO" de uma pasta não é o produto "PAPEL"
-    if not ({produto, produto + "S", produto + "ES"} & _palavras(item)):
+    nomes = {produto, produto + "S", produto + "ES"}
+    if produto == "BASTAO":
+        nomes.add("BASTOES")
+    if not (nomes & _palavras(item)):
         return None
     return regra(item, ref)
 
