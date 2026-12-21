@@ -601,6 +601,8 @@ class ResultadoPesquisa:
     politica: str = ""
     nao_gravadas: int = 0
     rebaixadas: int = 0
+    # barreira por atributo: quantas saíram e quantas foram gravadas
+    barradas_atributo: dict = field(default_factory=dict)
     # triagem pré-cesta (flag de saneamento): contagem, série e as retidas
     # com fundamento; vazio = sem saneamento, o comportamento anterior
     saneamento: dict = field(default_factory=dict)
@@ -1145,15 +1147,25 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             manter |= {id(r) for r in escolha.em_revisao_cv}
             reserva = escolha.excedentes[:politica.reserva]
             manter |= {id(r) for r in reserva}
-            # apresentação sem prova: o servidor decide. Dividem a MESMA
-            # reserva das excedentes (o teto do que se grava não cresce);
-            # o resto fica contado na trilha
+            # atributo do item provado mas redação distante, e apresentação
+            # sem prova: o servidor decide. Dividem a MESMA reserva das
+            # excedentes (o teto do que se grava não cresce); o resto fica
+            # contado na trilha
             sobra = max(0, politica.reserva - len(reserva))
-            manter |= {id(r) for r in escolha.em_revisao_prova[:sobra]}
+            para_revisao = escolha.atributo_confirmado + escolha.em_revisao_prova
+            manter |= {id(r) for r in para_revisao[:sobra]}
         # as retidas pela triagem são GRAVADAS, com o fundamento: é o que
-        # permite revisar e reincluir (nunca descarte silencioso)
-        manter |= {id(r) for r in escolha.retidas}
-        retidas_chaves = {(r.fonte.id, r.id_externo) for r in escolha.retidas}
+        # permite revisar e reincluir; das barradas por atributo, uma
+        # amostra (o total vai para a trilha)
+        retidas = (escolha.retidas if politica is None else
+                   estatistica.retidas_a_gravar(escolha, politica, set(existentes)))
+        manter |= {id(r) for r in retidas}
+        retidas_chaves = {(r.fonte.id, r.id_externo) for r in retidas}
+        if escolha.barradas_atributo:
+            resultado.barradas_atributo = {
+                "total": len(escolha.barradas_atributo),
+                "gravadas": len({id(r) for r in retidas}
+                                & {id(r) for r in escolha.barradas_atributo})}
         triagem_feita = escolha.triagem
     else:
         for referencia, _ in novas:
@@ -1327,6 +1339,8 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                  "politica": resultado.politica,
                  "nao_gravadas": resultado.nao_gravadas,
                  "rebaixadas": resultado.rebaixadas,
+                 **({"barradas_atributo": resultado.barradas_atributo}
+                    if resultado.barradas_atributo else {}),
                  **({"saneamento": resultado.saneamento}
                     if resultado.saneamento else {}),
                  **({"barreira_cv": resultado.barreira_cv}
