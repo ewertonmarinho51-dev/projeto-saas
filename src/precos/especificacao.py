@@ -353,13 +353,17 @@ def _dois_lados(valores, medidas, folga: Decimal) -> bool:
 
 def _rotuladas(texto: str) -> list[tuple[Decimal, bool]]:
     """"largura: 90, comprimento: 120" — os campos do catálogo."""
-    return [(_dec(n) * _MM.get(u, Decimal(1)), bool(u))
-            for _, n, u in _ROTULADA.findall(texto) if _dec(n) > 0]
+    # o catálogo e o texto livre repetem o mesmo campo: conta uma vez só
+    campos = {(rotulo, _dec(n) * _MM.get(u, Decimal(1)), bool(u))
+              for rotulo, n, u in _ROTULADA.findall(texto) if _dec(n) > 0}
+    return [(valor, un) for _, valor, un in sorted(campos)]
 
 
 def _soltas(texto: str) -> list[tuple[Decimal, bool]]:
     """Medidas de um valor só: (valor, unidade escrita?)."""
-    saida = [(_dec(n) * _MM[u], True) for n, u in _COM_UNIDADE.findall(texto)]
+    # o campo rotulado sai do texto antes: "largura: 76 mm" é UMA medida
+    livre = _ROTULADA.sub(" ; ", texto)
+    saida = [(_dec(n) * _MM[u], True) for n, u in _COM_UNIDADE.findall(livre)]
     return [(v, u) for v, u in saida if v > 0] + _rotuladas(texto)
 
 

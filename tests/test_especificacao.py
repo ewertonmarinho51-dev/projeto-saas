@@ -78,6 +78,11 @@ BARBANTE = "BARBANTE CRU - 8 FIOS. ESPECIFICAÇÃO: Barbante cru, torcido em 8 f
      CONTRADIZ, "medida"),
     (BLOCO, "Bloco Recado autoadesivo, largura: 76, comprimento: 102",
      CONTRADIZ, "medida"),
+    # com a unidade escrita, o campo não pode contar duas vezes
+    (BLOCO, "Bloco autoadesivo, largura: 76 mm, comprimento: 102 mm",
+     CONTRADIZ, "medida"),
+    (BLOCO, "Bloco autoadesivo, largura: 76 mm, comprimento: 102 mm. Largura: 76 mm",
+     CONTRADIZ, "medida"),
     (POUCH, "PLASTICO PARA PLASTIFICACAO; TAMANHO A3 (303X426MM); 125 MICRAS",
      CONTRADIZ, "espessura"),
     # número
@@ -114,6 +119,7 @@ def test_falso_real_e_barrado(item, ref, tipo, atributo):
     ("ENVELOPE BRANCO 260MMX360MM ESPECIFICAÇÃO:", "ENVELOPE SACO BRANCO 26X36CM"),
     (QUADRO, "Quadro Branco material: fórmica branca, largura: 90, comprimento: 120"),
     (BLOCO, "BLOCO DE NOTAS ADESIVAS REPOSICIONÁVEIS, tamanho minimo 76 76 mm"),
+    (BLOCO, "Bloco autoadesivo, largura: 76 mm, comprimento: 76 mm"),
     ("ALMOFADA PARA CARIMBO 12 x 9cm ESPECIFICAÇÃO: medindo aproximadamente 12 x 9",
      "Almofada Carimbo tamanho: nº 3, comprimento: 12, largura: 8"),
     ("ESPIRAL PARA ENCADERNAÇÃO 12MM ESPECIFICAÇÃO: plástico, pacote padrão",
