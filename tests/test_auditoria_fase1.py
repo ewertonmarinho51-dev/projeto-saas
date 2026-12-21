@@ -170,8 +170,9 @@ def test_formato_no_texto_livre_basta():
 def test_so_decide_quando_o_item_diz_o_atributo():
     # item sem formato não rejeita papel por formato
     assert atributos.conflito("PAPEL SULFITE", A3_12728225) is None
-    # "papelão" da pasta não é o produto "papel"
-    assert atributos.conflito(PASTA_AZ, A3_12728225) is None
+    # "papelão" da pasta não é o produto "papel": a regra do papel não se
+    # aplica, e a genérica diz que papel não é pasta
+    assert atributos.conflito(PASTA_AZ, A3_12728225).atributo == "produto"
     # pesquisar fio cirúrgico continua comparando com cirúrgico
     assert atributos.conflito("FIO DE SUTURA CIRÚRGICO",
                               "FIO DE SUTURA CIRÚRGICO AGULHADO") is None

@@ -348,14 +348,45 @@ REGRAS = {"PAPEL": _papel, "CLIPE": _clipe, "CLIPES": _clipe,
           "BASTOES": _bastao}
 
 
-def conflito(texto_item: str, descricao_referencia: str) -> Conflito | None:
-    """O atributo da referência contradiz o item, ou falta? `None` se não."""
+def conflito(texto_item: str, descricao_referencia: str, *,
+             unidade_item: str | None = None, unidade_fonte: str | None = None,
+             convertida: bool = False) -> Conflito | None:
+    """
+    O atributo da referência contradiz o item, ou falta? `None` se não.
+
+    Primeiro a regra própria do produto; sem conflito nela, a barreira
+    genérica (`especificacao`): tipo, medida, número, contagem e embalagem.
+    """
     item, ref = _norm(texto_item), _norm(descricao_referencia)
     if not item or not ref:
         return None
-    achado = _finalidade(item, ref)
-    if achado is not None:
+    achado = _finalidade(item, ref) or _por_produto(item, ref)
+    if achado is not None and achado.tipo == CONTRADIZ:
         return achado
+    from . import especificacao, unidades
+
+    generico = especificacao.avaliar(
+        item, ref, unidade_item=unidades.canonizar(unidade_item) or "",
+        unidade_fonte=unidades.canonizar(unidade_fonte) or "",
+        convertida=convertida)
+    if generico is not None and (achado is None or generico[0] == CONTRADIZ):
+        return Conflito(*generico)
+    return achado
+
+
+def conflito_da_referencia(texto_item: str, referencia) -> Conflito | None:
+    """`conflito` com a unidade do item e a da fonte (`Referencia`)."""
+    original = referencia.valor_unitario_original
+    normalizado = referencia.valor_unitario_normalizado
+    return conflito(
+        texto_item, referencia.descricao_original,
+        unidade_item=referencia.unidade_normalizada,
+        unidade_fonte=referencia.unidade_original,
+        convertida=(original is not None and normalizado is not None
+                    and original != normalizado))
+
+
+def _por_produto(item: str, ref: str) -> Conflito | None:
     primeira = (re.findall(r"[A-Z]+", ref) or [""])[0]
     regra = REGRAS.get(primeira)
     if regra is None:

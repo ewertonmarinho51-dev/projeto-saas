@@ -787,7 +787,7 @@ def _contradita(referencia, comparabilidade, texto_item: str) -> bool:
         return False
     from . import atributos
 
-    achado = atributos.conflito(texto_item, referencia.descricao_original)
+    achado = atributos.conflito_da_referencia(texto_item, referencia)
     return achado is not None and achado.tipo == atributos.CONTRADIZ
 
 
@@ -863,7 +863,7 @@ def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str):
         return ranqueadas
     seguem = []
     for referencia, comparabilidade in ranqueadas:
-        achado = atributos.conflito(texto_item, referencia.descricao_original)
+        achado = atributos.conflito_da_referencia(texto_item, referencia)
         if achado is None:
             seguem.append((referencia, comparabilidade))
             continue

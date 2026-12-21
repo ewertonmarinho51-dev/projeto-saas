@@ -1,0 +1,589 @@
+"""
+Barreira genérica de ESPECIFICAÇÃO — tipo, medida, número, contagem e
+embalagem de qualquer produto.
+
+`atributos` nasceu com regras por produto (papel, clipe, grampeador, caneta,
+grampo, bastão de cola). A cotação real de 210 itens (19/12/2026) mostrou
+que o mesmo defeito aparece em todos os outros:
+
+* tipo: "borracha ponteira" com borracha de amortecedor de carro; "tesoura
+  escolar" com conexão hidráulica de PVC; "pasta em L" com pasta catálogo;
+* medida: régua de 50 cm com régua de 30 cm; estilete de 18 mm com o de
+  9 mm; envelope 260 × 360 com 180 × 240 e 310 × 410;
+* número: colchete nº 6, nº 10 e nº 15 com a MESMA cesta, de nº 7 a nº 15;
+* contagem: pasta sanfonada de 12 divisórias com a de 31; pasta catálogo de
+  100 envelopes com a de 50;
+* embalagem: a resma de papel ofício a R$ 340,00, que é a CAIXA; a pasta AZ
+  a R$ 487,50, que é a caixa com 20.
+
+O confronto é determinístico, sem IA, sem rede e SEM PREÇO: só com o que as
+duas descrições e unidades dizem. A especificação do item é lida do NOME
+dele (antes de "ESPECIFICAÇÃO:", ou até a primeira vírgula) — é ali que o
+servidor escreve o que define o produto; o resto da redação costuma trazer
+faixas, mínimos e finalidades que não identificam nada.
+
+* a fonte informa e DIFERE → `contradiz` (fora da cesta, com os valores);
+* o item exige e a fonte NÃO informa → `ausente` (revisão do servidor);
+* o item não especifica → nada a decidir.
+
+Nenhuma regra aqui PÕE referência na cesta.
+"""
+
+from __future__ import annotations
+
+import re
+from decimal import Decimal
+
+CONTRADIZ = "contradiz"
+AUSENTE = "ausente"
+
+# (tipo, atributo, motivo) — `atributos` converte em `Conflito`
+Achado = tuple[str, str, str]
+
+# ---------------------------------------------------------------------------
+# Palavras
+# ---------------------------------------------------------------------------
+_VAZIAS = frozenset({
+    "DE", "DA", "DO", "DAS", "DOS", "PARA", "COM", "SEM", "EM", "NA", "NO",
+    "POR", "OU", "TIPO", "COR", "CORES", "MATERIAL", "MODELO", "MARCA",
+    "ESPECIFICACAO", "LOTE", "ITEM", "UNICO", "UNIDADE", "UND", "UNID",
+    "CATMAT", "CODIGO", "AQUISICAO", "NOVO", "NOVA"})
+# "MARCA" em "MARCA TEXTO" é o produto; a palavra só é vazia fora do começo
+# Adjetivo que não nomeia o TIPO do produto: tamanho, cor, acabamento e
+# embalagem. Aparece no nome do item e o catálogo escreve de outro jeito (ou
+# em outro campo); exigi-lo recusaria referência boa.
+_GENERICAS = frozenset({
+    "GRANDE", "PEQUENO", "PEQUENA", "MEDIO", "MEDIA", "FINO", "FINA",
+    "GROSSO", "GROSSA", "LARGO", "LARGA", "ESTREITO", "ESTREITA", "COMUM",
+    "SIMPLES", "PADRAO", "NORMAL", "ESPECIAL", "PROFISSIONAL", "UNIVERSAL",
+    "COLORIDO", "COLORIDA", "DIVERSAS", "DIVERSOS", "VARIADAS", "VARIADOS",
+    "SORTIDAS", "SORTIDOS", "BRANCO", "BRANCA", "PRETO", "PRETA", "AZUL",
+    "VERMELHO", "VERMELHA", "VERDE", "AMARELO", "AMARELA", "OURO", "ROSA",
+    "TRANSPARENTE", "CRISTAL", "INCOLOR", "NATURAL", "CRU", "LISO", "LISA",
+    "CAPA", "CORPO", "PLASTICO", "PLASTICA", "METAL", "METALICO",
+    "METALICA", "PACOTE", "PCT", "CAIXA", "ROLO", "RESMA", "FRASCO",
+    "EMBALAGEM", "CARTELA", "TAMANHO", "MEDINDO", "DIMENSAO", "DIMENSOES",
+    "FOLHA", "FOLHAS", "FLS", "FUROS", "UNIDADES", "PAPEL", "QUALIDADE",
+    "MESA", "PRESSAO", "ESCRITORIO", "OFICIO"})
+# nomes diferentes do mesmo produto
+_SINONIMOS = (
+    frozenset({"BALAO", "BEXIGA"}), frozenset({"ELASTICO", "LIGA"}),
+    frozenset({"MARCADOR", "PINCEL", "MARCA", "CANETA"}),
+    frozenset({"PRENDEDOR", "BINDER", "GRAMPOMOL"}),
+    frozenset({"CONTRACAPA", "CAPA"}), frozenset({"CLIPE", "CLIPS"}),
+    frozenset({"REFIL", "LAMINA", "CARGA"}), frozenset({"EVA", "EMBORRACHADO"}),
+    frozenset({"FITILHO", "BARBANTE"}), frozenset({"PILHA", "BATERIA"}),
+    frozenset({"FICHARIO", "PASTA"}), frozenset({"PERFURADOR", "FURADOR"}),
+)
+
+
+def singular(palavra: str) -> str:
+    if len(palavra) > 4:
+        for fim, troca in (("OES", "AO"), ("AES", "AO"), ("EIS", "EL"),
+                           ("AIS", "AL"), ("NS", "M")):
+            if palavra.endswith(fim):
+                return palavra[: -len(fim)] + troca
+        # "LAPIS", "PIRES": sem singular diferente
+        if palavra.endswith("S") and not palavra.endswith(("IS", "SS")):
+            return palavra[:-1]
+    return palavra
+
+
+def _raiz(palavra: str) -> str:
+    """Sem plural e sem a vogal de gênero: BRANCA/BRANCOS → BRANC."""
+    base = singular(palavra)
+    if base.startswith("AUTO") and len(base) > 8:
+        base = base[4:]          # AUTOADESIVO, AUTO-ADESIVO e ADESIVO
+    return base[:-1] if len(base) > 4 and base[-1] in "AOE" else base
+
+
+def _palavras(texto: str) -> list[str]:
+    return re.findall(r"[A-Z]+", texto.replace("E.V.A", "EVA"))
+
+
+def _tem(texto: str, raizes: set[str], palavra: str) -> bool:
+    """A palavra está no texto? O catálogo cola palavras quando quebra a
+    linha ("SUPERFICIALNIQUELADO"), por isso a raiz longa vale dentro."""
+    grupo = {palavra} | next((g for g in _SINONIMOS if singular(palavra) in g), set())
+    for p in grupo:
+        raiz = _raiz(p)
+        if raiz in raizes or (len(raiz) >= 6 and raiz in texto):
+            return True
+    return False
+
+
+def nome_do_item(item: str) -> str:
+    """O que vem antes de "ESPECIFICAÇÃO"; sem ela, até a 1ª vírgula."""
+    antes = re.split(r"\bESPECIFICAC(?:AO|OES)\b", item, maxsplit=1)
+    if len(antes) > 1 and antes[0].strip(" .:-"):
+        return antes[0]
+    return re.split(r"[,;:](?!\d)", item.strip(" .:-"), maxsplit=1)[0]
+
+
+def _cabeca(texto: str) -> str:
+    """O nome do produto: a primeira palavra que não é ruído."""
+    todas = [p for p in _palavras(texto) if len(p) > 2]
+    if todas and todas[0] == "MARCA":
+        return "MARCA"
+    return next((p for p in todas if p not in _VAZIAS), "")
+
+
+# ---------------------------------------------------------------------------
+# Tipo do produto
+# ---------------------------------------------------------------------------
+# Tipos que se excluem dentro do mesmo produto. Só decide quando o ITEM diz
+# um deles; a fonte que diz outro (e não diz o do item) é outro produto.
+_TIPOS: dict[str, dict[str, str]] = {
+    "PASTA": {
+        "em L": r"\b(?:EM |TIPO |FORMATO |MODELO )?L\b(?!\s*[:X)]|\s*\))",
+        "AZ": r"\bA\s?/?\s?Z\b", "catálogo": r"\bCATALO[GD]O\b",
+        "suspensa": r"\bSUSPENSA", "sanfonada": r"\bSANFONAD",
+        "com elástico": r"\bELASTIC", "zip": r"\bZIP",
+        "com grampo": r"\bGRAMPO\b", "de transporte": r"\bTRANSPORTE\b",
+        "com botão": r"\bBOTAO\b", "abrasiva": r"\bABRASIVA"},
+    "CADERNO": {"brochura": r"\bBROCHURA|\bBROCHURAO",
+                "espiral": r"\bESPIRAL|\bARAME|\bUNIVERSITARI"},
+    "EXTRATOR": {"piranha": r"\bPIRANHA", "espátula/alavanca": r"\bESPATULA|\bALAVANCA"},
+    "ORGANIZADOR": {"triplo": r"\bTRIPL|\b(?:3|TRES) (?:BANDEJAS|DIVISORIAS|ANDARES)",
+                    "duplo": r"\bDUPL", "simples": r"\bSIMPLES"},
+    "COLA": {"branca": r"\bCOLA BRANCA|\bCOR:? ?BRANCA|\bPVA\b",
+             "de silicone (pistola)": r"\bSILICONE|\bQUENTE", "de contato": r"\bCONTATO",
+             "de isopor": r"\bISOPOR", "de madeira": r"\bCOLA (?:DE|PARA) MADEIRA",
+             "de poliuretano": r"\bPU\b|\bPOLIURETAN", "de EVA": r"\bEVA\b|\bE\.V\.A",
+             "colorida": r"\bCOLORIDA|\bGLIT", "instantânea": r"\bINSTANTANEA",
+             "em bastão": r"\bBASTAO"},
+    "LIVRO": {"ata": r"\bATAS?\b", "de ponto": r"\bPONTO\b",
+              "de protocolo": r"\bPROTOCOLO"},
+    "PILHA": {"alcalina": r"\bALCALINA", "recarregável": r"\bRECARREGAVEL"
+              r"(?<!NAO RECARREGAVEL)", "comum": r"\bCOMUM\b"},
+    "TINTA": {"para carimbo": r"\bCARIMBO", "para pincel": r"\bPINCEL(?! CHATO)|\bMARCADOR",
+              "para tecido": r"\bTECIDO", "guache": r"\bGUACHE",
+              "para impressora": r"\bIMPRESSORA|\bCARTUCHO"},
+}
+# Estes tipos são o próprio produto: aparecer na fonte sem estar no item já
+# diz que é outro, ainda que ela também cite o do item (a pasta SANFONADA
+# "com fechamento por botão" não é a pasta envelope com botão).
+_TIPO_FORTE = {"PASTA": frozenset({"sanfonada", "catálogo", "AZ", "suspensa"})}
+# tamanho de pilha: o modelo É o produto
+_MODELO_PILHA = re.compile(r"(?<![A-Z0-9])(AAA|AA|C|D|9V|CR\s?-?\d{4})(?![A-Z0-9])")
+_NOME_DA_PILHA = {"PALITO": "AAA", "PEQUENA": "AA", "MEDIA": "C", "GRANDE": "D"}
+
+
+def _modelos_de_pilha(texto: str, *, campo: bool) -> set[str]:
+    if campo:
+        m = re.search(r"MODELO\s*:?\s*(AAA|AA|C|D)(?![A-Z0-9])", texto)
+        if m:
+            return {m.group(1)}
+    achados = {m for m in _MODELO_PILHA.findall(texto) if m not in ("C", "D") or
+               re.search(rf"(?:TIPO|MODELO|GRANDE|MEDIA|TAMANHO)\W*{m}\b", texto)}
+    if not achados:
+        achados = {v for k, v in _NOME_DA_PILHA.items()
+                   if re.search(rf"PILHA[^,;.]*\b{k}\b|TAMANHO\W*(?:PILHA\W*)?{k}\b", texto)}
+    return achados
+
+
+# O que a fonte vende é a PEÇA para o produto, não o produto: "TINTA PARA
+# PINCEL ATÔMICO", "PLÁSTICO PARA PASTA CATÁLOGO", "REFIL PARA CANETA".
+_PECAS = ("TINTA", "REFIL", "PLASTICO", "SACO", "SUPORTE", "LAMINA", "CARGA",
+          "PONTA", "ETIQUETA", "VISOR", "GRAMPO", "TAMPA", "CAPA", "ALMOFADA")
+_PECA_PARA = re.compile(rf"^\W*(?:LOTE\W*\d+\W*)?({'|'.join(_PECAS)})S?\s+(?:PARA|P/|DE)\s+"
+                        r"(?:[A-Z]+\s+){0,1}?([A-Z]+)")
+# uso especializado que muda o produto quando o item não o pede
+_USOS = {"CADERNO": ("CARTOGRAFIA", "DESENHO", "CALIGRAFIA"),
+         "TESOURA": ("TOSQUIA", "PODA", "CIRURG"),
+         "REGUA": ("BRAILLE", "ACO INOX"),
+         "BORRACHA": ("PONTEIRA", "AMORTECEDOR"),
+         "LANTERNA": ("CAPACETE",), "FITA": ("HOSPITALAR",)}
+
+
+def _outro_uso(cabeca: str, item: str, ref: str) -> Achado | None:
+    peca = _PECA_PARA.search(ref)
+    if peca and _raiz(peca.group(2)) == _raiz(cabeca) and \
+            _raiz(peca.group(1)) != _raiz(cabeca) and \
+            _raiz(peca.group(1)) not in {_raiz(p) for p in _palavras(item)}:
+        return (CONTRADIZ, "produto", f"a fonte vende {peca.group(1).lower()} para "
+                f"{cabeca.lower()}, não o produto")
+    for uso in _USOS.get(singular(cabeca), ()):
+        if uso in ref and uso not in item:
+            return (CONTRADIZ, "uso", f"{cabeca.lower()} de uso específico "
+                    f"({uso.lower()}), que o item não pede")
+    if singular(cabeca) == "FITA" and "TRANSPARENTE" in item:
+        for outra in ("CREPE", "KRAFT"):
+            if outra in ref and outra not in item and "TRANSPARENTE" not in ref:
+                return (CONTRADIZ, "tipo", f"fita {outra.lower()}; o item pede "
+                        "transparente")
+    return None
+
+
+def _tipo(item: str, nome: str, ref: str) -> Achado | None:
+    cabeca = _cabeca(nome)
+    if not cabeca:
+        return None
+    outro = _outro_uso(cabeca, item, ref)
+    if outro is not None:
+        return outro
+    raizes = {_raiz(p) for p in _palavras(ref)}
+    if not _tem(ref, raizes, cabeca):
+        da_fonte = _cabeca(ref)
+        do_item = {_raiz(p) for p in _palavras(item)}
+        # a fonte chama o produto por outro nome que o próprio item usa
+        # ("PLÁSTICO PARA PLASTIFICAÇÃO" no item "POUCH PLÁSTICO…")
+        if not da_fonte or _tem(item, do_item, da_fonte):
+            return None
+        return (AUSENTE, "produto",
+                f"a fonte descreve {da_fonte.lower()} e não cita "
+                f"{cabeca.lower()}, o produto do item")
+    produto = singular(cabeca)
+    tipos = _TIPOS.get(produto)
+    if tipos:
+        pedidos = {t for t, padrao in tipos.items() if re.search(padrao, nome)}
+        if pedidos:
+            da_ref = {t for t, padrao in tipos.items() if re.search(padrao, ref)}
+            fortes = (da_ref & _TIPO_FORTE.get(produto, frozenset())) - {
+                t for t, padrao in tipos.items() if re.search(padrao, item)}
+            if fortes:
+                return (CONTRADIZ, "tipo", f"{produto.lower()} "
+                        f"{'/'.join(sorted(fortes))}; o item pede "
+                        f"{'/'.join(sorted(pedidos))}")
+            if not (pedidos & da_ref):
+                pedido = "/".join(sorted(pedidos))
+                if da_ref:
+                    return (CONTRADIZ, "tipo", f"{produto.lower()} "
+                            f"{'/'.join(sorted(da_ref))}; o item pede {pedido}")
+                return (AUSENTE, "tipo", f"a fonte não diz o tipo; o item pede "
+                        f"{produto.lower()} {pedido}")
+    if produto == "PILHA":
+        pedidos = _modelos_de_pilha(nome, campo=False)
+        da_ref = _modelos_de_pilha(ref, campo=True)
+        if pedidos and da_ref and not (pedidos & da_ref):
+            return (CONTRADIZ, "modelo", f"pilha {'/'.join(sorted(da_ref))}; o "
+                    f"item pede {'/'.join(sorted(pedidos))}")
+    if tipos and pedidos:
+        return None
+    # A segunda palavra do nome é o que separa "BORRACHA PONTEIRA" de
+    # "BORRACHA AMORTECEDOR" e "PASTA SUSPENSA" de "PASTA ABRASIVA".
+    depois = _palavras(nome)
+    depois = depois[depois.index(cabeca) + 1:]
+    segunda = next((p for p in depois if len(p) > 2 and p not in _VAZIAS), "")
+    if not segunda or segunda in _GENERICAS or len(segunda) < 4 or \
+            produto in _SEM_QUALIFICADOR:
+        return None
+    if not _tem(ref, raizes, segunda):
+        return (AUSENTE, "tipo", f"a fonte não diz se é {cabeca.lower()} "
+                f"{segunda.lower()}, como o item pede")
+    return None
+
+
+# papel: "sulfite" × "para impressão A4 75 g" é equivalente comprovado pelos
+# atributos (`equivalencia`) e o tipo já é confrontado em `atributos._papel`;
+# grampo e clipe têm regra própria lá
+_SEM_QUALIFICADOR = frozenset({"PAPEL", "GRAMPO", "CLIPE"})
+
+# ---------------------------------------------------------------------------
+# Medidas: pares (260 × 360) e medida única (18 mm, 50 cm)
+# ---------------------------------------------------------------------------
+_MM = {"MM": Decimal(1), "MILIMETRO": Decimal(1), "CM": Decimal(10),
+       "CENTIMETRO": Decimal(10), "M": Decimal(1000), "MT": Decimal(1000),
+       "MTS": Decimal(1000), "METRO": Decimal(1000)}
+_UN = r"(MILIMETRO|CENTIMETRO|METRO|MTS|MT|MM|CM|M)?S?(?![A-WYZ0-9/²])"
+_NUM = r"(\d{1,4}(?:[.,]\d{1,3})?)"
+_DIMENSOES = re.compile(
+    rf"(?<![\d.,/]){_NUM}\s*{_UN}\s*[X×]\s*{_NUM}\s*{_UN}(?:\s*[X×]\s*{_NUM}\s*{_UN})?")
+_COM_UNIDADE = re.compile(
+    rf"(?<![\d.,/X]){_NUM}\s*(MILIMETRO|CENTIMETRO|METRO|MTS|MT|MM|CM|M)S?(?![A-WYZ0-9/²])")
+_ROTULADA = re.compile(
+    r"(COMPRIMENTO|LARGURA|ALTURA|DIAMETRO|ESPESSURA|TAMANHO|PROFUNDIDADE)"
+    r"(?:\s+(?:TOTAL|NOMINAL|MOLA|LAMINA|APROXIMAD[OA]))?\s*:?\s*(?:DE\s+)?"
+    rf"{_NUM}\s*{_UN}")
+_FOLGA = Decimal("0.05")
+# largura × comprimento da fita são conferidos em `equivalencia`; formato do
+# papel, em `atributos._papel`; traço da caneta não identifica o produto
+_SEM_MEDIDA = frozenset({"FITA", "PAPEL", "CANETA", "MARCADOR", "MARCA",
+                         "CORRETIVO", "PINCEL", "LAPIS"})
+# "tamanho aproximado de 12 × 9 cm" admite o 12 × 8 de catálogo
+_FOLGA_APROXIMADA = Decimal("0.12")
+_ESPESSURA = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(MM|MICRAS?|MICRONS?)(?![A-Z])")
+_FORMATO = {"A3": (Decimal(297), Decimal(420)), "A4": (Decimal(210), Decimal(297))}
+
+
+def _dec(texto: str) -> Decimal:
+    if re.fullmatch(r"\d{1,3}\.\d{3}", texto):
+        texto = texto.replace(".", "")
+    return Decimal(texto.replace(",", "."))
+
+
+def _perto(a: Decimal, b: Decimal, folga: Decimal = _FOLGA) -> bool:
+    return abs(a - b) <= max(a, b) * folga
+
+
+def _conjuntos(texto: str) -> list[tuple[tuple[Decimal, ...], bool]]:
+    """Cada A × B (× C) do texto, do maior para o menor, e se a unidade foi
+    escrita (em mm). Sem unidade, a escala fica em aberto."""
+    saida = []
+    for a, ua, b, ub, c, uc in _DIMENSOES.findall(texto):
+        pares = [(a, ua), (b, ub)] + ([(c, uc)] if c else [])
+        if any(_dec(n) == 0 for n, _ in pares):
+            continue
+        ultima = next((u for _, u in reversed(pares) if u), "")
+        valores = tuple(sorted((_dec(n) * _MM.get(u or ultima, Decimal(1))
+                                for n, u in pares), reverse=True))
+        saida.append((valores, bool(ultima)))
+    return saida
+
+
+def _mesmas(item: tuple, item_un: bool, ref: tuple, ref_un: bool,
+            folga: Decimal = _FOLGA) -> bool:
+    n = min(len(item), len(ref))
+    escalas = [Decimal(1)] if item_un and ref_un else \
+        [Decimal(1), Decimal(10), Decimal("0.1")]
+    return any(all(_perto(x, y * e, folga) for x, y in zip(item[:n], ref[:n]))
+               for e in escalas)
+
+
+def _texto_medida(valores) -> str:
+    return " × ".join(format(v.normalize(), "f").replace(".", ",") for v in valores)
+
+
+def _dois_lados(valores, medidas, folga: Decimal) -> bool:
+    """Largura e comprimento do item estão em DUAS medidas da fonte? Uma só
+    não serve aos dois: 76 × 102 não é 76 × 76."""
+    return any(_confere(valores[0], [a], folga) and _confere(valores[1], [b], folga)
+               for i, a in enumerate(medidas) for j, b in enumerate(medidas) if i != j)
+
+
+def _rotuladas(texto: str) -> list[tuple[Decimal, bool]]:
+    """"largura: 90, comprimento: 120" — os campos do catálogo."""
+    return [(_dec(n) * _MM.get(u, Decimal(1)), bool(u))
+            for _, n, u in _ROTULADA.findall(texto) if _dec(n) > 0]
+
+
+def _soltas(texto: str) -> list[tuple[Decimal, bool]]:
+    """Medidas de um valor só: (valor, unidade escrita?)."""
+    saida = [(_dec(n) * _MM[u], True) for n, u in _COM_UNIDADE.findall(texto)]
+    return [(v, u) for v, u in saida if v > 0] + _rotuladas(texto)
+
+
+def _confere(valor: Decimal, soltas, folga: Decimal = _FOLGA) -> bool:
+    return any(_perto(valor, v * e, folga) for v, un in soltas
+               for e in ((Decimal(1),) if un else
+                         (Decimal(1), Decimal(10), Decimal("0.1"))))
+
+
+def _espessuras(texto: str) -> set[Decimal]:
+    """Espessura de filme, em mm (até 0,5): "0,05MM", "125 micras"."""
+    saida = {_dec(n) / (1 if u == "MM" else 1000) for n, u in _ESPESSURA.findall(texto)}
+    return {v for v in saida if 0 < v <= Decimal("0.5")}
+
+
+def _espessura(nome: str, ref: str) -> Achado | None:
+    pedidas, da_ref = _espessuras(nome), _espessuras(ref)
+    if not pedidas or not da_ref or any(
+            _perto(a, b) for a in pedidas for b in da_ref):
+        return None
+    return (CONTRADIZ, "espessura", f"{_texto_medida([min(da_ref)])} mm na fonte; o "
+            f"item pede {_texto_medida([min(pedidas)])} mm")
+
+
+def _medida(item: str, nome: str, ref: str) -> Achado | None:
+    if singular(_cabeca(nome)) in _SEM_MEDIDA:
+        return None
+    pedidos = _conjuntos(nome)
+    folga = _FOLGA_APROXIMADA if "PROXIMAD" in item else _FOLGA
+    if pedidos:
+        da_ref = _conjuntos(ref)
+        # "76 76 mm", "80 100 CM": o "×" se perde na cópia do edital
+        da_ref += [((max(_dec(a), _dec(b)) * _MM[u], min(_dec(a), _dec(b)) * _MM[u]), True)
+                   for a, b, u in re.findall(
+                       r"(?<![\d.,])(\d{2,3}) (\d{2,3})\s*(MM|CM)(?![A-Z0-9])", ref)]
+        soltas, rotuladas = _soltas(ref), _rotuladas(ref)
+        for formato, medidas in _FORMATO.items():
+            if re.search(rf"\b{formato}\b", ref) and not da_ref:
+                da_ref.append((tuple(sorted(medidas, reverse=True)), True))
+        for valores, un in pedidos:
+            if any(_mesmas(valores, un, v, u, folga) for v, u in da_ref):
+                return _espessura(nome, ref)
+            if _dois_lados(valores, rotuladas if da_ref else soltas, folga):
+                return _espessura(nome, ref)
+        pedido = _texto_medida(pedidos[0][0])
+        if da_ref:
+            return (CONTRADIZ, "medida", f"{_texto_medida(da_ref[0][0])} na fonte; "
+                    f"o item pede {pedido}")
+        if len(soltas) >= 2:
+            return (CONTRADIZ, "medida", "largura e comprimento da fonte não são "
+                    f"os do item ({pedido})")
+        return (AUSENTE, "medida", f"a fonte não informa a medida; o item pede {pedido}")
+    do_nome = [v for v, _ in _soltas(nome)]
+    if not do_nome:
+        return None
+    # "35mm … Tamanho 32mm": o próprio item dá as duas; qualquer uma serve
+    aceitas = do_nome + [v for v, _ in _soltas(item) if any(
+        abs(v - n) <= n * Decimal("0.15") for n in do_nome)]
+    soltas = _soltas(ref)
+    if any(_confere(v, soltas) for v in aceitas) or any(
+            _confere(v, [(x, u) for x in valores]) for v in aceitas
+            for valores, u in _conjuntos(ref)):
+        return None
+    alvo = do_nome[0]
+    pedido = f"{_texto_medida([alvo])} mm" if alvo < 100 else \
+        f"{_texto_medida([alvo / 10])} cm"
+    outras = [v for v, _ in soltas if alvo / 3 <= v <= alvo * 3]
+    if outras:
+        return (CONTRADIZ, "medida",
+                f"{_texto_medida([outras[0]])} mm na fonte; o item pede {pedido}")
+    return (AUSENTE, "medida", f"a fonte não informa a medida; o item pede {pedido}")
+
+
+# ---------------------------------------------------------------------------
+# Numeração: "Nº 18", "N.15", "TAMANHO: Nº 12", "TAMANHO: 2"
+# ---------------------------------------------------------------------------
+_NUMERO = re.compile(r"(?<![A-Z])N(?:[Oo]?\s?[.°º]|[Oo](?=\s?\d)|\s(?=\d))\s*:?\s*"
+                     r"(\d{1,3})(?![\d/.,]*\d)")
+_NUMERO_CAMPO = re.compile(r"\b(?:TAMANHO|NUMERO)\s*:?\s*(\d{1,2})(?![\d/.,]|\s*(?:MM|CM|M|X|×)\b)")
+# clipe tem regra própria (2/0) e fio de barbante é contagem
+_SEM_NUMERO = frozenset({"CLIPE", "CLIP", "PAPEL"})
+
+
+def _numero(item: str, nome: str, ref: str) -> Achado | None:
+    if singular(_cabeca(nome)) in _SEM_NUMERO:
+        return None
+    pedidos = {int(n) for n in _NUMERO.findall(nome)}
+    if not pedidos:
+        return None
+    da_ref = {int(n) for n in _NUMERO.findall(ref) + _NUMERO_CAMPO.findall(ref)}
+    if singular(_cabeca(nome)) == "LAPIS" and re.search(r"\bHB", ref):
+        da_ref.add(2)                # grafite nº 2 é o HB
+    pedido = "/".join(str(n) for n in sorted(pedidos))
+    if not da_ref:
+        return (AUSENTE, "numeração",
+                f"a fonte não informa o número; o item pede nº {pedido}")
+    if not (pedidos & da_ref):
+        return (CONTRADIZ, "numeração",
+                f"nº {'/'.join(str(n) for n in sorted(da_ref))} na fonte; o item "
+                f"pede nº {pedido}")
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Contagem que define o produto: folhas, divisórias, envelopes, matérias
+# ---------------------------------------------------------------------------
+_N = r"(?<![\d.,/])(\d{1,4})(?:\s*/\s*(\d{1,4}))?\s*(?:\([^)]{1,25}\)\s*)?"
+_CONTAGENS = {
+    "folhas": (_N + r"(?:FOLHAS?|FLS?|FL)(?![A-Z])",
+               r"(?:QUANTIDADE FOLHAS|CAPACIDADE(?: PERFURACAO)?)\s*:?\s*(\d{1,4})(?:/(\d{1,4}))?"),
+    "divisórias": (_N + r"(?:DIV(?:ISORIAS?|ISOES)?|BOLSOS|COMPARTIMENTOS)(?![A-Z])", None),
+    "envelopes": (_N + r"(?:A?ENVELOPES|ENVS?|SACOS|PLASTICOS|FOLHAS)(?![A-Z])",
+                  r"CAPACIDADE\s*:?\s*(\d{1,4})()"),
+    "fios": (_N + r"FIOS(?![A-Z])", r"FIOS\s*:?\s*(?:N\S{0,2}\s*)?(\d{1,2})()(?![\d%]|\s*%)"),
+    "matérias": (_N + r"(?:MATERIAS?|MAT)(?![A-Z])", None),
+}
+# contagem de EMBALAGEM ("pacote com 100 folhas") é da apresentação
+_DE_EMBALAGEM = re.compile(
+    r"\b(?:PACOTE|PCT|RESMA|CAIXA|CX|BLOCO|EMBALAGEM)S?\W*(?:COM|C/|DE)?\s*\d+\s*"
+    r"(?:FOLHAS?|FLS?)")
+
+
+_EXTENSO = {p: str(i) for i, p in enumerate((
+    "UM", "DOIS", "TRES", "QUATRO", "CINCO", "SEIS", "SETE", "OITO", "NOVE",
+    "DEZ", "ONZE", "DOZE"), start=1)}
+_POR_EXTENSO = re.compile(
+    rf"\b({'|'.join(_EXTENSO)})(?=\s+(?:FIOS|MATERIAS|DIVISORIAS|DIVISOES|BOLSOS))")
+
+
+def _contagem(item: str, nome: str, ref: str) -> Achado | None:
+    if singular(_cabeca(nome)) in ("PAPEL", "BLOCO", "RESMA"):
+        return None
+    limpo = _DE_EMBALAGEM.sub(" ", nome)
+    ref = _POR_EXTENSO.sub(lambda m: _EXTENSO[m.group(1)], ref)
+    for rotulo, (livre, campo) in _CONTAGENS.items():
+        pedidos = {int(n) for par in re.findall(livre, limpo) for n in par if n}
+        if not pedidos:
+            continue
+        da_ref = {int(n) for padrao in (livre, campo) if padrao
+                  for par in re.findall(padrao, ref) for n in par if n}
+        pedido = "/".join(str(n) for n in sorted(pedidos))
+        if not da_ref:
+            return (AUSENTE, rotulo, f"a fonte não informa a quantidade de {rotulo}; "
+                    f"o item pede {pedido}")
+        if not any(_perto(Decimal(a), Decimal(b)) for a in pedidos for b in da_ref):
+            return (CONTRADIZ, rotulo,
+                    f"{'/'.join(str(n) for n in sorted(da_ref))} {rotulo} na fonte; "
+                    f"o item pede {pedido}")
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Comprimento do rolo: "ROLO COM 25MT" × "ROLO 10 METROS"
+# ---------------------------------------------------------------------------
+_ROLO = re.compile(r"\bROLO\W*(?:COM|C/|DE|CONTENDO)?\s*(\d{1,4}(?:[.,]\d+)?)\s*"
+                   r"(?:M|MT|MTS|METROS?)(?![A-Z0-9])")
+_METROS = re.compile(r"(?<![\d.,])(\d{1,4}(?:[.,]\d+)?)\s*(?:M|MT|MTS|METROS?)(?![A-Z0-9²])")
+
+
+def _rolo(item: str, nome: str, ref: str) -> Achado | None:
+    pedido = _ROLO.search(nome)
+    if not pedido:
+        return None
+    alvo = _dec(pedido.group(1))
+    da_ref = [_dec(n) for n in _METROS.findall(ref)]
+    if any(_perto(alvo, v) for v in da_ref):
+        return None
+    if not da_ref:
+        return (AUSENTE, "comprimento do rolo",
+                f"a fonte não informa o comprimento; o item pede {_texto_medida([alvo])} m")
+    return (CONTRADIZ, "comprimento do rolo",
+            f"rolo de {_texto_medida([max(da_ref)])} m; o item pede "
+            f"{_texto_medida([alvo])} m")
+
+
+# ---------------------------------------------------------------------------
+# Embalagem: o preço é da unidade do item ou do conjunto?
+# ---------------------------------------------------------------------------
+_CONJUNTO = re.compile(
+    r"\b(CAIXA|CX|PACOTE|PCT|PCTE|KIT|JOGO|EMBALAGEM|EMBALADA EM|CARTELA|FARDO|DISPLAY)S?\b"
+    r"\W{0,3}(?:FECHADA\s+)?(?:COM|C/|C|CONTENDO|DE)?\W{0,3}(\d{1,4})\s*"
+    r"(?:\([^)]{1,20}\)\s*)?(?!\d|[.,]\d|\s*(?:MM|CM|ML|KG|G|GR|GRAMAS|L|M|MTS?|METROS|MICRAS|FOLHAS?|FLS?)\b)")
+_VARIOS_NA_CAIXA = re.compile(r"(?<!\d)(\d{1,2})\s*(?:\([^)]{1,15}\)\s*)?"
+                              r"(?:RESMAS|PACOTES|PCTS?)\b")
+
+
+def _embalagem(item: str, nome: str, ref: str, unidade_item: str,
+               unidade_fonte: str, convertida: bool) -> Achado | None:
+    if convertida:
+        return None              # a fonte informou a capacidade e o preço foi dividido
+    if unidade_item == "RESMA" and unidade_fonte == "CAIXA":
+        varios = _VARIOS_NA_CAIXA.search(ref)
+        return (CONTRADIZ if varios else AUSENTE, "embalagem",
+                "o preço é da caixa" + (f" com {varios.group(1)} resmas" if varios else "")
+                + "; o item pede a resma")
+    if unidade_item != "UNIDADE" or _CONJUNTO.search(item):
+        return None
+    if unidade_fonte in ("PACOTE", "CAIXA"):
+        return (AUSENTE, "embalagem",
+                f"o preço é por {unidade_fonte.lower()} e a fonte não prova quantas "
+                "unidades vêm nele; o item pede a unidade")
+    if unidade_fonte != "UNIDADE":
+        return None
+    conjunto = _CONJUNTO.search(ref)
+    if conjunto and int(conjunto.group(2)) > 1:
+        return (AUSENTE, "embalagem",
+                f"a fonte cita {conjunto.group(1).lower()} com {conjunto.group(2)} e "
+                "não prova que o preço é de uma unidade só")
+    return None
+
+
+# ---------------------------------------------------------------------------
+def avaliar(item: str, ref: str, *, unidade_item: str = "",
+            unidade_fonte: str = "", convertida: bool = False) -> Achado | None:
+    """
+    O primeiro conflito entre as duas descrições (já em maiúsculas e sem
+    acento), com a contradição prevalecendo sobre a omissão. `None` = nada
+    contradiz nem falta.
+    """
+    nome = nome_do_item(item)
+    achados = [a for a in (
+        _tipo(item, nome, ref), _medida(item, nome, ref), _numero(item, nome, ref),
+        _contagem(item, nome, ref), _rolo(item, nome, ref),
+        _embalagem(item, nome, ref, unidade_item, unidade_fonte, convertida))
+        if a is not None]
+    return next((a for a in achados if a[0] == CONTRADIZ),
+                achados[0] if achados else None)

@@ -91,8 +91,6 @@ def test_outro_grampo_ou_outro_bastao_e_contradicao(item, ref, atributo):
     # o item comprado por pacote aceita o pacote
     ("BASTÃO DE COLA QUENTE FINA PACOTE 1KG", REF_KG),
     ("BASTÃO DE COLA QUENTE FINA - PACOTE", REF_KG),
-    # cola sem bastão no item: a regra do bastão não se aplica
-    ("COLA ISOPOR 1KG ESPECIFICAÇÃO:", "BASTÃO DE COLA QUENTE GROSSA 1KG"),
 ])
 def test_mesmo_produto_passa(item, ref):
     assert atributos.conflito(item, ref) is None
