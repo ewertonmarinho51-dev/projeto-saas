@@ -1071,6 +1071,47 @@ def _revisita(dia: date | None) -> timedelta | None:
     return None
 
 
+# 22/12/2026, medido em produção: 14.998 releituras de contratação em 24 h,
+# 94,5% sem NENHUMA novidade, e elas gastaram 177 mil das 195 mil chamadas do
+# PNCP — só 18 contratações foram lidas pela primeira vez, com 2,2 milhões
+# esperando. Duas origens, as duas às cegas:
+#   * o relógio (diário, semanal) relia sem saber se algo mudou;
+#   * a lista de ALTERADAS de um dia é refeita várias vezes (a de 24/11 rodou de
+#     novo em 22/12) e devolvia todas à fila, inclusive as já relidas depois da
+#     alteração: na amostra de 24/11, 15 de 15.
+# Quem diz que mudou é a lista de alteradas, com a data GLOBAL da contratação —
+# não a do item: em 4 de 15 correções reais de resultado a `dataAtualizacao` do
+# ITEM ficou parada; a global acompanhou as 17 correções consultadas. O relógio
+# vira só conferência.
+CONFERENCIA_DA_CONTRATACAO = timedelta(days=180)
+DIAS_DE_ATUALIZACAO = 30                     # dias da lista de alteradas que o plano garante
+FOLGA_DA_LEITURA = timedelta(hours=2)        # relógio e réplica da fonte
+FOLGA_DA_LEITURA_ANTIGA = timedelta(days=1)  # `lido_em` é o FIM da leitura, não o início
+BRASILIA = timezone(timedelta(hours=-3))
+
+
+def _instante(texto, fuso=timezone.utc) -> datetime | None:
+    """Data ISO; a que vem sem fuso é lida em `fuso`."""
+    try:
+        quando = datetime.fromisoformat(str(texto or ""))
+    except ValueError:
+        return None
+    return quando if quando.tzinfo else quando.replace(tzinfo=fuso)
+
+
+def _lida_ate(conferido_em, lido_em) -> datetime | None:
+    """Até quando a última leitura vale, já com a folga; None = nunca lida."""
+    conferido, lido = _instante(conferido_em), _instante(lido_em)
+    if conferido:
+        return conferido - FOLGA_DA_LEITURA
+    return lido - FOLGA_DA_LEITURA_ANTIGA if lido else None
+
+
+def _mudou_depois(alterada_em: datetime | None, lida_ate: datetime | None) -> bool:
+    """Na dúvida (sem data na fonte, nunca lida), relê."""
+    return alterada_em is None or lida_ate is None or alterada_em >= lida_ate
+
+
 def _particao_descoberta(particao: str) -> tuple[str, int, date]:
     """`6:2026-10-29` (publicação) ou `u:6:2026-10-29` (atualização)."""
     partes = particao.split(":")
@@ -1118,20 +1159,21 @@ def executar_descoberta(tarefa: dict, *, pncp: PncpItemAItem, fila: "Fila",
     Compras.gov vira tarefa `pncp_contratacao` (o cabeçalho vai no
     checkpoint). Na rota de ATUALIZAÇÃO, a contratação que já estava na fila
     (lida ou esperando revisita) é reagendada para agora — é assim que a
-    correção e o resultado tardio entram. Menos contratações únicas que o
+    correção e o resultado tardio entram —, salvo se já foi relida depois da
+    alteração. Menos contratações únicas que o
     total declarado = parcial.
     """
     rota, modalidade, dia = _particao_descoberta(tarefa["particao"])
     vistas: set[str] = set()
     totais = {"contratacoes": 0, "comprasgov": 0, "enfileiradas": 0, "reagendadas": 0,
-              "paginas": 0, "modalidades": {}, "chamadas": 0}
+              "ja_relidas": 0, "paginas": 0, "modalidades": {}, "chamadas": 0}
     antes = pncp.http.chamadas
     pagina, declarado = 1, 0
     while True:
         dados = pncp.pagina_de_publicacao(modalidade, dia, pagina, rota=rota)
         declarado = int(dados.get("totalRegistros") or 0)
         totais["paginas"] += 1
-        novas = []
+        novas, alteradas = [], {}
         for c in dados["data"]:
             controle = str(c.get("numeroControlePNCP") or "")
             if not controle or controle in vistas:
@@ -1142,14 +1184,18 @@ def executar_descoberta(tarefa: dict, *, pncp: PncpItemAItem, fila: "Fila",
             if str(c.get("usuarioNome") or "") == PLATAFORMA:
                 totais["comprasgov"] += 1   # vem em lote, pela outra fonte
                 continue
+            alteradas[controle] = _instante(c.get("dataAtualizacaoGlobal"), BRASILIA)
             faixa, prioridade = _lugar_da_contratacao(c, tarefa)
             novas.append({"campanha": tarefa["campanha"], "fonte": "pncp_contratacao",
                           "particao": controle, "faixa": faixa, "prioridade": prioridade,
                           "checkpoint": {"cabecalho": pncp_indice.resumo_da_contratacao(c)}})
         totais["enfileiradas"] += fila.criar(novas)
         if rota == "atualizacao" and novas:
+            lidas = fila.lidas(tarefa["campanha"], "pncp_contratacao", list(alteradas))
+            mudaram = [p for p, em in alteradas.items() if _mudou_depois(em, lidas.get(p))]
+            totais["ja_relidas"] += len(alteradas) - len(mudaram)
             totais["reagendadas"] += fila.reagendar(
-                tarefa["campanha"], "pncp_contratacao", [n["particao"] for n in novas],
+                tarefa["campanha"], "pncp_contratacao", mudaram,
                 quando=_quando_revisitar(pagina, int(dados.get("paginasRestantes") or 0)))
         fila.renovar(tarefa, lease_s)
         if not dados["data"] or int(dados.get("paginasRestantes") or 0) <= 0:
@@ -1272,6 +1318,7 @@ class Fila(Protocol):
     def reabrir(self, campanha: str | None, estados: Iterable[str], fonte: str | None) -> int: ...
     def reagendar(self, campanha: str, fonte: str, particoes: list[str],
                   quando: datetime | None = None) -> int: ...
+    def lidas(self, campanha: str, fonte: str, particoes: list[str]) -> dict[str, datetime]: ...
 
 
 def _agora() -> datetime:
@@ -1394,6 +1441,17 @@ class FilaEmMemoria:
         t = self._achar(tarefa)
         t.update(estado="pendente", proxima_em=_agora(), tentativas=0,
                  erro="divergência na reconciliação")
+
+    def lidas(self, campanha, fonte, particoes):
+        saida = {}
+        with self._trava:
+            for t in self.tarefas:
+                if (t["campanha"], t["fonte"]) == (campanha, fonte) and t["particao"] in particoes:
+                    ate = _lida_ate(t["checkpoint"].get("conferido_em"),
+                                    t["checkpoint"].get("lido_em"))
+                    if ate:
+                        saida[t["particao"]] = ate
+        return saida
 
     def reagendar(self, campanha, fonte, particoes, quando=None):
         quando = quando or _agora()
@@ -1545,6 +1603,21 @@ class FilaSupabase:
                   "erro": "divergência na reconciliação"})
          .eq("id", tarefa["id"]).neq("estado", "em_execucao").execute())
 
+    def lidas(self, campanha, fonte, particoes):
+        """Das partições dadas, até quando vale a última leitura (as nunca
+        lidas ficam de fora). Pela chave única, 100 por consulta."""
+        saida = {}
+        for i in range(0, len(particoes), 100):
+            for t in (self._c.table("precos_pncp_tarefas")
+                      .select("particao,conferido_em:checkpoint->>conferido_em,"
+                              "lido_em:checkpoint->>lido_em")
+                      .eq("campanha", campanha).eq("fonte", fonte)
+                      .in_("particao", particoes[i:i + 100]).execute().data or []):
+                ate = _lida_ate(t.get("conferido_em"), t.get("lido_em"))
+                if ate:
+                    saida[t["particao"]] = ate
+        return saida
+
     def reagendar(self, campanha, fonte, particoes, quando=None):
         """Contratação ALTERADA na fonte volta para a fila em `quando` (padrão:
         agora) — a lida reabre; a que espera revisita só é ADIANTADA, nunca
@@ -1681,7 +1754,10 @@ def plano_do_dia(campanha: str, *, hoje: date,
     O que o serviço cria sozinho todo dia (idempotente): os dias que ainda
     não existiam na fila (a campanha foi planejada até uma data; o tempo
     segue), a publicação de ontem e as ATUALIZAÇÕES de ontem — correções e
-    resultados tardios de contratações antigas. Faixa `urgente`.
+    resultados tardios de contratações antigas. Faixa `urgente`. A lista de
+    alteradas é o que traz a contratação de volta: os últimos
+    `DIAS_DE_ATUALIZACAO` dias são garantidos (serviço parado de 25 a
+    27/11/2026 = três dias sem lista, nunca repostos).
     """
     tarefas = []
     for atraso in (1, 2):          # a base em lote atrasa 1–2 dias
@@ -1691,7 +1767,9 @@ def plano_do_dia(campanha: str, *, hoje: date,
                         "prioridade": PRIORIDADE_URGENTE})
     ontem = (hoje - timedelta(days=1)).isoformat()
     for m in modalidades:
-        for particao in (f"{m}:{ontem}", f"u:{m}:{ontem}"):
+        alteradas = [f"u:{m}:{(hoje - timedelta(days=n)).isoformat()}"
+                     for n in range(1, DIAS_DE_ATUALIZACAO + 1)]
+        for particao in (f"{m}:{ontem}", *alteradas):
             tarefas.append({"campanha": campanha, "fonte": "pncp_descoberta",
                             "particao": particao, "faixa": "urgente",
                             "prioridade": PRIORIDADE_URGENTE})
@@ -1717,7 +1795,7 @@ def _log(evento: dict) -> None:
     print(json.dumps(evento, ensure_ascii=False, default=str), flush=True)
 
 
-_RETOMADA = ("compra_feita_ate", "item_feito_ate")
+_RETOMADA = ("compra_feita_ate", "item_feito_ate", "leitura_desde")
 
 
 def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
@@ -1725,6 +1803,11 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
     """Executa UMA tarefa e confirma com o token. Devolve o estado gravado."""
     inicio = time.monotonic()
     checkpoint = dict(tarefa.get("checkpoint") or {})
+    if tarefa["fonte"] == "pncp_contratacao":
+        # a leitura retomada vale desde o INÍCIO dela: o que mudou entre a
+        # queda e a retomada, num item já passado, ainda precisa ser relido
+        if not (checkpoint.get("item_feito_ate") and checkpoint.get("leitura_desde")):
+            checkpoint["leitura_desde"] = _agora().isoformat()
     def renovar(progresso: dict | None = None):
         return fila.renovar(tarefa, lease_s,
                             checkpoint={**checkpoint, **progresso} if progresso else None)
@@ -1801,14 +1884,18 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
     dia = _dia_da_tarefa(tarefa)
     revisita = _revisita(dia)
     erro = ""
-    if tarefa["fonte"] == "pncp_contratacao" and \
-            totais.get("homologados", 0) >= totais.get("itens", 0):
-        revisita = None
+    if tarefa["fonte"] == "pncp_contratacao" and revisita is not None:
+        # quem a traz de volta é a lista de alteradas; aqui, só a conferência
+        revisita = CONFERENCIA_DA_CONTRATACAO
+        if totais.get("homologados", 0) >= totais.get("itens", 0):
+            revisita = None
     estado = "concluida" if revisita is None else "pendente"
     proxima = _agora() + revisita if revisita else None
     novo_ck = {k: v for k, v in checkpoint.items() if k not in _RETOMADA}
     novo_ck.update(lido_em=_agora().isoformat(), versao=VERSAO,
                    leituras=int(checkpoint.get("leituras") or 0) + 1)
+    if tarefa["fonte"] == "pncp_contratacao":
+        novo_ck["conferido_em"] = checkpoint["leitura_desde"]
     confirmado = fila.concluir(tarefa, estado, totais=totais, checkpoint=novo_ck, erro=erro,
                                proxima_em=proxima)
     _log({"evento": "tarefa", "fonte": tarefa["fonte"], "particao": tarefa["particao"],
