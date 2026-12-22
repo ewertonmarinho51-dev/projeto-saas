@@ -215,3 +215,33 @@ def test_combinacao_com_preco_atipico_nao_conta_como_coerente():
     assert c.coerencia["k"] == 3
     est = estatistica.calcular(c.valores)
     assert estatistica.detectar_anomalias(c.selecionadas, est) == []
+
+
+def test_escolhas_de_pessoa_contam_no_minimo_da_cesta():
+    # três de pessoa a R$ 10 deixam duas vagas: 30 e 10 reprovam, mas as
+    # reservas trazem outro 10 — a cesta de 5 é coerente (revisão do #272)
+    pessoa = [Decimal("10")] * 3
+    sel = [referencia(v, f"s{i}", normalizada=True)
+           for i, v in enumerate(["30", "10"])]
+    exc = [referencia(v, f"e{i}", normalizada=True)
+           for i, v in enumerate(["10", "10"])]
+    c = estatistica.Cesta(selecionadas=list(sel), excedentes=list(exc))
+    assert estatistica.recompor_coerente(c, pessoa)
+    assert [r.id_externo for r in c.selecionadas] == ["s1", "e0"]
+
+
+def test_com_tres_de_pessoa_uma_nova_basta():
+    pessoa = [Decimal("10")] * 3
+    sel = [referencia(v, f"s{i}", normalizada=True)
+           for i, v in enumerate(["30", "10"])]
+    c = estatistica.Cesta(selecionadas=list(sel), excedentes=[])
+    assert estatistica.recompor_coerente(c, pessoa)
+    assert [r.id_externo for r in c.selecionadas] == ["s1"]
+    assert c.coerencia["k"] == 1
+
+
+def test_sem_pessoa_nunca_menos_de_tres():
+    sel = [referencia(v, f"s{i}", normalizada=True)
+           for i, v in enumerate(["10", "30", "90"])]
+    c = estatistica.Cesta(selecionadas=list(sel), excedentes=[])
+    assert estatistica.recompor_coerente(c, []) is False

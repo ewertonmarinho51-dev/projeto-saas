@@ -580,10 +580,11 @@ def avaliar_barreira_cv(preservados: list[Decimal],
 # senão a cesta refeita só troca "revisar CV" por "revisar atípico"
 # (medido: 12 dos 19 itens recompostos no lote de desenvolvimento). Nenhuma preferência por barato ou caro: duas combinações
 # de mesma soma de posições ficam na ordem das posições, nunca do valor.
-# Tenta 5, depois 4, depois 3 — nunca menos que `MINIMO_COERENTE`. Sem
+# Tenta 5, depois 4, depois 3 — nunca menos que `MINIMO_COERENTE` na cesta,
+# contando as escolhas de pessoa (com 3 delas, uma nova basta). Sem
 # combinação coerente, tudo fica como antes (revisão pelo CV).
 # ---------------------------------------------------------------------------
-VERSAO_COERENCIA = "2026-12-22.coerencia.2"
+VERSAO_COERENCIA = "2026-12-22.coerencia.3"
 JANELA_COERENCIA = 25
 MINIMO_COERENTE = 3
 MOTIVO_FORA_PELA_COERENCIA = (
@@ -620,7 +621,9 @@ def recompor_coerente(cesta: "Cesta", preservados: list[Decimal]) -> bool:
     fixos = [float(v) for v in preservados if v is not None]
     s0, q0, m0 = sum(fixos), sum(v * v for v in fixos), len(fixos)
     lim2 = float(CV_DISPERSAO) ** 2
-    for k in range(min(alvo, len(ordem)), MINIMO_COERENTE - 1, -1):
+    # o mínimo é da CESTA, não das novas: escolha de pessoa conta nele
+    piso = max(1, MINIMO_COERENTE - len(fixos))
+    for k in range(min(alvo, len(ordem)), piso - 1, -1):
         for posicoes in _combinacoes_por_posicao(len(ordem), k):
             tentadas += 1
             s = s0 + sum(reais[i] for i in posicoes)

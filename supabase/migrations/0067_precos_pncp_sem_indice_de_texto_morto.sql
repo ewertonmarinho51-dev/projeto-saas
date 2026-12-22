@@ -26,11 +26,13 @@
 --     (estatística de 1000 da 0054) — estatística vem do ANALYZE da
 --     coluna, não do índice.
 --
--- `drop index concurrently` não bloqueia leitura nem escrita, mas não roda
--- dentro de transação: aplique este arquivo como comando avulso (SQL
--- Editor ou `execute_sql`), NÃO por `apply_migration`. O `lock_timeout`
--- impede que ele espere atrás de uma gravação longa do importador — se
--- estourar, nada mudou; rode de novo.
+-- Como a 0062: em banco grande, o DROP vai ANTES, fora de transação, num
+-- comando sozinho (SQL Editor ou `execute_sql`) — não bloqueia leitura nem
+-- escrita:
+--     drop index concurrently if exists public.precos_pncp_resultados_busca_idx;
+-- Depois, este arquivo (que roda em transação, como todo o ensaio): o
+-- `if exists` não refaz nada, e a guarda abaixo RECUSA o drop comum, que
+-- trancaria a tabela, quando ela tem mais de 200 mil linhas.
 --
 -- ## O que NÃO resolve
 --
@@ -60,9 +62,19 @@
 --           devolveu 50 em 1,3 s
 -- Falta medir: os 57014 das próximas 24 h, contra os 30 de antes.
 
-set lock_timeout = '5s';
+do $$
+begin
+  if to_regclass('public.precos_pncp_resultados_busca_idx') is not null
+     and (select reltuples from pg_class
+           where oid = 'public.precos_pncp_resultados'::regclass) > 200000 then
+    raise exception 'A 0067 recusa apagar o índice trancando a tabela do PNCP: '
+      'rode antes `drop index concurrently if exists '
+      'public.precos_pncp_resultados_busca_idx` fora de transação';
+  end if;
+end
+$$;
 
-drop index concurrently if exists public.precos_pncp_resultados_busca_idx;
+drop index if exists public.precos_pncp_resultados_busca_idx;
 
 -- Conferência que falha sozinha: o índice sumiu, a coluna e as
 -- estatísticas que a frequência usa continuam.
