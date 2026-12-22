@@ -5,6 +5,7 @@
 #      sudo ./promover_govconect.sh sha-0123456789ab staging
 #      sudo ./promover_govconect.sh sha-0123456789ab production --voltar
 #      sudo ./promover_govconect.sh --atual
+#      sudo ./promover_govconect.sh --conferir
 #
 #  As imagens vêm PRONTAS do GHCR (workflow `govconect-imagens.yml`): o
 #  host tem 1 vCPU e não constrói nada. O Streamlit (`app`) e o Caddy não
@@ -43,6 +44,23 @@ compose() {
 
 if [[ "${1:-}" == "--atual" ]]; then
   [ -f "$ESTADO" ] && cat "$ESTADO" || echo "nenhuma promoção registrada ($ESTADO)"
+  exit 0
+fi
+
+# O que está RODANDO, não o que foi gravado: `--atual` lê o arquivo de
+# referências, escrito antes de os serviços subirem, e a promoção só
+# espera api e web — um worker em laço de reinício passaria. Uma linha
+# por serviço: nome, imagem, estado, saúde (- sem healthcheck), reinícios.
+if [[ "${1:-}" == "--conferir" ]]; then
+  for servico in api worker web; do
+    id="$(compose ps -q "$servico")"
+    if [ -z "$id" ]; then
+      echo "$servico ausente - - -"
+      continue
+    fi
+    printf '%s ' "$servico"
+    docker inspect -f '{{.Config.Image}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}} {{.RestartCount}}' "$id"
+  done
   exit 0
 fi
 
