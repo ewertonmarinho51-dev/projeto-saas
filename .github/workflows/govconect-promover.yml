@@ -1,0 +1,84 @@
+# Gov Conect 2.0: promove em PRODUÇÃO uma imagem já publicada
+# (`govconect-imagens.yml`), sem ninguém digitar no VPS.
+#
+# O job entra no VPS por SSH como `promotor`, cuja chave está presa ao
+# comando `implantacao/promover_remoto.sh`: ela só pede `promover
+# sha-<12>` e `atual`. Quem decide é `implantacao/promover_govconect.sh`,
+# o mesmo do terminal — recusa versão que não contém a do ar, baixa as
+# imagens antes de mexer e volta sozinho se api/web não ficarem healthy.
+#
+# Configuração única (docs/IMPLANTACAO_VPS.md, "Promover pelo GitHub"):
+# * ambiente `production` do repositório, com o dono como revisor
+#   obrigatório — cada disparo espera a aprovação dele;
+# * segredos do ambiente: PROMOTOR_SSH_KEY (chave privada só desta
+#   finalidade) e VPS_KNOWN_HOSTS (`ssh-keyscan` do VPS, conferido);
+# * variável do ambiente: VPS_PROMOTOR (`promotor@<ip>`).
+#
+# Voltar versão (`--voltar`) NÃO é feito por aqui.
+name: Gov Conect - promover
+
+on:
+  workflow_dispatch:
+    inputs:
+      versao:
+        description: "Imagem a promover em produção (sha-<12 hex>)"
+        required: true
+        type: string
+
+permissions: {}
+
+concurrency:
+  group: govconect-promover
+  cancel-in-progress: false
+
+jobs:
+  promover:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 15
+    env:
+      VERSAO: ${{ inputs.versao }}
+      ALVO: ${{ vars.VPS_PROMOTOR }}
+    steps:
+      - name: Conferir o pedido
+        run: |
+          if ! [[ "$VERSAO" =~ ^sha-[0-9a-f]{12}$ ]]; then
+            echo "::error::versão inválida: use sha-<12 hex>"
+            exit 1
+          fi
+          if [ -z "$ALVO" ]; then
+            echo "::error::falta a variável VPS_PROMOTOR no ambiente production"
+            exit 1
+          fi
+
+      - name: Preparar a chave
+        env:
+          CHAVE: ${{ secrets.PROMOTOR_SSH_KEY }}
+          HOSTS: ${{ secrets.VPS_KNOWN_HOSTS }}
+        run: |
+          if [ -z "$CHAVE" ] || [ -z "$HOSTS" ]; then
+            echo "::error::faltam os segredos PROMOTOR_SSH_KEY e VPS_KNOWN_HOSTS no ambiente production"
+            exit 1
+          fi
+          install -d -m 700 ~/.ssh
+          ( umask 077; printf '%s\n' "$CHAVE" > ~/.ssh/promotor )
+          printf '%s\n' "$HOSTS" > ~/.ssh/known_hosts
+
+      - name: Promover
+        run: |
+          ssh -i ~/.ssh/promotor -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes "$ALVO" "promover $VERSAO"
+
+      - name: Conferir o que está no ar
+        run: |
+          atual="$(ssh -i ~/.ssh/promotor -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes "$ALVO" atual)"
+          printf '### No ar\n\n```\n%s\n```\n' "$atual" >> "$GITHUB_STEP_SUMMARY"
+          for imagem in "govconect-api:$VERSAO" "govconect-worker:$VERSAO" \
+                        "govconect-web:production-$VERSAO"; do
+            grep -qF "$imagem" <<< "$atual" || { echo "::error::$imagem não está no ar"; exit 1; }
+          done
+
+      - name: Apagar a chave
+        if: always()
+        run: rm -f ~/.ssh/promotor
