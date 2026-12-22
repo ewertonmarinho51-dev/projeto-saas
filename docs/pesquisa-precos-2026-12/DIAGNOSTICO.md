@@ -6,7 +6,7 @@ Estado medido, não suposto. Fonte de cada número entre parênteses.
 
 | O quê | Estado | Como foi conferido |
 |---|---|---|
-| SHA em produção | `sha-e722be3282a2` (api, worker, web) | Hostinger Connector `vps_docker_list`, 22/12 ~15:30 UTC |
+| SHA em produção | `sha-6dbe8765f186` (api, worker, web) desde 22/12 19:02 UTC; antes `sha-e722be3282a2` | Hostinger Connector `vps_docker_list` |
 | Promoção | workflow **Gov Conect - promover** rodou às 15:00 UTC, aprovado pelo dono, `promovido: sha-e722be3282a2` | `gh run view`, log do job |
 | Rollback | `sha-842250f8c5a8` (mesmo código de aplicação; e722be3 só traz workflow, scripts e documentação) | `git log` |
 | CI do `main` | verde em `e722be3` (CI e imagens) | `gh run list` |
@@ -51,10 +51,24 @@ para revisão — mesmo com dezenas de elegíveis coerentes atrás dela.
 | Envelope 260×360 | 114 | R$ 0,73 | 28,4% |
 | Quadro branco 120×90 | 152 | R$ 377,31 | 43,0% |
 
-**Correção (branch `claude/cesta-coerente`, flag `precos_cesta_coerente`,
-desligada):** reprovada no CV, a cesta é refeita com a combinação coerente
-de menor soma de posições na MESMA ordem técnica — o preço só veta.
-Medição antes/depois em `medicao/`.
+**Correção (PR #272, mesclado em 6dbe876; flag `precos_cesta_coerente`,
+desligada):** reprovada no CV, a cesta é refeita com a combinação de menor
+soma de posições na MESMA ordem técnica com CV < 25% e sem atípico IQR/MAD
+— o preço só veta. Escolha de pessoa conta no CV e no mínimo de 3.
+
+| Lote (mesmo recorte das fontes reais) | Sem a flag | Com a flag |
+|---|---|---|
+| Desenvolvimento — 105 pares | 2 prontos (1,9%), 24 revisar_cv | 17 (16,2%), 5 revisar_cv |
+| Validação — 105 ímpares, sem ajuste | 4 prontos (3,8%), 26 revisar_cv | 19 (18,1%), 4 revisar_cv |
+
+Arquivos em `medicao/`. Implantado em 22/12 19:02 UTC (`sha-6dbe8765f186`,
+workflow "Gov Conect - promover", conferido no conector: api, worker e web
+na versão, saudáveis). **Validado em produção: ainda não** — exige ligar a
+flag e rodar cotação TESTE.
+
+O que falta para a meta de 95%: os itens restantes não são de CV — na
+validação, 28 similaridade, 17 consulta parcial, 15 amostra insuficiente, 9
+sem referência compatível, 2 falha técnica.
 
 ## Importação e 57014
 
@@ -69,7 +83,7 @@ Medição antes/depois em `medicao/`.
 - `precos_pncp_resultados_busca_idx` (GIN, 594 MB): **`idx_scan = 0`**. As
   quatro funções de busca leem `precos_interno.busca` (particionada, GIN
   próprio). O índice morto é mantido em toda gravação. Migração **0067**
-  escrita (não aplicada) para tirá-lo; a coluna `busca` fica (gatilho e
+  **aplicada em produção em 22/12 ~18:12 UTC** (antes e depois no cabeçalho); a coluna `busca` fica (gatilho e
   `precos_pncp_frequencias` dependem dela).
 - O gatilho de UPDATE já só sincroniza quando muda algo da busca (`WHEN`).
 
