@@ -23,6 +23,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
 from fractions import Fraction
+from functools import lru_cache
 
 from .matching import Comparabilidade
 from .modelo import (CENTAVO, MOTIVO_NATUREZA_NAO_COMPARAVEL,
@@ -369,6 +370,10 @@ class Cesta:
     # Abaixo do piso de semelhança, mas com o atributo que define o
     # produto PROVADO (`atributos.confirmado`): vão para o servidor.
     atributo_confirmado: list[Referencia] = field(default_factory=list)
+    # Flag `precos_cesta_coerente`: a cesta reprovada no CV foi refeita com
+    # a primeira combinação COERENTE na mesma ordem técnica
+    # (`recompor_coerente`). Vazio = não tentou; ver `para_registro`.
+    coerencia: dict = field(default_factory=dict)
 
     @property
     def valores(self) -> list[Decimal]:
@@ -538,17 +543,123 @@ def avaliar_barreira_cv(preservados: list[Decimal],
     return BarreiraCV(aprovada=True, motivo="", **base)
 
 
+# ---------------------------------------------------------------------------
+# Cesta coerente (22/12/2026, flag `precos_cesta_coerente`)
+#
+# Medido em produção no caso de 210 itens (19/12): nenhum item saiu cotado
+# pela automação. 127 itens ficaram "amostra insuficiente" com 19 elegíveis
+# em média, e os 55 "ok" (24 elegíveis) também — a cesta das 5 primeiras na
+# ordem técnica reprovava no CV (apagador: 182 elegíveis, mediana R$ 4,37,
+# cesta com CV de 36,6%) e ia inteira para revisão.
+#
+# A regra "nunca por preço" continua: a ordem é a técnica (prioridade de
+# fonte, comparabilidade, rodízio por fonte), e o preço NÃO escolhe — só
+# VETA o conjunto incoerente. Entre as `JANELA_COERENCIA` primeiras da
+# ordem, vale a combinação de menor soma de posições (desempate: a
+# lexicográfica) cuja série, com as escolhas de pessoa, passa na regra
+# exata do CV. Nenhuma preferência por barato ou caro: duas combinações
+# de mesma soma de posições ficam na ordem das posições, nunca do valor.
+# Tenta 5, depois 4, depois 3 — nunca menos que `MINIMO_COERENTE`. Sem
+# combinação coerente, tudo fica como antes (revisão pelo CV).
+# ---------------------------------------------------------------------------
+VERSAO_COERENCIA = "2026-12-22.coerencia.1"
+JANELA_COERENCIA = 25
+MINIMO_COERENTE = 3
+MOTIVO_FORA_PELA_COERENCIA = (
+    "elegível, fora da cesta automática: com ela a série proposta não "
+    "ficava abaixo do CV de 25% — disponível para inclusão manual")
+
+
+@lru_cache(maxsize=64)
+def _combinacoes_por_posicao(n: int, k: int) -> tuple[tuple[int, ...], ...]:
+    """Combinações de k posições entre n, em ordem de (soma, lexicográfica)."""
+    from itertools import combinations
+
+    return tuple(sorted(combinations(range(n), k), key=lambda c: (sum(c), c)))
+
+
+def recompor_coerente(cesta: "Cesta", preservados: list[Decimal]) -> bool:
+    """
+    Refaz `cesta.selecionadas` com a primeira combinação coerente na ordem
+    técnica (selecionadas, depois excedentes). Devolve True se achou; a
+    trilha fica em `cesta.coerencia`. Não toca em nada quando não acha.
+    """
+    na_cesta = {id(r) for r in cesta.selecionadas}
+    ordem = [r for r in cesta.selecionadas + cesta.excedentes
+             if r.valor_unitario_normalizado is not None
+             and (id(r) in na_cesta
+                  or r.chave_dedupe not in cesta.sinalizar)][:JANELA_COERENCIA]
+    alvo = len(cesta.selecionadas)
+    tentadas = 0
+    registro = {"versao": VERSAO_COERENCIA, "janela": len(ordem),
+                "alvo": alvo, "achou": False}
+    # pré-filtro em ponto flutuante, com folga: só o conjunto que ele deixa
+    # passar vai para a regra EXATA, que é quem decide
+    reais = [float(r.valor_unitario_normalizado) for r in ordem]
+    fixos = [float(v) for v in preservados if v is not None]
+    s0, q0, m0 = sum(fixos), sum(v * v for v in fixos), len(fixos)
+    lim2 = float(CV_DISPERSAO) ** 2
+    for k in range(min(alvo, len(ordem)), MINIMO_COERENTE - 1, -1):
+        for posicoes in _combinacoes_por_posicao(len(ordem), k):
+            tentadas += 1
+            s = s0 + sum(reais[i] for i in posicoes)
+            q = q0 + sum(reais[i] * reais[i] for i in posicoes)
+            m = m0 + k
+            if s <= 0 or m * (m * q - s * s) >= lim2 * (m - 1) * s * s * 1.000001:
+                continue
+            valores = [ordem[i].valor_unitario_normalizado for i in posicoes]
+            if cv_abaixo_do_limite([*preservados, *valores]):
+                escolhidas = [ordem[i] for i in posicoes]
+                _trocar_cesta(cesta, escolhidas)
+                registro.update(achou=True, k=k, posicoes=list(posicoes),
+                                tentadas=tentadas)
+                cesta.coerencia = registro
+                return True
+    registro["tentadas"] = tentadas
+    cesta.coerencia = registro
+    return False
+
+
+def _trocar_cesta(cesta: "Cesta", escolhidas: list[Referencia]) -> None:
+    motivo_teto = ("elegível, fora da cesta automática pelo teto de "
+                   "referências da cotação automática — disponível para "
+                   "inclusão manual")
+    ficam = {id(r) for r in escolhidas}
+    saem = [r for r in cesta.selecionadas if id(r) not in ficam]
+    fora = {id(r) for r in cesta.excedentes}
+    cesta.excedentes = [r for r in cesta.excedentes if id(r) not in ficam]
+    for referencia in escolhidas:
+        if id(referencia) in fora:
+            if motivo_teto in referencia.motivos:
+                referencia.motivos.remove(motivo_teto)
+            referencia.status = StatusReferencia.SELECIONADA
+    for referencia in saem:
+        referencia.status = StatusReferencia.CANDIDATA
+        referencia.com_motivo(MOTIVO_FORA_PELA_COERENCIA)
+    cesta.selecionadas = list(escolhidas)
+    cesta.excedentes = saem + cesta.excedentes
+
+
 def aplicar_barreira_cv(cesta: "Cesta",
-                        preservados: list[Decimal] | None = None
-                        ) -> BarreiraCV:
+                        preservados: list[Decimal] | None = None,
+                        coerente: bool = False) -> BarreiraCV:
     """
     Avalia a cesta que a automação montou e, reprovada, devolve as
     selecionadas à REVISÃO MANUAL (`cesta.em_revisao_cv`), com o motivo. A
     cesta fica só com o que já era de pessoa — vazia, se não havia nada.
+
+    `coerente` (flag `precos_cesta_coerente`): antes de desistir, procura
+    a primeira combinação coerente na mesma ordem técnica
+    (`recompor_coerente`) e reavalia.
     """
     barreira = avaliar_barreira_cv(list(preservados or []), cesta.valores)
     if barreira.aprovada:
         return barreira
+    if coerente and cesta.selecionadas and \
+            recompor_coerente(cesta, list(preservados or [])):
+        barreira = avaliar_barreira_cv(list(preservados or []), cesta.valores)
+        if barreira.aprovada:
+            return barreira
     for referencia in cesta.selecionadas:
         # "Para conferência" na tela (13/11/2026): a pendência do CV é do
         # servidor decidir, e como candidata ela sumia entre as demais
