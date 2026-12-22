@@ -1127,9 +1127,10 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         else:
             novas.append((referencia, comparabilidade))
     barreira = None
+    escolha = None
+    de_pessoa_na_cesta: list[dict] = []
     if modo == "automatico" and novas:
         teto = None
-        de_pessoa_na_cesta: list[dict] = []
         if politica is not None:
             # o teto é da CESTA do item: as escolhidas por PESSOA contam
             # (mesmo que já passem do teto — aí não sobra vaga), e a
@@ -1248,6 +1249,15 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if politica_triagem is not None and resultado.sugestao:
         pos_jev = _triagem_com_jev(linhas, triagem_feita, resultado.sugestao,
                                    de_pessoa, politica_triagem)
+    if pos_jev and escolha is not None and politica is not None and \
+            repo.flag_lida(governanca.FLAG_CESTA_COERENTE):
+        refeita = _recompor_apos_jev(escolha, linhas, resultado.sugestao,
+                                     de_pessoa_na_cesta)
+        if refeita is not None:
+            nova_barreira, trilha = refeita
+            barreira = nova_barreira or barreira
+            resultado.coerencia = {**(resultado.coerencia or {}),
+                                   "apos_jev": trilha}
     if politica_triagem is not None:
         resultado.saneamento = {
             **(triagem_feita.para_registro() if triagem_feita is not None
@@ -1311,6 +1321,78 @@ def _triagem_com_jev(linhas: list[dict], triagem, sugestao: dict, de_pessoa,
         mudancas.append({**nova.para_registro(), "referencia": rid,
                          "escolha_jev": escolha})
     return mudancas
+
+
+MOTIVO_ENTROU_APOS_JEV = (
+    "elegível, entrou na cesta automática no lugar de preço que o Jev "
+    "mandou para revisão — a série segue abaixo do CV de 25%")
+
+
+def _recompor_apos_jev(escolha, linhas: list[dict], sugestao: dict,
+                       de_pessoa_na_cesta: list[dict]):
+    """
+    Cesta coerente DEPOIS do Jev (flag `precos_cesta_coerente`). O Jev
+    analisa o que foi gravado e pode mandar para revisão preço que a cesta
+    escolheu (TESTE de 22/12, item 9: 5 → 3). Aqui a cesta é refeita na
+    MESMA ordem técnica, só com o que segue nela e as reservas GRAVADAS que
+    o Jev não apontou, tentando voltar ao tamanho que tinha. Nada é apagado:
+    sai = candidata com motivo; entra = selecionada com motivo. Devolve
+    None quando o Jev não tirou nada da cesta; (barreira, trilha) quando
+    refez; (None, trilha) quando tentou e não achou — fica o que o Jev
+    deixou, como antes da flag.
+    """
+    def chave(r):
+        return (str(r.fonte.id), str(r.id_externo))
+
+    por_chave = {(str(l.get("fonte_id")), str(l.get("id_externo"))): l
+                 for l in linhas}
+    apontadas = {str(a.get("referencia_id"))
+                 for a in (sugestao.get("analises") or [])
+                 if str(a.get("escolha") or "") not in ("", "compatible")}
+    ficaram, tiradas = [], 0
+    for r in escolha.selecionadas:
+        linha = por_chave.get(chave(r))
+        if linha is not None and str(linha.get("status")) in cesta.NA_CESTA:
+            ficaram.append(r)
+        else:
+            tiradas += 1
+    if not tiradas:
+        return None
+    reservas = [r for r in escolha.excedentes
+                if (l := por_chave.get(chave(r))) is not None
+                and str(l.get("status")) == "candidate"
+                and str(l.get("id")) not in apontadas]
+    refeita = estatistica.Cesta(selecionadas=list(ficaram),
+                                excedentes=list(reservas),
+                                sinalizar=dict(escolha.sinalizar))
+    preservados = [Decimal(str(l["valor_unitario_normalizado"]))
+                   for l in de_pessoa_na_cesta]
+    achou = estatistica.recompor_coerente(
+        refeita, preservados, alvo=len(escolha.selecionadas))
+    trilha = {**refeita.coerencia, "tiradas_pelo_jev": tiradas,
+              "reservas": len(reservas)}
+    if not achou:
+        return None, trilha      # fica o que o Jev deixou, como antes
+    novas_na_cesta = {chave(r) for r in refeita.selecionadas}
+    for r in ficaram:
+        if chave(r) not in novas_na_cesta:
+            linha = por_chave[chave(r)]
+            repo.reclassificar_referencia(
+                str(linha["id"]), "candidate",
+                estatistica.MOTIVO_FORA_PELA_COERENCIA)
+            linha["status"] = "candidate"
+            linha["motivos"] = [*(linha.get("motivos") or []),
+                                estatistica.MOTIVO_FORA_PELA_COERENCIA]
+    for r in refeita.selecionadas:
+        linha = por_chave[chave(r)]
+        if str(linha.get("status")) == "candidate":
+            repo.reclassificar_referencia(str(linha["id"]), "selected",
+                                          MOTIVO_ENTROU_APOS_JEV)
+            linha["status"] = "selected"
+            linha["motivos"] = [*(linha.get("motivos") or []),
+                                MOTIVO_ENTROU_APOS_JEV]
+    barreira = estatistica.avaliar_barreira_cv(preservados, refeita.valores)
+    return barreira, trilha
 
 
 def _diagnostico_sombra(novas, de_pessoa_na_cesta, item) -> dict:

@@ -245,3 +245,84 @@ def test_sem_pessoa_nunca_menos_de_tres():
            for i, v in enumerate(["10", "30", "90"])]
     c = estatistica.Cesta(selecionadas=list(sel), excedentes=[])
     assert estatistica.recompor_coerente(c, []) is False
+
+
+# ---------------------------------------------------------------------------
+# Depois do Jev (TESTE de 22/12, item 9: a cesta coerente de 5 virou 3
+# porque o Jev, que analisa DEPOIS de gravar, mandou 2 para revisão)
+# ---------------------------------------------------------------------------
+from src.precos import saneamento  # noqa: E402
+
+SERIE_JEV = ["10", "11", "12", "13", "14", "10.5", "11.5", "12.5"]
+
+
+def _jev_aponta(*ids_externos):
+    def jev(cotacao, item, linhas):
+        return {"analises": [
+            {"referencia_id": str(l["id"]),
+             "escolha": ("different_specification"
+                         if l["id_externo"] in ids_externos else "compatible")}
+            for l in linhas]}
+    return jev
+
+
+def _auto_jev(cid, iid, jev):
+    return cotacoes.pesquisar_item(
+        CTX, cid, iid, modo="automatico", fontes=[_fonte(SERIE_JEV)],
+        seletor=jev, triagem=saneamento.POLITICA_V1)
+
+
+def _na_cesta(iid):
+    return sorted(l["id_externo"] for l in repo.listar_referencias(iid)
+                  if l["status"] in ("selected", "warning"))
+
+
+def test_sem_a_flag_o_jev_encolhe_a_cesta_como_antes(monkeypatch):
+    cid, iid = _nova(monkeypatch, coerente=False)
+    _auto_jev(cid, iid, _jev_aponta("r1", "r3"))
+    assert _na_cesta(iid) == ["r0", "r2", "r4"]
+
+
+def test_depois_do_jev_a_cesta_volta_ao_tamanho_com_reservas(monkeypatch):
+    cid, iid = _nova(monkeypatch, coerente=True)
+    escritas = []
+    original = repo.reclassificar_referencia
+
+    def espiao(rid, status, motivo=None, **kw):
+        escritas.append((status, motivo))
+        return original(rid, status, motivo, **kw)
+
+    monkeypatch.setattr(repo, "reclassificar_referencia", espiao)
+    r = _auto_jev(cid, iid, _jev_aponta("r1", "r3", "r5"))
+    # o banco recebe a entrada das duas reservas, com o motivo
+    assert escritas.count(("selected", cotacoes.MOTIVO_ENTROU_APOS_JEV)) == 2
+    # r1 e r3 saíram pelo Jev; r5 (reserva) também foi apontada e não entra
+    assert _na_cesta(iid) == ["r0", "r2", "r4", "r6", "r7"]
+    linhas = {l["id_externo"]: l for l in repo.listar_referencias(iid)}
+    assert linhas["r1"]["status"] == linhas["r3"]["status"] == "manual_review"
+    assert linhas["r5"]["status"] == "candidate"
+    assert cotacoes.MOTIVO_ENTROU_APOS_JEV in linhas["r6"]["motivos"]
+    # a barreira registrada é a da cesta que FICOU, não a de antes do Jev
+    ficou = [Decimal(v) for v in ("10", "12", "14", "11.5", "12.5")]
+    esperada = estatistica.avaliar_barreira_cv([], ficou).para_registro()
+    assert r.barreira_cv == esperada and r.barreira_cv["aprovada"]
+    [evento] = _busca(cid)
+    apos = evento["coerencia"]["apos_jev"]
+    assert apos["achou"] and apos["tiradas_pelo_jev"] == 2
+    item = repo.obter_item(iid)
+    media = sum(Decimal(v) for v in ("10", "12", "14", "11.5", "12.5")) / 5
+    assert Decimal(str(item["preco_estimado"])) == media.quantize(Decimal("0.01"))
+
+
+def test_jev_sem_tirar_nada_da_cesta_nao_recompoe(monkeypatch):
+    cid, iid = _nova(monkeypatch, coerente=True)
+    _auto_jev(cid, iid, _jev_aponta("r6"))      # só uma reserva apontada
+    assert _na_cesta(iid) == ["r0", "r1", "r2", "r3", "r4"]
+    [evento] = _busca(cid)
+    assert "apos_jev" not in (evento.get("coerencia") or {})
+
+
+def test_sem_reserva_boa_fica_o_que_o_jev_deixou(monkeypatch):
+    cid, iid = _nova(monkeypatch, coerente=True)
+    _auto_jev(cid, iid, _jev_aponta("r1", "r3", "r5", "r6", "r7"))
+    assert _na_cesta(iid) == ["r0", "r2", "r4"]
