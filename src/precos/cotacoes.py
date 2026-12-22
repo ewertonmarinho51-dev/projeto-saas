@@ -605,6 +605,9 @@ class ResultadoPesquisa:
     barradas_atributo: dict = field(default_factory=dict)
     # conversão extrema (N-06): quantas saíram e quantas foram gravadas
     retidas_conversao: dict = field(default_factory=dict)
+    # cesta coerente (flag `precos_cesta_coerente`): o que a recomposição
+    # tentou e achou — vazio quando a cesta passou de primeira ou sem flag
+    coerencia: dict = field(default_factory=dict)
     # triagem pré-cesta (flag de saneamento): contagem, série e as retidas
     # com fundamento; vazio = sem saneamento, o comportamento anterior
     saneamento: dict = field(default_factory=dict)
@@ -1144,7 +1147,10 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             # gravar: reprovada, as novas ficam candidatas para revisão
             barreira = estatistica.aplicar_barreira_cv(
                 escolha, [Decimal(str(l["valor_unitario_normalizado"]))
-                          for l in de_pessoa_na_cesta])
+                          for l in de_pessoa_na_cesta],
+                coerente=repo.flag_lida(governanca.FLAG_CESTA_COERENTE))
+            if escolha.coerencia:
+                resultado.coerencia = dict(escolha.coerencia)
             manter |= {id(r) for r in escolha.selecionadas}
             manter |= {id(r) for r in escolha.em_revisao_cv}
             reserva = escolha.excedentes[:politica.reserva]
@@ -1351,6 +1357,8 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                     if resultado.barradas_atributo else {}),
                  **({"retidas_conversao": resultado.retidas_conversao}
                     if resultado.retidas_conversao else {}),
+                 **({"coerencia": resultado.coerencia}
+                    if resultado.coerencia else {}),
                  **({"saneamento": resultado.saneamento}
                     if resultado.saneamento else {}),
                  **({"barreira_cv": resultado.barreira_cv}

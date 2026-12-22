@@ -91,6 +91,8 @@ def main() -> int:
     ap.add_argument("--saida", default="")
     ap.add_argument("--paralelo", type=int, default=1,
                     help="itens por passo, ao mesmo tempo (o mesmo do worker)")
+    ap.add_argument("--ligar", nargs="*", default=[],
+                    help="flags a mais, além do teto e do saneamento (ex.: precos_cesta_coerente)")
     ap.add_argument("--offline", action="store_true",
                     help="só o recorte: consulta ausente vira falha da fonte")
     args = ap.parse_args()
@@ -124,8 +126,8 @@ def main() -> int:
               "pesquisa_preco_eventos", "pesquisa_preco_emissoes"):
         cliente.tabelas.setdefault(t, [])
     db.cliente_do_usuario = lambda: cliente
-    db.flag_ativa = lambda nome: nome in {"cotacao_automatica_teto",
-                                          "precos_saneamento_pre_cesta"}
+    ligadas = {"cotacao_automatica_teto", "precos_saneamento_pre_cesta", *args.ligar}
+    db.flag_ativa = lambda nome: nome in ligadas
     cotacoes.hoje_da_execucao = lambda: datetime.fromisoformat(lote["data_corte"]).date()
 
     recorte = Recorte(Path(args.recorte))
@@ -192,7 +194,7 @@ def main() -> int:
         "itens": len(lote["itens"]), "processados": len(linhas),
         "prontos": prontos, "taxa": round(prontos / max(1, len(lote["itens"])), 3),
         "desfechos": desfechos, "primeira_proposta_s": primeira,
-        "paralelo": args.paralelo,
+        "paralelo": args.paralelo, "flags": sorted(ligadas),
         "falhas_de_fonte": sum(1 for l in linhas for o in l["ocorrencias"]
                                if "HTTP" in o or "não respondeu" in o),
         "http_429": sum(1 for l in linhas for o in l["ocorrencias"] if "429" in o),
