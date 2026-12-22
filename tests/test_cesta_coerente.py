@@ -200,3 +200,18 @@ def test_selecionada_sinalizada_continua_na_disputa():
     c.sinalizar[sel[0].chave_dedupe] = object()
     assert estatistica.recompor_coerente(c, [])
     assert [r.id_externo for r in c.selecionadas] == ["s0", "s2", "e0"]
+
+
+def test_combinacao_com_preco_atipico_nao_conta_como_coerente():
+    # 10, 10, 10, 14 e 10,5 passam no CV (≈15%), mas o 14 sai da faixa
+    # IQR — a cesta trocaria "revisar CV" por "revisar atípico". Com 4, o
+    # próprio 10,5 sai da faixa (Q3 = 10,125); vale a de 3, sem atípico.
+    sel = [referencia(v, f"s{i}", normalizada=True)
+           for i, v in enumerate(["10", "10", "30", "10", "14"])]
+    exc = [referencia("10.5", "e0", normalizada=True)]
+    c = estatistica.Cesta(selecionadas=list(sel), excedentes=list(exc))
+    assert estatistica.recompor_coerente(c, [])
+    assert [r.id_externo for r in c.selecionadas] == ["s0", "s1", "s3"]
+    assert c.coerencia["k"] == 3
+    est = estatistica.calcular(c.valores)
+    assert estatistica.detectar_anomalias(c.selecionadas, est) == []

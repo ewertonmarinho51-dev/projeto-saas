@@ -182,6 +182,31 @@ class Anomalia:
                 "id_externo": self.referencia.id_externo}
 
 
+def _faixa_iqr(estatisticas: Estatisticas) -> tuple[Decimal, Decimal]:
+    return (estatisticas.q1 - FATOR_IQR * estatisticas.iqr,
+            estatisticas.q3 + FATOR_IQR * estatisticas.iqr)
+
+
+def criterios_de_atipico(valor: Decimal, estatisticas: Estatisticas) -> list[str]:
+    """Os critérios (IQR, MAD) pelos quais `valor` sai da faixa usual."""
+    inferior, superior = _faixa_iqr(estatisticas)
+    criterios = []
+    if estatisticas.iqr > 0 and not (inferior <= valor <= superior):
+        criterios.append("IQR")
+    corte_mad = CONSISTENCIA_MAD * FATOR_MAD * estatisticas.mad
+    if estatisticas.mad > 0 and abs(valor - estatisticas.mediana) > corte_mad:
+        criterios.append("MAD")
+    return criterios
+
+
+def serie_sem_atipico(valores: list[Decimal]) -> bool:
+    """Nenhum valor da série seria sinalizado por `detectar_anomalias`."""
+    estatisticas = calcular(valores)
+    if estatisticas is None or estatisticas.quantidade < 4:
+        return True
+    return not any(criterios_de_atipico(v, estatisticas) for v in valores)
+
+
 def detectar_anomalias(referencias: list[Referencia],
                        estatisticas: Estatisticas) -> list[Anomalia]:
     """
@@ -198,20 +223,14 @@ def detectar_anomalias(referencias: list[Referencia],
     if estatisticas.quantidade < 4:
         return []
 
-    limite_inferior = estatisticas.q1 - FATOR_IQR * estatisticas.iqr
-    limite_superior = estatisticas.q3 + FATOR_IQR * estatisticas.iqr
-    corte_mad = CONSISTENCIA_MAD * FATOR_MAD * estatisticas.mad
+    limite_inferior, limite_superior = _faixa_iqr(estatisticas)
 
     anomalias: list[Anomalia] = []
     for ref in referencias:
         valor = ref.valor_unitario_normalizado
         if valor is None:
             continue
-        criterios = []
-        if estatisticas.iqr > 0 and not (limite_inferior <= valor <= limite_superior):
-            criterios.append("IQR")
-        if estatisticas.mad > 0 and abs(valor - estatisticas.mediana) > corte_mad:
-            criterios.append("MAD")
+        criterios = criterios_de_atipico(valor, estatisticas)
         if not criterios:
             continue
 
@@ -557,12 +576,14 @@ def avaliar_barreira_cv(preservados: list[Decimal],
 # VETA o conjunto incoerente. Entre as `JANELA_COERENCIA` primeiras da
 # ordem, vale a combinação de menor soma de posições (desempate: a
 # lexicográfica) cuja série, com as escolhas de pessoa, passa na regra
-# exata do CV. Nenhuma preferência por barato ou caro: duas combinações
+# exata do CV E não tem preço atípico (IQR/MAD, `detectar_anomalias`) —
+# senão a cesta refeita só troca "revisar CV" por "revisar atípico"
+# (medido: 12 dos 19 itens recompostos no lote de desenvolvimento). Nenhuma preferência por barato ou caro: duas combinações
 # de mesma soma de posições ficam na ordem das posições, nunca do valor.
 # Tenta 5, depois 4, depois 3 — nunca menos que `MINIMO_COERENTE`. Sem
 # combinação coerente, tudo fica como antes (revisão pelo CV).
 # ---------------------------------------------------------------------------
-VERSAO_COERENCIA = "2026-12-22.coerencia.1"
+VERSAO_COERENCIA = "2026-12-22.coerencia.2"
 JANELA_COERENCIA = 25
 MINIMO_COERENTE = 3
 MOTIVO_FORA_PELA_COERENCIA = (
@@ -608,7 +629,8 @@ def recompor_coerente(cesta: "Cesta", preservados: list[Decimal]) -> bool:
             if s <= 0 or m * (m * q - s * s) >= lim2 * (m - 1) * s * s * 1.000001:
                 continue
             valores = [ordem[i].valor_unitario_normalizado for i in posicoes]
-            if cv_abaixo_do_limite([*preservados, *valores]):
+            serie = [*preservados, *valores]
+            if cv_abaixo_do_limite(serie) and serie_sem_atipico(serie):
                 escolhidas = [ordem[i] for i in posicoes]
                 _trocar_cesta(cesta, escolhidas)
                 registro.update(achou=True, k=k, posicoes=list(posicoes),

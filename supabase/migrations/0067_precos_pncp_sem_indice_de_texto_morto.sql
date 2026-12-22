@@ -49,8 +49,16 @@
 --
 -- (recriar lê a tabela inteira: dezenas de minutos, sem bloquear.)
 --
--- ESTADO: NÃO APLICADA. Escrita em 22/12/2026; aplicar só com autorização
--- do dono, medindo antes e depois (tamanho, `idx_scan`, 57014 em 24 h).
+-- ESTADO: APLICADA EM PRODUÇÃO em 22/12/2026 ~18:12 UTC, a pedido do dono,
+-- pelo `execute_sql` (o DROP sozinho, fora de transação), e o bloco de
+-- conferência abaixo passou.
+--   antes:  índice 594 MB, idx_scan 0; 4 índices na tabela; 30 cancelamentos
+--           por statement_timeout em 24 h; banco 35 GB; 9.947.337 linhas
+--   depois: índice ausente; 3 índices, nenhum inválido; coluna `busca` e
+--           `precos_interno.busca` presentes; 9.947.337 linhas; tabela 22 GB;
+--           `precos_pncp_buscar_camadas('{apagador,quadro,branco}', ...)`
+--           devolveu 50 em 1,3 s
+-- Falta medir: os 57014 das próximas 24 h, contra os 30 de antes.
 
 set lock_timeout = '5s';
 
