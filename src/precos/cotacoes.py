@@ -603,6 +603,8 @@ class ResultadoPesquisa:
     rebaixadas: int = 0
     # barreira por atributo: quantas saíram e quantas foram gravadas
     barradas_atributo: dict = field(default_factory=dict)
+    # conversão extrema (N-06): quantas saíram e quantas foram gravadas
+    retidas_conversao: dict = field(default_factory=dict)
     # triagem pré-cesta (flag de saneamento): contagem, série e as retidas
     # com fundamento; vazio = sem saneamento, o comportamento anterior
     saneamento: dict = field(default_factory=dict)
@@ -1161,11 +1163,17 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
                    estatistica.retidas_a_gravar(escolha, politica, set(existentes)))
         manter |= {id(r) for r in retidas}
         retidas_chaves = {(r.fonte.id, r.id_externo) for r in retidas}
+        gravadas = {id(r) for r in retidas}
         if escolha.barradas_atributo:
             resultado.barradas_atributo = {
                 "total": len(escolha.barradas_atributo),
-                "gravadas": len({id(r) for r in retidas}
+                "gravadas": len(gravadas
                                 & {id(r) for r in escolha.barradas_atributo})}
+        if escolha.retidas_conversao:
+            resultado.retidas_conversao = {
+                "total": len(escolha.retidas_conversao),
+                "gravadas": len(gravadas
+                                & {id(r) for r in escolha.retidas_conversao})}
         triagem_feita = escolha.triagem
     else:
         for referencia, _ in novas:
@@ -1341,6 +1349,8 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                  "rebaixadas": resultado.rebaixadas,
                  **({"barradas_atributo": resultado.barradas_atributo}
                     if resultado.barradas_atributo else {}),
+                 **({"retidas_conversao": resultado.retidas_conversao}
+                    if resultado.retidas_conversao else {}),
                  **({"saneamento": resultado.saneamento}
                     if resultado.saneamento else {}),
                  **({"barreira_cv": resultado.barreira_cv}

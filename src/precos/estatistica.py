@@ -363,6 +363,9 @@ class Cesta:
     # As de `retidas` que saíram pela barreira por atributo: no automático
     # só uma amostra é gravada (`retidas_a_gravar`); o resto fica contado.
     barradas_atributo: list[Referencia] = field(default_factory=list)
+    # As de `retidas` por fator de conversão extremo (N-06): também por
+    # amostra no automático — a mesma busca traz dezenas de caixas.
+    retidas_conversao: list[Referencia] = field(default_factory=list)
     # Abaixo do piso de semelhança, mas com o atributo que define o
     # produto PROVADO (`atributos.confirmado`): vão para o servidor.
     atributo_confirmado: list[Referencia] = field(default_factory=list)
@@ -610,16 +613,19 @@ def selecionar_cesta(
                   in enumerate(perfil.prioridade_de_fontes)}
 
     # Segunda auditoria de 18/10/2026 (N-06): fator de conversão extremo
-    # sem respaldo dos pares sai ANTES de tudo, com ou sem triagem — um
-    # preço multiplicado por 500 também desloca a mediana com que a
-    # triagem julga os outros.
+    # sem respaldo dos pares sai antes da triagem — um preço multiplicado
+    # por 500 também desloca a mediana com que a triagem julga os outros.
+    # Auditoria de 18/10/2026 (C-1): o atributo que define o produto
+    # (formato, numeração, tipo, finalidade) é confrontado com o item
+    # ANTES da triagem — produto diferente não entra na estatística.
+    # 22/12/2026: o atributo vem ANTES da conversão. Grampo 23/13 vendido
+    # em caixa de 5.000 é outro produto, não conversão a conferir; e os
+    # pares que respaldam a conversão são do mesmo produto.
     ranqueadas = _barreira_de_apresentacao(ranqueadas, cesta, texto_item)
+    if saneamento is not None:
+        ranqueadas = _barreira_de_atributos(ranqueadas, cesta, texto_item)
     ranqueadas = _barreira_de_conversao(ranqueadas, cesta)
     if saneamento is not None:
-        # Auditoria de 18/10/2026 (C-1): o atributo que define o produto
-        # (formato, numeração, tipo, finalidade) é confrontado com o item
-        # ANTES da triagem — produto diferente não entra na estatística.
-        ranqueadas = _barreira_de_atributos(ranqueadas, cesta, texto_item)
         ranqueadas = _triagem_pre_cesta(ranqueadas, cesta, piso, saneamento,
                                         texto_item)
 
@@ -731,26 +737,31 @@ def retidas_a_gravar(cesta: Cesta, politica: PoliticaAmostraAutomatica,
                      ) -> list[Referencia]:
     """
     As retidas que a cotação automática grava. Todas, menos as barradas por
-    atributo, que entram por amostra (`barradas_por_desfecho`, na ordem da
-    comparabilidade): centenas de grampos de outra bitola não ajudam a
+    atributo e as de conversão extrema, que entram por amostra
+    (`barradas_por_desfecho` por grupo, na ordem da comparabilidade):
+    centenas de grampos de outra bitola ou de caixas de 5.000 não ajudam a
     revisão. A que JÁ tem linha no item é sempre regravada, para o status
     antigo não sobreviver, e ocupa a amostra; o total vai para a trilha.
     """
-    barradas = {id(r) for r in cesta.barradas_atributo}
+    grupo = {id(r): ("atributo", r.status) for r in cesta.barradas_atributo}
+    grupo.update({id(r): ("conversao",) for r in cesta.retidas_conversao})
 
     def gravada(r: Referencia) -> bool:
         return (r.fonte.id, r.id_externo) in ja_gravadas
 
     vagas: dict = {}
-    for r in cesta.barradas_atributo:
-        vagas.setdefault(r.status, politica.barradas_por_desfecho)
-        vagas[r.status] -= gravada(r)
+    for r in cesta.retidas:
+        if id(r) in grupo:
+            g = grupo[id(r)]
+            vagas.setdefault(g, politica.barradas_por_desfecho)
+            vagas[g] -= gravada(r)
     saida = []
     for r in cesta.retidas:
-        if id(r) in barradas and not gravada(r):
-            if vagas[r.status] <= 0:
+        g = grupo.get(id(r))
+        if g is not None and not gravada(r):
+            if vagas[g] <= 0:
                 continue
-            vagas[r.status] -= 1
+            vagas[g] -= 1
         saida.append(r)
     return saida
 
@@ -846,6 +857,7 @@ def _barreira_de_conversao(ranqueadas, cesta: Cesta):
         referencia.status = StatusReferencia.REVISAO_MANUAL
         referencia.com_motivo(extrema.motivo())
         cesta.retidas.append(referencia)
+        cesta.retidas_conversao.append(referencia)
     return seguem
 
 
