@@ -258,6 +258,9 @@ SEQUENCIA_EM_ENSAIO = (
     "0065_precos_pncp_buscar_novos.sql",
     # A 0066 pagina as mudanças do índice por cursor estável (sonda, flag OFF).
     "0066_precos_pncp_mudancas_paginadas.sql",
+    # A 0067 tira o GIN sem leitor de `precos_pncp_resultados` e confere que
+    # a coluna e a busca enxuta (0056) continuam — por isso vem depois dela.
+    "0067_precos_pncp_sem_indice_de_texto_morto.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

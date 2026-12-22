@@ -402,6 +402,12 @@ FLAG_SONDA_PAGINADA = "precos_sonda_paginada"
 FLAG_SONDA_DESCONHECIDO_REABRE = "precos_sonda_desconhecido_reabre"
 FLAG_MOTOR_SOMBRA = "precos_motor_sombra"
 
+# Cesta coerente (22/12/2026): a cesta automática reprovada no CV é refeita
+# com a primeira combinação coerente NA MESMA ORDEM TÉCNICA — o preço só
+# veta, não escolhe (`estatistica.recompor_coerente`). Nasce DESLIGADA;
+# flag ilegível = desligada (cesta reprovada vai inteira para revisão).
+FLAG_CESTA_COERENTE = "precos_cesta_coerente"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag

@@ -603,6 +603,11 @@ class ResultadoPesquisa:
     rebaixadas: int = 0
     # barreira por atributo: quantas saíram e quantas foram gravadas
     barradas_atributo: dict = field(default_factory=dict)
+    # conversão extrema (N-06): quantas saíram e quantas foram gravadas
+    retidas_conversao: dict = field(default_factory=dict)
+    # cesta coerente (flag `precos_cesta_coerente`): o que a recomposição
+    # tentou e achou — vazio quando a cesta passou de primeira ou sem flag
+    coerencia: dict = field(default_factory=dict)
     # triagem pré-cesta (flag de saneamento): contagem, série e as retidas
     # com fundamento; vazio = sem saneamento, o comportamento anterior
     saneamento: dict = field(default_factory=dict)
@@ -1122,9 +1127,10 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         else:
             novas.append((referencia, comparabilidade))
     barreira = None
+    escolha = None
+    de_pessoa_na_cesta: list[dict] = []
     if modo == "automatico" and novas:
         teto = None
-        de_pessoa_na_cesta: list[dict] = []
         if politica is not None:
             # o teto é da CESTA do item: as escolhidas por PESSOA contam
             # (mesmo que já passem do teto — aí não sobra vaga), e a
@@ -1142,7 +1148,10 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             # gravar: reprovada, as novas ficam candidatas para revisão
             barreira = estatistica.aplicar_barreira_cv(
                 escolha, [Decimal(str(l["valor_unitario_normalizado"]))
-                          for l in de_pessoa_na_cesta])
+                          for l in de_pessoa_na_cesta],
+                coerente=repo.flag_lida(governanca.FLAG_CESTA_COERENTE))
+            if escolha.coerencia:
+                resultado.coerencia = dict(escolha.coerencia)
             manter |= {id(r) for r in escolha.selecionadas}
             manter |= {id(r) for r in escolha.em_revisao_cv}
             reserva = escolha.excedentes[:politica.reserva]
@@ -1161,11 +1170,17 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
                    estatistica.retidas_a_gravar(escolha, politica, set(existentes)))
         manter |= {id(r) for r in retidas}
         retidas_chaves = {(r.fonte.id, r.id_externo) for r in retidas}
+        gravadas = {id(r) for r in retidas}
         if escolha.barradas_atributo:
             resultado.barradas_atributo = {
                 "total": len(escolha.barradas_atributo),
-                "gravadas": len({id(r) for r in retidas}
+                "gravadas": len(gravadas
                                 & {id(r) for r in escolha.barradas_atributo})}
+        if escolha.retidas_conversao:
+            resultado.retidas_conversao = {
+                "total": len(escolha.retidas_conversao),
+                "gravadas": len(gravadas
+                                & {id(r) for r in escolha.retidas_conversao})}
         triagem_feita = escolha.triagem
     else:
         for referencia, _ in novas:
@@ -1234,6 +1249,15 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if politica_triagem is not None and resultado.sugestao:
         pos_jev = _triagem_com_jev(linhas, triagem_feita, resultado.sugestao,
                                    de_pessoa, politica_triagem)
+    if pos_jev and escolha is not None and politica is not None and \
+            repo.flag_lida(governanca.FLAG_CESTA_COERENTE):
+        refeita = _recompor_apos_jev(escolha, linhas, resultado.sugestao,
+                                     de_pessoa_na_cesta)
+        if refeita is not None:
+            nova_barreira, trilha = refeita
+            barreira = nova_barreira or barreira
+            resultado.coerencia = {**(resultado.coerencia or {}),
+                                   "apos_jev": trilha}
     if politica_triagem is not None:
         resultado.saneamento = {
             **(triagem_feita.para_registro() if triagem_feita is not None
@@ -1299,6 +1323,78 @@ def _triagem_com_jev(linhas: list[dict], triagem, sugestao: dict, de_pessoa,
     return mudancas
 
 
+MOTIVO_ENTROU_APOS_JEV = (
+    "elegível, entrou na cesta automática no lugar de preço que o Jev "
+    "mandou para revisão — a série segue abaixo do CV de 25%")
+
+
+def _recompor_apos_jev(escolha, linhas: list[dict], sugestao: dict,
+                       de_pessoa_na_cesta: list[dict]):
+    """
+    Cesta coerente DEPOIS do Jev (flag `precos_cesta_coerente`). O Jev
+    analisa o que foi gravado e pode mandar para revisão preço que a cesta
+    escolheu (TESTE de 22/12, item 9: 5 → 3). Aqui a cesta é refeita na
+    MESMA ordem técnica, só com o que segue nela e as reservas GRAVADAS que
+    o Jev não apontou, tentando voltar ao tamanho que tinha. Nada é apagado:
+    sai = candidata com motivo; entra = selecionada com motivo. Devolve
+    None quando o Jev não tirou nada da cesta; (barreira, trilha) quando
+    refez; (None, trilha) quando tentou e não achou — fica o que o Jev
+    deixou, como antes da flag.
+    """
+    def chave(r):
+        return (str(r.fonte.id), str(r.id_externo))
+
+    por_chave = {(str(l.get("fonte_id")), str(l.get("id_externo"))): l
+                 for l in linhas}
+    apontadas = {str(a.get("referencia_id"))
+                 for a in (sugestao.get("analises") or [])
+                 if str(a.get("escolha") or "") not in ("", "compatible")}
+    ficaram, tiradas = [], 0
+    for r in escolha.selecionadas:
+        linha = por_chave.get(chave(r))
+        if linha is not None and str(linha.get("status")) in cesta.NA_CESTA:
+            ficaram.append(r)
+        else:
+            tiradas += 1
+    if not tiradas:
+        return None
+    reservas = [r for r in escolha.excedentes
+                if (l := por_chave.get(chave(r))) is not None
+                and str(l.get("status")) == "candidate"
+                and str(l.get("id")) not in apontadas]
+    refeita = estatistica.Cesta(selecionadas=list(ficaram),
+                                excedentes=list(reservas),
+                                sinalizar=dict(escolha.sinalizar))
+    preservados = [Decimal(str(l["valor_unitario_normalizado"]))
+                   for l in de_pessoa_na_cesta]
+    achou = estatistica.recompor_coerente(
+        refeita, preservados, alvo=len(escolha.selecionadas))
+    trilha = {**refeita.coerencia, "tiradas_pelo_jev": tiradas,
+              "reservas": len(reservas)}
+    if not achou:
+        return None, trilha      # fica o que o Jev deixou, como antes
+    novas_na_cesta = {chave(r) for r in refeita.selecionadas}
+    for r in ficaram:
+        if chave(r) not in novas_na_cesta:
+            linha = por_chave[chave(r)]
+            repo.reclassificar_referencia(
+                str(linha["id"]), "candidate",
+                estatistica.MOTIVO_FORA_PELA_COERENCIA)
+            linha["status"] = "candidate"
+            linha["motivos"] = [*(linha.get("motivos") or []),
+                                estatistica.MOTIVO_FORA_PELA_COERENCIA]
+    for r in refeita.selecionadas:
+        linha = por_chave[chave(r)]
+        if str(linha.get("status")) == "candidate":
+            repo.reclassificar_referencia(str(linha["id"]), "selected",
+                                          MOTIVO_ENTROU_APOS_JEV)
+            linha["status"] = "selected"
+            linha["motivos"] = [*(linha.get("motivos") or []),
+                                MOTIVO_ENTROU_APOS_JEV]
+    barreira = estatistica.avaliar_barreira_cv(preservados, refeita.valores)
+    return barreira, trilha
+
+
 def _diagnostico_sombra(novas, de_pessoa_na_cesta, item) -> dict:
     """O motor candidato sobre CÓPIAS, antes da seleção oficial (que muda
     status e motivos). Falha da sombra nunca derruba a busca oficial."""
@@ -1341,6 +1437,10 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                  "rebaixadas": resultado.rebaixadas,
                  **({"barradas_atributo": resultado.barradas_atributo}
                     if resultado.barradas_atributo else {}),
+                 **({"retidas_conversao": resultado.retidas_conversao}
+                    if resultado.retidas_conversao else {}),
+                 **({"coerencia": resultado.coerencia}
+                    if resultado.coerencia else {}),
                  **({"saneamento": resultado.saneamento}
                     if resultado.saneamento else {}),
                  **({"barreira_cv": resultado.barreira_cv}

@@ -1,0 +1,534 @@
+{
+ "nome": "Caso 210 — desenvolvimento (pares)",
+ "data_corte": "2026-12-22",
+ "perfil": "lei_14133",
+ "filtros": {},
+ "origem": "tests/fixtures/caso_210_itens.json, itens pares",
+ "itens": [
+  {
+   "descricao": "ALMOFADA PARA CARIMBO 12 x 9cm ESPECIFICAÇÃO: almofada para carimbo manual, estojo resistente, feltro ou espuma de alta absorção, tamanho aproximado mínimo de 12 x 9 cm, cor conforme nec essidade do setor.",
+   "unidade": "UNIDADE",
+   "quantidade": "487.0"
+  },
+  {
+   "descricao": "APONTADOR COM DEPÓSITO ESPECIFICAÇÃO: Corpo plástico resistente e lâmina em aço temperado.",
+   "unidade": "UNIDADE",
+   "quantidade": "2695.0"
+  },
+  {
+   "descricao": "BARBANTE CRU - 8 FIOS. ESPECIFICAÇÃO: Barbante cru, confeccionado em fibras 100% algodão recicla do ou misto de algodão e poliéster de alta qualidade, torcido em 8 fios. Rolo com 1kg.",
+   "unidade": "ROLO",
+   "quantidade": "340.0"
+  },
+  {
+   "descricao": "BASTÃO DE COLA QUENTE FINA ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "31223.0"
+  },
+  {
+   "descricao": "BATERIA ALCALINA 9V ESPECIFICAÇÃO: tensão nominal padrão, embalagem individual.",
+   "unidade": "UNIDADE",
+   "quantidade": "377.0"
+  },
+  {
+   "descricao": "BLOCO AUTOADESIVO 38X50 ESPECIFICAÇÃO: Bloco de notas autoadesivas reposicionáveis, tamanho a proximado de 38 x 50 mm, mínimo de 100 folhas por bloco.",
+   "unidade": "UNIDADE",
+   "quantidade": "2138.0"
+  },
+  {
+   "descricao": "BOBINA TÉRMICA 80X40 ESPECIFICAÇÃO: Papel térmico de boa legibilidade e compatível com impressoras tér micas utilizadas pela Administração.",
+   "unidade": "UNIDADE",
+   "quantidade": "1070.0"
+  },
+  {
+   "descricao": "BORRACHA PONTEIRA. ESPECIFICAÇÃO: Cor branca. produzida em borracha sintética ou natural, a tóxica. livre de PVC tóxico e substâncias nocivas. compatível com lápis padrão nº 2.",
+   "unidade": "UNIDADE",
+   "quantidade": "25755.0"
+  },
+  {
+   "descricao": "CADERNO BROCHURA 96FLS - CAPA DURA GRANDE ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "6475.0"
+  },
+  {
+   "descricao": "CADERNO CAPA DURA C/ ARAME 96FLS ESPECIFICAÇÃO: C/ 1 MATÉRIA; FORMATO: 203X280MM.",
+   "unidade": "UNIDADE",
+   "quantidade": "760.0"
+  },
+  {
+   "descricao": "CAIXA ORGANIZADORA CRISTAL PARA 6 PASTA SUSPENSA ECOLÓGICAS. ESPECIFICAÇÃO: Material polipropileno, dimensões 425 x 145 x 270 mm.",
+   "unidade": "UNIDADE",
+   "quantidade": "95.0"
+  },
+  {
+   "descricao": "CANETA ESFEROGRAFICA ESPECIFICAÇÃO: corpo em resina termoplástica, ponta metálica com esfera de tungst ênio, escrita fina ou média, tinta de secagem rápida, cores azul, preta e vermel ha.",
+   "unidade": "UNIDADE",
+   "quantidade": "47575.0"
+  },
+  {
+   "descricao": "CAPA PARA ENCADERNAÇÃO. ESPECIFICAÇÃO: transparente, formato A4, em PVC ou material equivalente, espessura compatível.",
+   "unidade": "UNIDADE",
+   "quantidade": "65600.0"
+  },
+  {
+   "descricao": "CLIPE N° 2/0 ESPECIFICAÇÃO: Em arame de aço galvanizado ou niquelado, caixa padrão de mercado.",
+   "unidade": "CAIXA",
+   "quantidade": "4180.0"
+  },
+  {
+   "descricao": "CLIPE N° 4/0 ESPECIFICAÇÃO: em arame de aço galvanizado ou niquelado, caixa padrão de mercado",
+   "unidade": "CAIXA",
+   "quantidade": "3363.0"
+  },
+  {
+   "descricao": "CLIPE N° 8/0 ESPECIFICAÇÃO: Em arame de aço galvanizado ou niquelado, caixa padrão de mercado.",
+   "unidade": "CAIXA",
+   "quantidade": "3430.0"
+  },
+  {
+   "descricao": "COLA BRANCA (KG) ESPECIFICAÇÃO:",
+   "unidade": "QUILO",
+   "quantidade": "1804.0"
+  },
+  {
+   "descricao": "COLA COLORIDA CX C/ 06 UNIDADES ESPECIFICAÇÃO: 23G CADA",
+   "unidade": "CAIXA",
+   "quantidade": "65.0"
+  },
+  {
+   "descricao": "COLA P/ E.V.A 90 GR. ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "6385.0"
+  },
+  {
+   "descricao": "COLCHETE BAILARINA N° 10 ESPECIFICAÇÃO: Em chapa metálica latonada, caixa com 72 unidades.",
+   "unidade": "CAIXA",
+   "quantidade": "45.0"
+  },
+  {
+   "descricao": "COLCHETE BAILARINA N° 6 ESPECIFICAÇÃO: Em chapa metálica latonada, caixa com 72 unidades.",
+   "unidade": "CAIXA",
+   "quantidade": "20.0"
+  },
+  {
+   "descricao": "CORDÃO PARA CRACHA ESPECIFICAÇÃO: ROLO COM 100MT",
+   "unidade": "ROLO",
+   "quantidade": "131.0"
+  },
+  {
+   "descricao": "CORRETIVO LÍQUIDO 18ML. ESPECIFICAÇÃO: à base d?água, secagem rápida e boa cobertura, frasco com aproximadamente 18 ml.",
+   "unidade": "UNIDADE",
+   "quantidade": "1838.0"
+  },
+  {
+   "descricao": "ENVELOPE AMARELO 260MMX360MM ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "5755.0"
+  },
+  {
+   "descricao": "ENVELOPE BRANCO 260MMX360MM ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "7445.0"
+  },
+  {
+   "descricao": "ENVELOPE OURO 162MMX229MM ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "2825.0"
+  },
+  {
+   "descricao": "ENVELOPE SACO BRANCO 260X360 ESPECIFICAÇÃO: gramatura compatível com acondicionamento de documentos A4 sem dobras.",
+   "unidade": "UNIDADE",
+   "quantidade": "2970.0"
+  },
+  {
+   "descricao": "ESPIRAL PARA ENCADERNAÇÃO 12MM ESPECIFICAÇÃO: plástico, pacote padrão de mercado.",
+   "unidade": "PACOTE",
+   "quantidade": "852.0"
+  },
+  {
+   "descricao": "ESPIRAL PARA ENCADERNAÇÃO 20MM ESPECIFICAÇÃO: plástico, pacote padrão de mercado.",
+   "unidade": "PACOTE",
+   "quantidade": "255.0"
+  },
+  {
+   "descricao": "ESPIRAL PARA ENCADERNAÇÃO 33MM ESPECIFICAÇÃO: plástico, pacote padrão de mercado.",
+   "unidade": "PACOTE",
+   "quantidade": "30.0"
+  },
+  {
+   "descricao": "ESPIRAL PARA ENCADERNAÇÃO 9MM ESPECIFICAÇÃO: plástico, pacote padrão de mercado.",
+   "unidade": "PACOTE",
+   "quantidade": "832.0"
+  },
+  {
+   "descricao": "ESTILETE LARGO 18MM. ESPECIFICAÇÃO: Retrátil, corpo resistente, trava de segurança e compatível com lâ mina de 18 mm.",
+   "unidade": "UNIDADE",
+   "quantidade": "3775.0"
+  },
+  {
+   "descricao": "ETIQUETAS ADESIVAS PARA CONVITES FORMATO REDONDO. ESPECIFICAÇÃO: Medida 13mm, pacote com 420 unidades.",
+   "unidade": "PACOTE",
+   "quantidade": "124.0"
+  },
+  {
+   "descricao": "EVA COM GLITER CORES VARIADAS ESPECIFICAÇÃO: tamanho 41cm x 50cm cores, branca, prateado, dourado, vermelho, verde, etc",
+   "unidade": "FOLHA",
+   "quantidade": "28370.0"
+  },
+  {
+   "descricao": "EXTRATOR DE GRAMPO PIRANHA ESPECIFICAÇÃO: corpo resistente, acabamento regular e boa ergonomia.",
+   "unidade": "UNIDADE",
+   "quantidade": "392.0"
+  },
+  {
+   "descricao": "FITA ADESIVA 12X40. ESPECIFICAÇÃO: transparente, em filme plástico resistente e adesivo uniforme.",
+   "unidade": "UNIDADE",
+   "quantidade": "6469.0"
+  },
+  {
+   "descricao": "FITA ADESIVA 45X50. ESPECIFICAÇÃO: Transparente, em filme plástico resistente e adesivo uniforme.",
+   "unidade": "UNIDADE",
+   "quantidade": "8273.0"
+  },
+  {
+   "descricao": "FITA ADESIVA, TRANSPARENTE, DIMENSÃO 50MM X 50M ESPECIFICAÇÃO: Fita adesiva, transparente, fabricada em celulose, ade sivo em resina de borracha natural, rolo com dimensão 50 mm x 50 m. Embalagem: un idades separadas com material anti-adesivo, contendo a marca do fabricante.",
+   "unidade": "UNIDADE",
+   "quantidade": "10.0"
+  },
+  {
+   "descricao": "FITA CREPE 25X50 ESPECIFICAÇÃO: adesão adequada e remoção compatível com uso em escritório.",
+   "unidade": "ROLO",
+   "quantidade": "255.0"
+  },
+  {
+   "descricao": "FITA DE CETIM 2CM CORES VARIADAS ESPECIFICAÇÃO: peça com 10mts",
+   "unidade": "PEÇA",
+   "quantidade": "545.0"
+  },
+  {
+   "descricao": "FITA DUPLA FACE MASSA ADESIVA 19MM X 1.5M. ESPECIFICAÇÃO: Fita adesiva dupla face com base em massa adesiva acrílica de alta performance.",
+   "unidade": "UNIDADE",
+   "quantidade": "343.0"
+  },
+  {
+   "descricao": "FITA MÉTRICA - 150CM ESPECIFICAÇÃO: EM POLIESTER",
+   "unidade": "UNIDADE",
+   "quantidade": "636.0"
+  },
+  {
+   "descricao": "FITA ZEBRADA 70MMX200M ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "241.0"
+  },
+  {
+   "descricao": "FITILHO PLÁSTICO - ROLO 1KG. ESPECIFICAÇÃO: Fitilho plástico tipo F10, produzido em polipropileno, rolo com 1kg.",
+   "unidade": "ROLO",
+   "quantidade": "255.0"
+  },
+  {
+   "descricao": "GIZ DE CERA ESTACA AZUL ESPECIFICAÇÃO: caixa com 12 unidades",
+   "unidade": "CAIXA",
+   "quantidade": "340.0"
+  },
+  {
+   "descricao": "GRAMPEADOR DE MESA ESPECIFICAÇÃO: base antiderrapante, estrutura resistente, capacidade mínima compa tível com uso administrativo comum e compatível com grampo 26/6.",
+   "unidade": "UNIDADE",
+   "quantidade": "577.0"
+  },
+  {
+   "descricao": "GRAMPEADOR GRANDE CAPACIDADE ESPECIFICAÇÃO: estrutura metálica, para no mínimo 60 a 100 folhas, conforme padrã o do item, compatível com grampo específico.",
+   "unidade": "UNIDADE",
+   "quantidade": "136.0"
+  },
+  {
+   "descricao": "GRAMPEADOR TIPO ALICATE ESPECIFICAÇÃO: estrutura metálica ou metal/plástico de alta resistência, compatível com grampo 26/6.",
+   "unidade": "UNIDADE",
+   "quantidade": "2550.0"
+  },
+  {
+   "descricao": "GRAMPO 23/8 ESPECIFICAÇÃO: galvanizado, caixa padrão de mercado.",
+   "unidade": "CAIXA",
+   "quantidade": "548.0"
+  },
+  {
+   "descricao": "GRAMPO 26/6. ESPECIFICAÇÃO: galvanizado, caixa padrão de mercado, compatível com gra mpeadores comuns de escritório.",
+   "unidade": "CAIXA",
+   "quantidade": "2855.0"
+  },
+  {
+   "descricao": "GRAMPO PARA GRAMPEADOR 24/10 CX COM 5000 ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "10.0"
+  },
+  {
+   "descricao": "LANTERNA DE MÃO PEQUENA - PILHA 3A ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "88.0"
+  },
+  {
+   "descricao": "LIGA ELÁSTICA 100G ESPECIFICAÇÃO: de látex ou material equivalente, pacote com aproximadamente 100g.",
+   "unidade": "PACOTE",
+   "quantidade": "749.0"
+  },
+  {
+   "descricao": "LIVRO ATA 200 FLS ESPECIFICAÇÃO: capa dura e folhas internas apropriadas para registros permanentes.",
+   "unidade": "UNIDADE",
+   "quantidade": "440.0"
+  },
+  {
+   "descricao": "LIVRO PROTOCOLO 100 FLS ESPECIFICAÇÃO: Capa dura, folhas numeradas sequencialmente quando aplicável.",
+   "unidade": "UNIDADE",
+   "quantidade": "1201.0"
+  },
+  {
+   "descricao": "LÁPIS DE COR GRANDE CX C/ 12 UNIDADES ESPECIFICAÇÃO:",
+   "unidade": "CAIXA",
+   "quantidade": "16525.0"
+  },
+  {
+   "descricao": "MARCA TEXTO PONTA CHATA (CORES DIVERSAS) A BASE DE AGUA SECAGEM RAPIDA ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "20.0"
+  },
+  {
+   "descricao": "MARCADOR PARA QUADRO BRANCO. ESPECIFICAÇÃO: ponta redonda ou cônica, tinta apagável a seco, baixo odor, cores variadas.",
+   "unidade": "UNIDADE",
+   "quantidade": "415.0"
+  },
+  {
+   "descricao": "MASSA DE MODELAR GRANDE C/12 ESPECIFICAÇÃO: NO MINIMO 180G.",
+   "unidade": "CAIXA",
+   "quantidade": "9403.0"
+  },
+  {
+   "descricao": "ORGANIZADOR DE MESA ESPECIFICAÇÃO: porta-canetas, clips e lembretes, em acrílico, poliestireno ou material equivalente.",
+   "unidade": "UNIDADE",
+   "quantidade": "440.0"
+  },
+  {
+   "descricao": "PAPEL 40 KG ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "17790.0"
+  },
+  {
+   "descricao": "PAPEL CARBONO A4 CX C/100 ESPECIFICAÇÃO:",
+   "unidade": "CAIXA",
+   "quantidade": "401.0"
+  },
+  {
+   "descricao": "PAPEL CARTOLINA CORES VARIADAS ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "18730.0"
+  },
+  {
+   "descricao": "PAPEL CARTÃO CORES VARIADAS ESPECIFICAÇÃO: cor, preto, vermelho, verde bandeira, branco, azul royal, azul tur queza, rosa, lilá, marrom, amarelo, etc.",
+   "unidade": "UNIDADE",
+   "quantidade": "18385.0"
+  },
+  {
+   "descricao": "PAPEL CONTACT CORES DIVERSAS ESPECIFICAÇÃO:",
+   "unidade": "METRO",
+   "quantidade": "380.0"
+  },
+  {
+   "descricao": "PAPEL CREPOM_CORES VARIADAS ESPECIFICAÇÃO: rolo 48cm x 2metros",
+   "unidade": "FOLHA",
+   "quantidade": "1130.0"
+  },
+  {
+   "descricao": "PAPEL MADEIRA ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "18285.0"
+  },
+  {
+   "descricao": "PAPEL PARANÁ ESPECIFICAÇÃO:",
+   "unidade": "UNIDADE",
+   "quantidade": "17380.0"
+  },
+  {
+   "descricao": "PAPEL SULFITE A3 ESPECIFICAÇÃO: branco, 297 x 420 mm, gramatura 75 g/m², resma com 500 folhas.",
+   "unidade": "RESMA",
+   "quantidade": "130.0"
+  },
+  {
+   "descricao": "PAPEL SULFITE A4 ESPECIFICAÇÃO: branco, 210 x 297 mm, gramatura 75 g/m², alcalino, alta alvura, re sma com 500 folhas.",
+   "unidade": "RESMA",
+   "quantidade": "9595.0"
+  },
+  {
+   "descricao": "PAPEL VERGÊ (CORES VARIADAS) ESPECIFICAÇÃO: PACOTE COM 50 UNIDADES.",
+   "unidade": "PACOTE",
+   "quantidade": "8758.0"
+  },
+  {
+   "descricao": "PASTA ABA ELÁSTICO FINA ESPECIFICAÇÃO: em polipropileno ou cartão plastificado, formato A4 ou ofício.",
+   "unidade": "UNIDADE",
+   "quantidade": "2815.0"
+  },
+  {
+   "descricao": "PASTA AZ LOMBO FINO. ESPECIFICAÇÃO: em cartão rígido revestido, ferragem niquelada, visor e olhal metá lico.",
+   "unidade": "UNIDADE",
+   "quantidade": "2262.0"
+  },
+  {
+   "descricao": "PASTA CATÁLOGO 100 ENVS ESPECIFICAÇÃO: formato A4 ou ofício, capa resistente com visor de ident ificação e 100 envelopes plásticos.",
+   "unidade": "UNIDADE",
+   "quantidade": "1640.0"
+  },
+  {
+   "descricao": "PASTA CATÁLOGO TIPO YES. ESPECIFICAÇÃO: Com 50 folhas, tamanho A4, cor cristal.",
+   "unidade": "UNIDADE",
+   "quantidade": "145.0"
+  },
+  {
+   "descricao": "PASTA COM ELÁSTICO ESPECIFICAÇÃO: Características: material: cartolina plastificada, tip o: com abas, largura: 235 mm, altura: 340 mm, cor: variada. Características adicionais: com elástico.",
+   "unidade": "UNIDADE",
+   "quantidade": "14440.0"
+  },
+  {
+   "descricao": "PASTA EM L ESPECIFICAÇÃO: transparente, formato A4 ou ofício, em PVC ou polipropileno.",
+   "unidade": "UNIDADE",
+   "quantidade": "1175.0"
+  },
+  {
+   "descricao": "PASTA L ESPECIFICAÇÃO: PASTA TRANSPARENTE SEM DIVISÓRIA, FECHADA EM BAIXO",
+   "unidade": "UNIDADE",
+   "quantidade": "397.0"
+  },
+  {
+   "descricao": "PASTA SUSPENSA: ESPECIFICAÇÃO: em cartão resistente, com hastes, visor, etiqueta e grampo trilho interno",
+   "unidade": "UNIDADE",
+   "quantidade": "90480.0"
+  },
+  {
+   "descricao": "PERFURADOR 2 FUROS 25 FLS ESPECIFICAÇÃO: metálico, com base antiderrapante e capacidade mínima para 25 folh as",
+   "unidade": "UNIDADE",
+   "quantidade": "603.0"
+  },
+  {
+   "descricao": "PERFURADOR DE PAPEL 2 FUROS P/100 FOLHAS ESPECIFICAÇÃO: FERRO FUNDIDO",
+   "unidade": "UNIDADE",
+   "quantidade": "134.0"
+  },
+  {
+   "descricao": "PILHA ALCALINA AAA ESPECIFICAÇÃO: embalagem com 2 unidades e tensão nominal padrão.",
+   "unidade": "CARTELA",
+   "quantidade": "11178.0"
+  },
+  {
+   "descricao": "PINCEL ATOMICO - CORES CX 12X1 ESPECIFICAÇÃO:",
+   "unidade": "CAIXA",
+   "quantidade": "255.0"
+  },
+  {
+   "descricao": "PINCEL CHATO ARTISTICO Nº 02 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+   "unidade": "UNIDADE",
+   "quantidade": "810.0"
+  },
+  {
+   "descricao": "PINCEL CHATO ARTISTICO Nº 06 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+   "unidade": "UNIDADE",
+   "quantidade": "810.0"
+  },
+  {
+   "descricao": "PINCEL CHATO ARTISTICO Nº 10 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+   "unidade": "UNIDADE",
+   "quantidade": "810.0"
+  },
+  {
+   "descricao": "PINCEL CHATO ARTISTICO Nº 14 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+   "unidade": "UNIDADE",
+   "quantidade": "815.0"
+  },
+  {
+   "descricao": "PINCEL CHATO ARTISTICO Nº 18 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+   "unidade": "UNIDADE",
+   "quantidade": "815.0"
+  },
+  {
+   "descricao": "PINCEL P/ QUADRO MAGNÉTICO CORES VARIADAS ESPECIFICAÇÃO: Sistema de recarga simples sem desperdício com abertura na tampa t raseiro do pincel.",
+   "unidade": "UNIDADE",
+   "quantidade": "17271.0"
+  },
+  {
+   "descricao": "PISTOLA PARA COLA QUENTE GROSSA ESPECIFICAÇÃO: Caracteristica: Pistola p/ cola quente de resina plástica, p/ refi s de cola grossa: 11,5 cm de diâmetro e 30cm de comprimento , Bivolt 110x220 volts",
+   "unidade": "UNIDADE",
+   "quantidade": "1326.0"
+  },
+  {
+   "descricao": "POUCH PLÁSTICO PARA PLASTIFICAÇÃO A4 - 220X307 0,03175 MIC. ESPECIFICAÇÃO: Pacote com 100 unidades.",
+   "unidade": "PACOTE",
+   "quantidade": "90.0"
+  },
+  {
+   "descricao": "PRENDEDOR DE PAPEL (GRAMPOMOL) 25mm. ESPECIFICAÇÃO: Tamanho 25mm, caixa com 12 unidades.",
+   "unidade": "CAIXA",
+   "quantidade": "256.0"
+  },
+  {
+   "descricao": "PRENDEDOR TIPO BINDER ESPECIFICAÇÃO: corpo metálico com abas móveis, tamanhos compatíveis com uso em es critório.",
+   "unidade": "CAIXA",
+   "quantidade": "175.0"
+  },
+  {
+   "descricao": "QUADRO DE AVISO FELTRO 100X80 ESPECIFICAÇÃO: Quadro feltro standart, chapa de fibra de madeira reflorestada. Ch apa de fibra PO triplex e veltron verde. Moldura aluminio natunal frizado 100 x 80 , cantos retos, orifício na moldura para fixação na parede.",
+   "unidade": "UNIDADE",
+   "quantidade": "194.0"
+  },
+  {
+   "descricao": "REFIL PARA ESTILETE 9MM ESPECIFICAÇÃO: lâmina segmentada, caixa padrão de mercado.",
+   "unidade": "CAIXA",
+   "quantidade": "79.0"
+  },
+  {
+   "descricao": "RÉGUA 50CM: ESPECIFICAÇÃO: em plástico resistente, graduação em mm e cm.",
+   "unidade": "UNIDADE",
+   "quantidade": "936.0"
+  },
+  {
+   "descricao": "RÉGUA EM PLÁSTICO INCOLOR 30 CM ESPECIFICAÇÃO: Graduada, medindo 30 cm, subdivisão em mm.",
+   "unidade": "UNIDADE",
+   "quantidade": "15.0"
+  },
+  {
+   "descricao": "TESOURA DE ESCRITÓRIO 21CM ESPECIFICAÇÃO: em aço inox, cabo anatômico em polipropileno ou equivalente.",
+   "unidade": "UNIDADE",
+   "quantidade": "1669.0"
+  },
+  {
+   "descricao": "TESOURA ESCOLAR ESPECIFICAÇÃO: em lâmina de aço inox, com cabo plástico resistente, pontas arredondadas.",
+   "unidade": "UNIDADE",
+   "quantidade": "17467.0"
+  },
+  {
+   "descricao": "TINTA PARA CARIMBO 40ML ESPECIFICAÇÃO: cores conforme necessidade, compatível com almofadas e carimbos comuns.",
+   "unidade": "UNIDADE",
+   "quantidade": "710.0"
+  },
+  {
+   "descricao": "TINTA REABASTECEDOR P/ PINCEL P/ QUADRO BRANCO 500ml ESPECIFICAÇÃO: CORES VARIADAS",
+   "unidade": "UNIDADE",
+   "quantidade": "843.0"
+  },
+  {
+   "descricao": "FITA ADESIVA LARGA 50X50MM",
+   "unidade": "UNIDADE",
+   "quantidade": "10.0"
+  },
+  {
+   "descricao": "PAPEL A4 RECICLADO:",
+   "unidade": "RESMA",
+   "quantidade": "33740.0"
+  },
+  {
+   "descricao": "DIVISÓRIA PARA FICHÁRIO",
+   "unidade": "JOGO",
+   "quantidade": "10.0"
+  },
+  {
+   "descricao": "BORRACHA PONTEIRA (UND)",
+   "unidade": "UNIDADE",
+   "quantidade": "7450.0"
+  }
+ ]
+}
