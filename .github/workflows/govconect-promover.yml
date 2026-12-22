@@ -3,7 +3,7 @@
 #
 # O job entra no VPS por SSH como `promotor`, cuja chave está presa ao
 # comando `implantacao/promover_remoto.sh`: ela só pede `promover
-# sha-<12>` e `atual`. Quem decide é `implantacao/promover_govconect.sh`,
+# sha-<12>`, `atual` e `conferir`. Quem decide é `implantacao/promover_govconect.sh`,
 # o mesmo do terminal — recusa versão que não contém a do ar, baixa as
 # imagens antes de mexer e volta sozinho se api/web não ficarem healthy.
 #
@@ -69,15 +69,27 @@ jobs:
           ssh -i ~/.ssh/promotor -o IdentitiesOnly=yes -o BatchMode=yes \
               -o StrictHostKeyChecking=yes "$ALVO" "promover $VERSAO"
 
-      - name: Conferir o que está no ar
+      # Os contêineres RODANDO, não o arquivo de referências: a promoção
+      # só espera api e web, e um worker em laço de reinício passaria.
+      # Espera 30 s para um laço desses aparecer em RestartCount.
+      - name: Conferir o que está rodando
         run: |
-          atual="$(ssh -i ~/.ssh/promotor -o IdentitiesOnly=yes -o BatchMode=yes \
-              -o StrictHostKeyChecking=yes "$ALVO" atual)"
-          printf '### No ar\n\n```\n%s\n```\n' "$atual" >> "$GITHUB_STEP_SUMMARY"
-          for imagem in "govconect-api:$VERSAO" "govconect-worker:$VERSAO" \
-                        "govconect-web:production-$VERSAO"; do
-            grep -qF "$imagem" <<< "$atual" || { echo "::error::$imagem não está no ar"; exit 1; }
+          sleep 30
+          rodando="$(ssh -i ~/.ssh/promotor -o IdentitiesOnly=yes -o BatchMode=yes \
+              -o StrictHostKeyChecking=yes "$ALVO" conferir)"
+          printf '### Rodando\n\n```\n%s\n```\n' "$rodando" >> "$GITHUB_STEP_SUMMARY"
+          falhou=0
+          for par in "api govconect-api:$VERSAO" "worker govconect-worker:$VERSAO" \
+                     "web govconect-web:production-$VERSAO"; do
+            servico="${par%% *}"; esperada="${par#* }"
+            read -r _ imagem estado saude reinicios <<< "$(grep "^$servico " <<< "$rodando")"
+            if [[ "$imagem" != *"/$esperada" || "$estado" != running \
+                  || "$saude" == unhealthy || "$saude" == starting || "$reinicios" != 0 ]]; then
+              echo "::error::$servico: imagem=${imagem:-?} estado=${estado:-?} saúde=${saude:-?} reinícios=${reinicios:-?}"
+              falhou=1
+            fi
           done
+          exit "$falhou"
 
       - name: Apagar a chave
         if: always()

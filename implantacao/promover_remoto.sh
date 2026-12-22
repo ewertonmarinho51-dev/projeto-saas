@@ -12,10 +12,11 @@
 #      command="/usr/local/sbin/govconect-promover-remoto",restrict ssh-ed25519 AAAA... github-promover
 #
 #  `restrict` tira shell, túnel, agente e X11: a chave só chega aqui. O
-#  pedido vem em SSH_ORIGINAL_COMMAND e só duas formas passam:
+#  pedido vem em SSH_ORIGINAL_COMMAND e só três formas passam:
 #
 #      promover sha-<12 hex>   → sudo -n promover_govconect.sh <sha> production
 #      atual                   → sudo -n promover_govconect.sh --atual
+#      conferir                → sudo -n promover_govconect.sh --conferir
 #
 #  `--voltar` e staging NÃO passam: voltar de propósito continua sendo
 #  decisão de quem está no terminal. O sudoers libera ao `promotor` só o
@@ -36,11 +37,15 @@ if [[ "$pedido" == "atual" ]]; then
   exec "$SUDO" -n "$PROMOVER" --atual
 fi
 
+if [[ "$pedido" == "conferir" ]]; then
+  exec "$SUDO" -n "$PROMOVER" --conferir
+fi
+
 if [[ "$pedido" =~ ^promover\ (sha-[0-9a-f]{12})$ ]]; then
   registrar "ACEITO"
   exec "$SUDO" -n "$PROMOVER" "${BASH_REMATCH[1]}" production
 fi
 
 registrar "RECUSADO"
-echo "recusado: só 'promover sha-<12 hex>' ou 'atual'" >&2
+echo "recusado: só 'promover sha-<12 hex>', 'atual' ou 'conferir'" >&2
 exit 2
