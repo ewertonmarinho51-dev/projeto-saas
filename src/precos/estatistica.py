@@ -584,7 +584,7 @@ def avaliar_barreira_cv(preservados: list[Decimal],
 # contando as escolhas de pessoa (com 3 delas, uma nova basta). Sem
 # combinação coerente, tudo fica como antes (revisão pelo CV).
 # ---------------------------------------------------------------------------
-VERSAO_COERENCIA = "2026-12-22.coerencia.3"
+VERSAO_COERENCIA = "2026-12-22.coerencia.4"
 JANELA_COERENCIA = 25
 MINIMO_COERENTE = 3
 MOTIVO_FORA_PELA_COERENCIA = (
@@ -600,7 +600,8 @@ def _combinacoes_por_posicao(n: int, k: int) -> tuple[tuple[int, ...], ...]:
     return tuple(sorted(combinations(range(n), k), key=lambda c: (sum(c), c)))
 
 
-def recompor_coerente(cesta: "Cesta", preservados: list[Decimal]) -> bool:
+def recompor_coerente(cesta: "Cesta", preservados: list[Decimal], *,
+                      alvo: int | None = None) -> bool:
     """
     Refaz `cesta.selecionadas` com a primeira combinação coerente na ordem
     técnica (selecionadas, depois excedentes). Devolve True se achou; a
@@ -611,7 +612,9 @@ def recompor_coerente(cesta: "Cesta", preservados: list[Decimal]) -> bool:
              if r.valor_unitario_normalizado is not None
              and (id(r) in na_cesta
                   or r.chave_dedupe not in cesta.sinalizar)][:JANELA_COERENCIA]
-    alvo = len(cesta.selecionadas)
+    # `alvo`: tamanho que a cesta TINHA (depois do Jev, maior que o que
+    # restou nela); sem ele, o de agora
+    alvo = len(cesta.selecionadas) if alvo is None else int(alvo)
     tentadas = 0
     registro = {"versao": VERSAO_COERENCIA, "janela": len(ordem),
                 "alvo": alvo, "achou": False}
