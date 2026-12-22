@@ -63,8 +63,21 @@ soma de posições na MESMA ordem técnica com CV < 25% e sem atípico IQR/MAD
 
 Arquivos em `medicao/`. Implantado em 22/12 19:02 UTC (`sha-6dbe8765f186`,
 workflow "Gov Conect - promover", conferido no conector: api, worker e web
-na versão, saudáveis). **Validado em produção: ainda não** — exige ligar a
-flag e rodar cotação TESTE.
+na versão, saudáveis). Flag ligada em 22/12 19:09 UTC.
+
+**Validado em produção (22/12 19:19 UTC):** cotação TESTE `29eeef0b` (15
+itens do lote de validação que viraram prontos na medição; job `9ae0f7aa`,
+3 min; arquivada). A trilha grava `coerencia` versão `2026-12-22.coerencia.3`;
+7 itens recompostos (k de 3 a 5), os 7 prontos para revisão. Total: 8
+prontos, 2 atípicos, 4 consulta parcial (Compras.gov em `failure`,
+transitório) e 1 similaridade.
+
+Achado na validação: o Jev (análise por IA) roda DEPOIS de gravar e pode
+mandar para revisão preços que a cesta escolheu — no item 9, 2 de 5. A
+barreira do CV registrada é a da cesta antes do Jev (19,11% com 5); a
+gravada ficou com 3 (CV 17%). Isso já valia para qualquer cesta, sem a
+flag; a próxima melhoria é refazer a cesta coerente depois do parecer do
+Jev, não antes.
 
 O que falta para a meta de 95%: os itens restantes não são de CV — na
 validação, 28 similaridade, 17 consulta parcial, 15 amostra insuficiente, 9
