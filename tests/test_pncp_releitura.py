@@ -125,6 +125,51 @@ def test_leitura_retomada_vale_desde_o_inicio_dela():
     assert fila.tarefas[0]["checkpoint"]["conferido_em"] > inicio
 
 
+def test_retomada_gravada_antes_do_marcador_recomeca_do_primeiro_item():
+    """
+    Ponto da revisão do PR #269: `item_feito_ate` sem `leitura_desde` ganhava a
+    hora da RETOMADA como início, e a mudança num item já passado, anterior a
+    ela, era calada como `ja_relida`. Agora todos os itens são relidos.
+    """
+    itens, resultados = _careacu()
+    ultimo = max(resultados)
+    fila = _fila(item_feito_ate=ultimo)
+    fila.tarefas[0]["proxima_em"] = _agora()
+    portal = PortalPncp([], itens, resultados)
+    armazem = pncp_indice.ArmazemEmMemoria()
+    antes = _agora()
+    pi.executar(fila.reservar("w", ["pncp_contratacao"], 1, 60)[0], lote=None,
+                armazem=armazem, fila=fila, pncp=_pncp(portal))
+    assert any(f"/itens/{ultimo}/resultados" in u for u in portal.urls)
+    assert armazem.resultados              # o preço do item já passado foi conferido
+    assert datetime.fromisoformat(fila.tarefas[0]["checkpoint"]["conferido_em"]) >= antes
+    assert "item_feito_ate" not in fila.tarefas[0]["checkpoint"]
+
+
+def test_retomada_antiga_que_cai_de_novo_nao_certifica_e_guarda_o_inicio():
+    """Caindo outra vez, a próxima tentativa já é uma retomada com marcador."""
+    itens, resultados = _careacu()
+    itens.append({**itens[1], "numeroItem": 3})
+    portal = PortalPncp([], itens, resultados)
+
+    def abrir(url):
+        if "/itens/3/resultados" in url:
+            return 429, {"Retry-After": "0"}, b""
+        return portal(url)
+
+    fila = _fila(item_feito_ate=2)
+    fila.tarefas[0]["proxima_em"] = _agora()
+    pi.executar(fila.reservar("w", ["pncp_contratacao"], 1, 60)[0], lote=None,
+                armazem=pncp_indice.ArmazemEmMemoria(), fila=fila, pncp=_pncp(abrir))
+    ck = fila.tarefas[0]["checkpoint"]
+    assert any("/itens/2/resultados" in u for u in portal.urls)
+    assert "conferido_em" not in ck
+    assert ck["item_feito_ate"] == 2 and ck["leitura_desde"]
+    # sem certificado, mudança ocorrida antes da retomada volta para a fila
+    totais, voltou = _listar(fila, _brasilia(_agora() - timedelta(hours=3)))
+    assert voltou and totais["ja_relidas"] == 0
+
+
 def test_a_fila_do_supabase_devolve_so_as_lidas():
     pedidos = []
 

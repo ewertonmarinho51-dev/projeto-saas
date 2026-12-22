@@ -1807,6 +1807,10 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
         # a leitura retomada vale desde o INÍCIO dela: o que mudou entre a
         # queda e a retomada, num item já passado, ainda precisa ser relido
         if not (checkpoint.get("item_feito_ate") and checkpoint.get("leitura_desde")):
+            # retomada gravada ANTES do marcador: não se sabe quando os itens já
+            # passados foram lidos, e certificar pela hora de agora calaria uma
+            # mudança neles. Recomeça do primeiro item, uma vez só
+            checkpoint.pop("item_feito_ate", None)
             checkpoint["leitura_desde"] = _agora().isoformat()
     def renovar(progresso: dict | None = None):
         return fila.renovar(tarefa, lease_s,
@@ -1834,7 +1838,8 @@ def executar(tarefa: dict, *, lote: ComprasGovLote | None, armazem, fila: Fila,
             return executar_descoberta(tarefa, pncp=pncp, fila=fila, lease_s=lease_s)
     elif pncp is not None and tarefa["fonte"] == "pncp_contratacao":
         def trabalho():
-            return executar_contratacao(tarefa, pncp=pncp, armazem=armazem, renovar=renovar)
+            return executar_contratacao({**tarefa, "checkpoint": checkpoint}, pncp=pncp,
+                                        armazem=armazem, renovar=renovar)
     else:
         fila.concluir(tarefa, "pendente", erro="fonte sem executor neste serviço",
                       proxima_em=_agora() + timedelta(hours=6))
