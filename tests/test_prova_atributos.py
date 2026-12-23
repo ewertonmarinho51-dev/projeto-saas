@@ -209,7 +209,10 @@ def test_conteudo_escrito_como_12x1_tambem_vale(monkeypatch):
     refs = [("Pincel atômico cores variadas 12x1", "23.08"), ("Pincel atômico cores azul e preta", "35.9"),
             ("Pincel atômico cores caixa com 12 unidades", "24"),
             ("Pincel atômico cores caixa com 6 unidades", "12"),
-            ("Pincel atômico cores, caixa c/ 12 un", "25")]
+            ("Pincel atômico cores, caixa c/ 12 un", "25"),
+            # maioria de 6: quem manda é o conteúdo que o item pede
+            *[(f"Pincel atômico cores {c} caixa com 6 unidades", "12.5")
+              for c in ("sortidas", "variadas", "diversas")]]
     r, cesta, linhas, _, _ = _cotar(monkeypatch, item, refs)
     assert cesta == {"r0", "r2", "r4"} and not r.embalagem
     assert "o item pede 12 un" in " ".join(linhas["r1"]["motivos"])
