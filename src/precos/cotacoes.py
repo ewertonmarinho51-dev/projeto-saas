@@ -791,8 +791,11 @@ def sondar_novidade(item: dict, ultima: dict | None, fontes):
                                motivos=["item sem busca anterior registrada"])
     descricao = str(item.get("descricao") or "")
     variantes = tuple(item.get("_termos_aprovados") or ())
-    grupos = grupos_da_consulta(Consulta(descricao=descricao,
-                                         termos_alternativos=variantes))
+    # os mesmos grupos que a fonte consulta: com a busca pela medida, o
+    # preço que só casa com "envelope branco 260 360" também é novidade
+    grupos = grupos_da_consulta(
+        Consulta(descricao=descricao, termos_alternativos=variantes),
+        por_medida=repo.flag_lida(governanca.FLAG_BUSCA_POR_MEDIDA))
     filtro = aceitar_item(descricao) or (lambda _d: True)
     delta = repo.busca_dos_novos_ligada()
     paginada = delta and repo.flag_lida(governanca.FLAG_SONDA_PAGINADA)

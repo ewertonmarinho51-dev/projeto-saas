@@ -163,3 +163,24 @@ def test_a_flag_chega_a_fonte_pela_montagem(monkeypatch):
     ligadas.add(governanca.FLAG_BUSCA_POR_MEDIDA)
     [indice] = [f for f in cotacoes._fontes_padrao() if isinstance(f, PNCPIndice)]
     assert indice._por_medida is True
+
+
+def test_a_sonda_de_novidade_olha_os_mesmos_grupos_da_fonte(monkeypatch):
+    """Codex no #274: sem isso, preço novo que só casa pela medida era 'não'."""
+    from src.precos import repositorio as repo
+    from src.precos import sonda
+
+    vistos = []
+    monkeypatch.setattr(sonda, "sondar",
+                        lambda **kw: vistos.append(kw["grupos"]) or "ok")
+    monkeypatch.setattr(repo, "busca_dos_novos_ligada", lambda: True)
+    ligadas = {governanca.FLAG_SONDA_PAGINADA}
+    monkeypatch.setattr(repo, "flag_lida", lambda nome: nome in ligadas)
+    item = {"descricao": "ENVELOPE BRANCO 260MMX360MM ESPECIFICAÇÃO:"}
+    ultima = {"criado_em": "2026-12-20T10:00:00+00:00"}
+    fonte = PNCPIndice(lambda *a, **k: [])
+    cotacoes.sondar_novidade(item, ultima, [fonte])
+    ligadas.add(governanca.FLAG_BUSCA_POR_MEDIDA)
+    cotacoes.sondar_novidade(item, ultima, [fonte])
+    assert ["envelope", "branco", "260", "360"] not in vistos[0]
+    assert ["envelope", "branco", "260", "360"] in vistos[1]
