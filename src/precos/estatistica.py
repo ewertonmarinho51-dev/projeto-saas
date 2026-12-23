@@ -1022,7 +1022,10 @@ def _barreira_de_conteudo(ranqueadas, cesta: Cesta, texto_item: str, piso):
     from . import apresentacao, atributos, prova
 
     item = atributos._norm(texto_item)
-    if not item or apresentacao.conteudo_do_texto(texto_item) is not None:
+    # "85 FOLHAS" do espiral é capacidade, não conteúdo: mesma leitura de
+    # `apresentacao.avaliar`, senão nenhuma das duas conferia a embalagem
+    folhas = not apresentacao._folha_e_atributo(texto_item)
+    if not item or apresentacao.conteudo_do_texto(texto_item, folhas=folhas) is not None:
         return ranqueadas               # `apresentacao` já exige e converte
     # "CX 12X1": o item diz o conteúdo numa forma que `apresentacao` não lê
     pedido = prova.conteudo_do_pacote(item)

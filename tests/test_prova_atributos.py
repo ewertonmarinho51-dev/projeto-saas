@@ -197,6 +197,14 @@ def test_pacotes_de_conteudo_diferente_nao_se_misturam(monkeypatch):
                                    "outro_conteudo": 1, "nao_informado": 2}
 
 
+def test_folhas_do_espiral_no_item_nao_dispensam_a_conferencia(monkeypatch):
+    """Revisão do PR #275: "PARA 85 FOLHAS" passava por conteúdo do pacote."""
+    item = {"descricao": ESPIRAL + " PARA 85 FOLHAS", "unidade": "PACOTE", "quantidade": "10"}
+    refs = [(t.replace("14MM", "14MM PARA 85 FOLHAS"), v) for t, v in PACOTES]
+    r, cesta, _, _, _ = _cotar(monkeypatch, item, refs)
+    assert cesta == {"r1", "r2", "r5"} and r.desfecho == "definir_embalagem"
+
+
 def test_item_que_diz_o_conteudo_nao_pede_confirmacao(monkeypatch):
     item = {"descricao": ESPIRAL + " PACOTE COM 100 UNIDADES", "unidade": "PACOTE",
             "quantidade": "10"}
@@ -211,8 +219,8 @@ def test_conteudo_escrito_como_12x1_tambem_vale(monkeypatch):
             ("Pincel atômico cores caixa com 6 unidades", "12"),
             ("Pincel atômico cores, caixa c/ 12 un", "25"),
             # maioria de 6: quem manda é o conteúdo que o item pede
-            *[(f"Pincel atômico cores {c} caixa com 6 unidades", "12.5")
-              for c in ("sortidas", "variadas", "diversas")]]
+            *[("Pincel atômico cores caixa com 6 unidades", v)
+              for v in ("12.1", "12.2", "12.3", "12.4")]]
     r, cesta, linhas, _, _ = _cotar(monkeypatch, item, refs)
     assert cesta == {"r0", "r2", "r4"} and not r.embalagem
     assert "o item pede 12 un" in " ".join(linhas["r1"]["motivos"])
