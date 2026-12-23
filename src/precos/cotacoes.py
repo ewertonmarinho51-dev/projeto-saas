@@ -905,7 +905,9 @@ def _fontes_padrao():
         from .pncp_indice import PNCPIndice
 
         fontes = [f for f in fontes if not isinstance(f, PNCPAdapter)]
-        fontes.append(PNCPIndice(repo.buscar_indice_pncp, repo.buscar_indice_pncp_novos))
+        fontes.append(PNCPIndice(
+            repo.buscar_indice_pncp, repo.buscar_indice_pncp_novos,
+            por_medida=_ligada(governanca.FLAG_BUSCA_POR_MEDIDA)))
 
     # BPS: flag + mapeamento conferido + licença aprovada com prova — as
     # três em `fontes_externas`, e ali flag ilegível também não liga
