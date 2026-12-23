@@ -189,6 +189,7 @@ def propor(cotacao: dict, item: dict, linhas: list[dict], repositorio, *,
     proposta como evento `selecao_sugerida` e a devolve. NÃO altera cesta.
     """
     from .. import db, governanca
+    from .cesta import NA_CESTA
 
     inicio = time.monotonic()
     if ia_habilitada is None:
@@ -202,8 +203,10 @@ def propor(cotacao: dict, item: dict, linhas: list[dict], repositorio, *,
     # 1ª passada: regra determinística e RESERVA de vaga no teto, na ordem
     # das referências. A reserva conta as consultas em voo de outros itens
     # do mesmo lote (itens em paralelo), para o teto da cotação valer.
+    # Quem está na cesta é analisado primeiro: com o teto de consultas, a
+    # vaga gasta numa reserva deixava preço da cesta sem parecer.
     a_consultar: list[tuple[Analise, dict]] = []
-    for linha in linhas:
+    for linha in sorted(linhas, key=lambda l: str(l.get("status")) not in NA_CESTA):
         if str(linha.get("status")) == "rejected":
             continue   # decisão humana registrada: não se reanalisa
         analise = classificar(item, linha, cotacao)

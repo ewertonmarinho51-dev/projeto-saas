@@ -393,6 +393,10 @@ class Cesta:
     # a primeira combinação COERENTE na mesma ordem técnica
     # (`recompor_coerente`). Vazio = não tentou; ver `para_registro`.
     coerencia: dict = field(default_factory=dict)
+    # Flag `precos_atributo_provado`: o item é por pacote/caixa e não diz
+    # quantas unidades vêm; a cesta usou UM conteúdo só, à espera de
+    # confirmação do servidor. Vazio = o item diz, ou não é embalagem.
+    embalagem: dict = field(default_factory=dict)
 
     @property
     def valores(self) -> list[Decimal]:
@@ -723,6 +727,7 @@ def selecionar_cesta(
     teto: int | None = None,
     saneamento=None,
     texto_item: str = "",
+    prova_estrita: bool = False,
 ) -> Cesta:
     """
     Monta a cesta por COMPARABILIDADE e prioridade de fonte — nunca por
@@ -746,6 +751,10 @@ def selecionar_cesta(
     objetiva e suspeita estatística corroborada. Só as elegíveis concorrem
     à cesta; as demais ficam em `retidas`, com status e motivo técnico.
     `None` = sem triagem, exatamente como antes.
+
+    `prova_estrita` (flag `precos_atributo_provado`): toda característica do
+    nome do item precisa estar escrita na fonte (`prova`), e pacotes de
+    conteúdo diferente ou não informado não se misturam na cesta.
     """
     cesta = Cesta()
     prioridade = {tipo: i for i, tipo
@@ -762,8 +771,11 @@ def selecionar_cesta(
     # pares que respaldam a conversão são do mesmo produto.
     ranqueadas = _barreira_de_apresentacao(ranqueadas, cesta, texto_item)
     if saneamento is not None:
-        ranqueadas = _barreira_de_atributos(ranqueadas, cesta, texto_item)
+        ranqueadas = _barreira_de_atributos(ranqueadas, cesta, texto_item,
+                                            prova_estrita)
     ranqueadas = _barreira_de_conversao(ranqueadas, cesta)
+    if saneamento is not None and prova_estrita:
+        ranqueadas = _barreira_de_conteudo(ranqueadas, cesta, texto_item, piso)
     if saneamento is not None:
         ranqueadas = _triagem_pre_cesta(ranqueadas, cesta, piso, saneamento,
                                         texto_item)
@@ -1000,7 +1012,63 @@ def _barreira_de_conversao(ranqueadas, cesta: Cesta):
     return seguem
 
 
-def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str):
+def _barreira_de_conteudo(ranqueadas, cesta: Cesta, texto_item: str, piso):
+    """
+    Item por pacote ou caixa que não diz quantas unidades vêm nela: a cesta
+    só soma referências do MESMO conteúdo declarado (o mais frequente entre
+    as comparáveis; o preço não escolhe). As outras vão para revisão com o
+    motivo, e o item não fica pronto: quem define a embalagem é o servidor.
+    """
+    from . import apresentacao, atributos, prova
+
+    item = atributos._norm(texto_item)
+    if not item or apresentacao.conteudo_do_texto(texto_item) is not None:
+        return ranqueadas               # `apresentacao` já exige e converte
+    # "CX 12X1": o item diz o conteúdo numa forma que `apresentacao` não lê
+    pedido = prova.conteudo_do_pacote(item)
+
+    def disputa(r, c) -> bool:
+        return (r.unidade_normalizada in prova.EMBALAGENS_SEM_CONTEUDO
+                and r.valor_unitario_normalizado is not None
+                and r.natureza_valor in NATUREZAS_COMPARAVEIS
+                and c is not None and c.score >= piso)
+
+    conteudos = {id(r): prova.conteudo_do_pacote(
+        atributos._norm(r.descricao_original), r.capacidade_embalagem)
+        for r, c in ranqueadas if disputa(r, c)}
+    if not conteudos:
+        return ranqueadas
+    adotado = pedido or prova.conteudo_dominante(list(conteudos.values()))
+    seguem = []
+    for referencia, comparabilidade in ranqueadas:
+        conteudo = conteudos.get(id(referencia))
+        if conteudo is None or (adotado and conteudo == adotado):
+            seguem.append((referencia, comparabilidade))
+            continue
+        referencia.status = StatusReferencia.REVISAO_MANUAL
+        referencia.com_motivo(
+            (f"embalagem com {conteudo} na fonte; o item pede {pedido}"
+             if conteudo and pedido else
+             f"embalagem com {conteudo} na fonte; o item não diz o conteúdo e a cesta "
+             f"usa só embalagens com {adotado}" if conteudo else
+             "a fonte não informa quantas unidades vêm na embalagem; o item pede "
+             f"{pedido}" if pedido else
+             "a fonte não informa quantas unidades vêm na embalagem, e o item também não")
+            + "; requer conferência [barreira por atributo]")
+        cesta.retidas.append(referencia)
+        cesta.barradas_atributo.append(referencia)
+    if pedido:
+        return seguem                   # nada a definir: o item já diz
+    cesta.embalagem = {
+        "adotado": adotado, "com_o_adotado": sum(
+            1 for c in conteudos.values() if adotado and c == adotado),
+        "outro_conteudo": sum(1 for c in conteudos.values() if c and c != adotado),
+        "nao_informado": sum(1 for c in conteudos.values() if not c)}
+    return seguem
+
+
+def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str,
+                           rigor: bool = False):
     """
     Tira da disputa o que a própria descrição da fonte mostra ser outro
     produto (rejeitada) ou não permite conferir (revisão). As duas ficam
@@ -1014,7 +1082,8 @@ def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str):
         return ranqueadas
     seguem = []
     for referencia, comparabilidade in ranqueadas:
-        achado = atributos.conflito_da_referencia(texto_item, referencia)
+        achado = atributos.conflito_da_referencia(texto_item, referencia,
+                                                  rigor=rigor)
         if achado is None:
             seguem.append((referencia, comparabilidade))
             continue

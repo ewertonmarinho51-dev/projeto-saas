@@ -350,12 +350,14 @@ REGRAS = {"PAPEL": _papel, "CLIPE": _clipe, "CLIPES": _clipe,
 
 def conflito(texto_item: str, descricao_referencia: str, *,
              unidade_item: str | None = None, unidade_fonte: str | None = None,
-             convertida: bool = False) -> Conflito | None:
+             convertida: bool = False, rigor: bool = False) -> Conflito | None:
     """
     O atributo da referência contradiz o item, ou falta? `None` se não.
 
     Primeiro a regra própria do produto; sem conflito nela, a barreira
     genérica (`especificacao`): tipo, medida, número, contagem e embalagem.
+    Com `rigor` (flag `precos_atributo_provado`), por fim, o resto do nome
+    do item (`prova`): cada característica precisa estar escrita na fonte.
     """
     item, ref = _norm(texto_item), _norm(descricao_referencia)
     if not item or not ref:
@@ -370,11 +372,18 @@ def conflito(texto_item: str, descricao_referencia: str, *,
         unidade_fonte=unidades.canonizar(unidade_fonte) or "",
         convertida=convertida)
     if generico is not None and (achado is None or generico[0] == CONTRADIZ):
-        return Conflito(*generico)
+        achado = Conflito(*generico)
+    if rigor and (achado is None or achado.tipo != CONTRADIZ):
+        from . import prova
+
+        estrito = prova.avaliar(item, ref)
+        if estrito is not None and (achado is None or estrito[0] == CONTRADIZ):
+            return Conflito(*estrito)
     return achado
 
 
-def conflito_da_referencia(texto_item: str, referencia) -> Conflito | None:
+def conflito_da_referencia(texto_item: str, referencia, *,
+                           rigor: bool = False) -> Conflito | None:
     """`conflito` com a unidade do item e a da fonte (`Referencia`)."""
     original = referencia.valor_unitario_original
     normalizado = referencia.valor_unitario_normalizado
@@ -383,7 +392,7 @@ def conflito_da_referencia(texto_item: str, referencia) -> Conflito | None:
         unidade_item=referencia.unidade_normalizada,
         unidade_fonte=referencia.unidade_original,
         convertida=(original is not None and normalizado is not None
-                    and original != normalizado))
+                    and original != normalizado), rigor=rigor)
 
 
 def _por_produto(item: str, ref: str) -> Conflito | None:

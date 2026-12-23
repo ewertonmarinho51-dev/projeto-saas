@@ -408,6 +408,12 @@ FLAG_MOTOR_SOMBRA = "precos_motor_sombra"
 # flag ilegível = desligada (cesta reprovada vai inteira para revisão).
 FLAG_CESTA_COERENTE = "precos_cesta_coerente"
 
+# Prova dos atributos essenciais (22/12/2026, `precos.prova`): na cotação
+# automática, toda característica do nome do item precisa estar escrita na
+# fonte, e pacotes de conteúdo diferente não se misturam. Nasce DESLIGADA;
+# desligar é o rollback (volta a barreira por atributo de antes).
+FLAG_ATRIBUTO_PROVADO = "precos_atributo_provado"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag
