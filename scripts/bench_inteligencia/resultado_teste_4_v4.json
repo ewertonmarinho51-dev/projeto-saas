@@ -7,16 +7,16 @@
    "lote": "pncp",
    "aceitos": 302,
    "amostra": 133,
-   "certos": 50,
-   "falsos_positivos": 54,
-   "duvida": 29,
-   "precisao": 0.481,
+   "certos": 53,
+   "falsos_positivos": 52,
+   "duvida": 28,
+   "precisao": 0.505,
    "precisao_ic95": [
-    0.387,
-    0.576
+    0.411,
+    0.599
    ],
-   "cobertura_dos_bons": 0.385,
-   "bons_recuperados_no_pool": 0.919,
+   "cobertura_dos_bons": 0.402,
+   "bons_recuperados_no_pool": 0.925,
    "itens_com_3": 17,
    "itens_com_3_sem_erro": 4
   },
@@ -25,16 +25,16 @@
    "lote": "total",
    "aceitos": 302,
    "amostra": 133,
-   "certos": 50,
-   "falsos_positivos": 54,
-   "duvida": 29,
-   "precisao": 0.481,
+   "certos": 53,
+   "falsos_positivos": 52,
+   "duvida": 28,
+   "precisao": 0.505,
    "precisao_ic95": [
-    0.387,
-    0.576
+    0.411,
+    0.599
    ],
-   "cobertura_dos_bons": 0.385,
-   "bons_recuperados_no_pool": 0.919,
+   "cobertura_dos_bons": 0.402,
+   "bons_recuperados_no_pool": 0.925,
    "itens_com_3": 17,
    "itens_com_3_sem_erro": 4
   },
@@ -43,16 +43,16 @@
    "lote": "pncp",
    "aceitos": 241,
    "amostra": 109,
-   "certos": 46,
+   "certos": 48,
    "falsos_positivos": 44,
-   "duvida": 19,
-   "precisao": 0.511,
+   "duvida": 17,
+   "precisao": 0.522,
    "precisao_ic95": [
-    0.41,
-    0.612
+    0.421,
+    0.621
    ],
-   "cobertura_dos_bons": 0.371,
-   "bons_recuperados_no_pool": 0.919,
+   "cobertura_dos_bons": 0.384,
+   "bons_recuperados_no_pool": 0.925,
    "itens_com_3": 15,
    "itens_com_3_sem_erro": 4
   },
@@ -61,16 +61,16 @@
    "lote": "total",
    "aceitos": 241,
    "amostra": 109,
-   "certos": 46,
+   "certos": 48,
    "falsos_positivos": 44,
-   "duvida": 19,
-   "precisao": 0.511,
+   "duvida": 17,
+   "precisao": 0.522,
    "precisao_ic95": [
-    0.41,
-    0.612
+    0.421,
+    0.621
    ],
-   "cobertura_dos_bons": 0.371,
-   "bons_recuperados_no_pool": 0.919,
+   "cobertura_dos_bons": 0.384,
+   "bons_recuperados_no_pool": 0.925,
    "itens_com_3": 15,
    "itens_com_3_sem_erro": 4
   },
@@ -79,50 +79,50 @@
    "lote": "pncp",
    "aceitos": 257,
    "amostra": 87,
-   "certos": 48,
-   "falsos_positivos": 20,
-   "duvida": 19,
-   "precisao": 0.706,
+   "certos": 46,
+   "falsos_positivos": 23,
+   "duvida": 18,
+   "precisao": 0.667,
    "precisao_ic95": [
-    0.589,
-    0.801
+    0.549,
+    0.766
    ],
-   "cobertura_dos_bons": 0.412,
-   "bons_recuperados_no_pool": 0.989,
+   "cobertura_dos_bons": 0.398,
+   "bons_recuperados_no_pool": 0.993,
    "itens_com_3": 12,
-   "itens_com_3_sem_erro": 5
+   "itens_com_3_sem_erro": 4
   },
   {
    "sistema": "novo",
    "lote": "total",
    "aceitos": 257,
    "amostra": 87,
-   "certos": 48,
-   "falsos_positivos": 20,
-   "duvida": 19,
-   "precisao": 0.706,
+   "certos": 46,
+   "falsos_positivos": 23,
+   "duvida": 18,
+   "precisao": 0.667,
    "precisao_ic95": [
-    0.589,
-    0.801
+    0.549,
+    0.766
    ],
-   "cobertura_dos_bons": 0.412,
-   "bons_recuperados_no_pool": 0.989,
+   "cobertura_dos_bons": 0.398,
+   "bons_recuperados_no_pool": 0.993,
    "itens_com_3": 12,
-   "itens_com_3_sem_erro": 5
+   "itens_com_3_sem_erro": 4
   }
  ],
  "tempo_por_item_s": {
   "recuperar_hoje": {
-   "mediana": 0.072,
-   "p95": 0.133
+   "mediana": 0.07,
+   "p95": 0.104
   },
   "classificar_hoje": {
-   "mediana": 0.028,
-   "p95": 0.069
+   "mediana": 0.021,
+   "p95": 0.049
   },
   "novo_inteiro": {
-   "mediana": 0.101,
-   "p95": 0.179
+   "mediana": 0.087,
+   "p95": 0.152
   }
  }
 }
