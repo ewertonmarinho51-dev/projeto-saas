@@ -300,7 +300,8 @@ def test_depois_do_jev_a_cesta_volta_ao_tamanho_com_reservas(monkeypatch):
     assert _na_cesta(iid) == ["r0", "r2", "r4", "r6", "r7"]
     linhas = {l["id_externo"]: l for l in repo.listar_referencias(iid)}
     assert linhas["r1"]["status"] == linhas["r3"]["status"] == "manual_review"
-    assert linhas["r5"]["status"] == "candidate"
+    # a reserva apontada não segue "elegível" na tela: vai para revisão
+    assert linhas["r5"]["status"] == "manual_review"
     assert cotacoes.MOTIVO_ENTROU_APOS_JEV in linhas["r6"]["motivos"]
     # a barreira registrada é a da cesta que FICOU, não a de antes do Jev
     ficou = [Decimal(v) for v in ("10", "12", "14", "11.5", "12.5")]

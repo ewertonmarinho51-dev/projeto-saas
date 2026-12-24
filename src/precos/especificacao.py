@@ -101,6 +101,12 @@ def _palavras(texto: str) -> list[str]:
     return re.findall(r"[A-Z]+", texto.replace("E.V.A", "EVA"))
 
 
+def _SINONIMOS_DE(palavra: str) -> frozenset[str]:
+    """O grupo de nomes do mesmo produto (ele mesmo, se não tem outro)."""
+    base = singular(palavra)
+    return next((g for g in _SINONIMOS if base in g), frozenset({base}))
+
+
 def _tem(texto: str, raizes: set[str], palavra: str) -> bool:
     """A palavra está no texto? O catálogo cola palavras quando quebra a
     linha ("SUPERFICIALNIQUELADO"), por isso a raiz longa vale dentro."""
@@ -290,7 +296,8 @@ _NUM = r"(\d{1,4}(?:[.,]\d{1,3})?)"
 _DIMENSOES = re.compile(
     rf"(?<![\d.,/]){_NUM}\s*{_UN}\s*[X×]\s*{_NUM}\s*{_UN}(?:\s*[X×]\s*{_NUM}\s*{_UN})?")
 _COM_UNIDADE = re.compile(
-    rf"(?<![\d.,/X]){_NUM}\s*(MILIMETRO|CENTIMETRO|METRO|MTS|MT|MM|CM|M)S?(?![A-WYZ0-9/²])")
+    # "ENCADERNAÇÃO,14MM": vírgula depois de letra é pontuação, não decimal
+    rf"(?:(?<![\d.,/X])|(?<=[A-Z)][.,])){_NUM}\s*(MILIMETRO|CENTIMETRO|METRO|MTS|MT|MM|CM|M)S?(?![A-WYZ0-9/²])")
 _ROTULADA = re.compile(
     r"(COMPRIMENTO|LARGURA|ALTURA|DIAMETRO|ESPESSURA|TAMANHO|PROFUNDIDADE)"
     r"(?:\s+(?:TOTAL|NOMINAL|MOLA|LAMINA|APROXIMAD[OA]))?\s*:?\s*(?:DE\s+)?"
@@ -486,6 +493,11 @@ _DE_EMBALAGEM = re.compile(
     r"(?:FOLHAS?|FLS?)")
 
 
+# "capacidade: 25 a 100", "grampeando de 30 a 100 fls": vale o MÁXIMO
+_FAIXA_DE_FOLHAS = re.compile(
+    r"(?<![\d.,/])\d{1,3}\s*(?:A|ATE)\s*(\d{1,4})(?=\s*(?:FOLHAS?|FLS?)(?![A-Z]))"
+    r"|(?<=CAPACIDADE: )\d{1,3}\s*(?:A|ATE)\s*(\d{1,4})(?!\d)")
+
 _EXTENSO = {p: str(i) for i, p in enumerate((
     "UM", "DOIS", "TRES", "QUATRO", "CINCO", "SEIS", "SETE", "OITO", "NOVE",
     "DEZ", "ONZE", "DOZE"), start=1)}
@@ -498,6 +510,8 @@ def _contagem(item: str, nome: str, ref: str) -> Achado | None:
         return None
     limpo = _DE_EMBALAGEM.sub(" ", nome)
     ref = _POR_EXTENSO.sub(lambda m: _EXTENSO[m.group(1)], ref)
+    ref = _FAIXA_DE_FOLHAS.sub(lambda m: m.group(1) or m.group(2), ref)
+    ref = re.sub(r"\bCAPACIDADE\s*:?\s*ATE\s+(?=\d)", "CAPACIDADE: ", ref)
     for rotulo, (livre, campo) in _CONTAGENS.items():
         pedidos = {int(n) for par in re.findall(livre, limpo) for n in par if n}
         if not pedidos:
