@@ -27,7 +27,7 @@ from typing import Callable, Iterable, Protocol
 
 from . import dicionario
 from .normalizacao import Medida, normalizar, palavras
-from .nucleo import RUIDO, VAZIAS, Perfil, perfil
+from .nucleo import VAZIAS, Perfil, perfil
 from .relevancia import ACEITO, REJEITADO, Classificacao, classificar
 
 CODIGO, GRUPO, ESTRITA, SINONIMO, ABERTA, TRIGRAMA, SEMANTICA = range(1, 8)
