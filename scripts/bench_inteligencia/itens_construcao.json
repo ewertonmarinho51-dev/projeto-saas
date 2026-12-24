@@ -1,0 +1,485 @@
+{
+"fonte": "cotação de materiais de construção (383 itens) — amostra sistemática 1 a cada 4 (numero % 4 = 3); só descrição e unidade",
+"itens": [
+{
+"id": "C3",
+"descricao": "AÇO CA-50, 20,0 MM OU 25,0 MM, VERGALHÃO DE 12M",
+"unidade": "UNIDADE"
+},
+{
+"id": "C7",
+"descricao": "AÇO CA-60, 4,2 MM OU 5,0 MM, DOBRADO E CORTADO",
+"unidade": "UNIDADE"
+},
+{
+"id": "C11",
+"descricao": "ADAPTADOR PVC, ROSCAVEL, COM FLANGES E ANEL DE VEDACAO,1\" PARA CAIXA D'AGUA",
+"unidade": "UNIDADE"
+},
+{
+"id": "C15",
+"descricao": "ADITIVO IMPERMEABILIZANTE DE PEGA NORMAL PARA ARGAMASSAS E CONCRETOS SEM ARMAÇÃO, LIQUIDO E ISENTO DE CLORETOS, BALDE DE 18L",
+"unidade": "UNIDADE"
+},
+{
+"id": "C19",
+"descricao": "ALICATE DE CRIMPAR RJ11, RJ12 E RJ45",
+"unidade": "UNIDADE"
+},
+{
+"id": "C23",
+"descricao": "ARGAMASSA COLANTE AC 2, SACO DE 20KG",
+"unidade": "SACO"
+},
+{
+"id": "C27",
+"descricao": "AUTOMÁTICO DE BOIA SUPERIOR/INFERIOR/INFERIOR.15 A/250V",
+"unidade": "UNIDADE"
+},
+{
+"id": "C31",
+"descricao": "BLOQUETE/PISO INTERTRAVADO DE CONCRETO - MODELO ONDA/16 FACES 10CM 35MPA",
+"unidade": "METRO QUADRADO"
+},
+{
+"id": "C35",
+"descricao": "BUCHA DE NYLON SEM ABA S10, COM PARAFUSO DE 6,10 X 65 MM EM ACO ZINCADO COM ROSCA SOBERBA, CABEÇA CHATA E FENDA PHILLIPS",
+"unidade": "UNIDADE"
+},
+{
+"id": "C39",
+"descricao": "BUCHA DE NYLON SEM ABA S6",
+"unidade": "UNIDADE"
+},
+{
+"id": "C43",
+"descricao": "BUCHA DE NYLON, DIÂMETRO DO FURO 8 MM, COMPRIMENTO 40 MM, COM PARAFUSO DE ROSCA SOBERBA, CABEÇA CHATA, FENDA SIMPLES, 4,8 X 50 MM",
+"unidade": "UNIDADE"
+},
+{
+"id": "C47",
+"descricao": "BUCHA DE REDUÇÃO DE PVC, SOLDÁVEL, CURTA, COM 40 X 32MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C51",
+"descricao": "BUCHA DE REDUÇÃO DE PVC, SOLDÁVEL, LONGA, COM 32X20MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C55",
+"descricao": "BUCHA DE REDUÇÃO DE PVC, SOLDÁVEL, LONGA, COM 60X50 MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C59",
+"descricao": "BUCHA DE REDUÇÃO PVC, ROSCAVEL, 1\"X1/2\"",
+"unidade": "UNIDADE"
+},
+{
+"id": "C63",
+"descricao": "CABO DE COBRE, FLEXÍVEL, CLASSE 4 OU 5, ISOLAÇÃO EM PVC/A, ANTICHAMA BWF-B, 1 CONDUTOR, 450/750 V, SEÇÃO NOMINAL 1,5 MM2",
+"unidade": "METRO"
+},
+{
+"id": "C67",
+"descricao": "CABO DE COBRE, FLEXÍVEL, CLASSE 4 OU 5, ISOLACAO EM PVC/A, ANTICHAMA BWF-B, 1 CONDUTOR, 450/750 V, SEÇÃO NOMINAL 25 MM2",
+"unidade": "METRO"
+},
+{
+"id": "C71",
+"descricao": "CABO DE COBRE, FLEXÍVEL, CLASSE 4 OU 5, ISOLAÇÃO EM PVC/A, ANTICHAMA BWF-B, 1 CONDUTOR, 450/750 V, SEÇÃO NOMINAL 6 MM2",
+"unidade": "METRO"
+},
+{
+"id": "C75",
+"descricao": "CABO FLEXÍVEL PVC 750 V, 2 CONDUTORES DE 6,0 MM2",
+"unidade": "METRO"
+},
+{
+"id": "C79",
+"descricao": "CADEADO SIMPLES, CORPO EM LATÃO MACIÇO, COM LARGURA DE 25 MM E ALTURA DE APROX. 25 MM, HASTE CEMENTADA (NÃO LONGA), EM ACO TEMPERADO COM DIÂMETRO DE APROX. 5,0 MM, INCLUINDO 2 CHAVES",
+"unidade": "UNIDADE"
+},
+{
+"id": "C83",
+"descricao": "CAIXA D'AGUA EM POLIETILENO 1500 LITROS, COM TAMPA",
+"unidade": "UNIDADE"
+},
+{
+"id": "C87",
+"descricao": "CAIXA DE PASSAGEM ELÉTRICA, PARA PISO, EM PVC, DIMENSÕES DE 3/4\" A4\"",
+"unidade": "UNIDADE"
+},
+{
+"id": "C91",
+"descricao": "CAP PVC, ROSCAVEL, 3/4\", PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C95",
+"descricao": "CAP PVC, SOLDÁVEL, 20MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C99",
+"descricao": "CAP PVC, SOLDÁVEL, 50MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C103",
+"descricao": "CAP PVC, SOLDÁVEL, DN 50MM, SERIE NORMAL, PARA ESGOTO PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C107",
+"descricao": "CIMENTO PORTLAND COMPOSTO CPIIE32 - SACO C/50KG",
+"unidade": "SACO"
+},
+{
+"id": "C111",
+"descricao": "COMPACTADOR DE SOLO TIPO PLACA VIBRATÓRIA REVERSÍVEL, A GASOLINA 4 TEMPOS, PESO 125 A 150 KG, FORCA CENTRIF. 2500 A 2800 KGF, LARG. TRABALHO 400 A 450 MM, FREQ. VIBRAÇÃO 4300 A 4500 RPM, VELOC. TRABALHO 15 A 20 M/MIN, POT. 5,5 A 6,0 HP",
+"unidade": "UNIDADE"
+},
+{
+"id": "C115",
+"descricao": "COMPENSADO DE PARICÁ 18 MM 1,60M X 2,20M (FOLHA)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C119",
+"descricao": "COMPENSADO DE PARICÁ 6 MM 1,60M X 2,20M (FOLHA)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C123",
+"descricao": "DESMOLDANTE PARA FORMAS DE MADEIRA, BALDE COM 18 LITROS",
+"unidade": "UNIDADE"
+},
+{
+"id": "C127",
+"descricao": "DISCO DE CORTE DIAMANTADO SEGMENTADO PARA CONCRETO, DIÂMETRO DE 110 MM, FURO DE 20 MM",
+"unidade": "UNIDADE"
+},
+{
+"id": "C131",
+"descricao": "DISCO DE LIXA PARA METAL, DIÂMETRO = 180 MM, GRÃO 120",
+"unidade": "UNIDADE"
+},
+{
+"id": "C135",
+"descricao": "DISJUNTOR TERMOMAGNÉTICO PARA TRILHO DIN (IEC), MONOPOLAR, 6 ATÉ 32A",
+"unidade": "UNIDADE"
+},
+{
+"id": "C139",
+"descricao": "DISJUNTOR TIPO DIN/IEC, MONOPOLAR DE 40 ATE 50A Especificação: DISJUNTOR TERMOMAGNÉTICO PARA TRILO DIN (IEC), MONOPOLAR, 40-50A, ICC- 5KA/250 VCA",
+"unidade": "UNIDADE"
+},
+{
+"id": "C143",
+"descricao": "DISJUNTOR TIPO NEMA, MONOPOLAR 35 ATE 50A, TENSÃO MÁXIMA DE 240V",
+"unidade": "UNIDADE"
+},
+{
+"id": "C147",
+"descricao": "DISPOSITIVO DPS CLASSE II, 1 POLO, TENSÃO MÁXIMA DE 175 V, CORRENTE MÁXIMA DE *20* KA (TIPO AC)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C151",
+"descricao": "DISPOSITIVO DPS CLASSE II, 1 POLO, TENSÃO MÁXIMA DE 275 V, CORRENTE MÁXIMA DE *20* KA (TIPO AC)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C155",
+"descricao": "DISPOSITIVO DPS CLASSE II, 1 POLO, TENSÃO MÁXIMA DE 385 V, CORRENTE MÁXIMA DE *20* KA (TIPO AC)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C159",
+"descricao": "DISPOSITIVO DPS CLASSE II, 1 POLO, TENSÃO MÁXIMA DE 460 V, CORRENTE MÁXIMA DE *20* KA (TIPO AC)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C163",
+"descricao": "DOBRADIÇA EM AÇO/FERRO, 3X2 1/2, E=1,2 A 1,8MM, SEM ANEL CROMADO OU ZINCADO, TAMPA CHATA, COM PARAFUSOS",
+"unidade": "UNIDADE"
+},
+{
+"id": "C167",
+"descricao": "FACÃO TERÇADO 17 POL, CABO DE MADEIRA, LÂMINA DE AÇO COM TRATAMENTO TÉRMICO",
+"unidade": "UNIDADE"
+},
+{
+"id": "C171",
+"descricao": "FITA CREPE ROLO DE 25 MM X 50 M",
+"unidade": "UNIDADE"
+},
+{
+"id": "C175",
+"descricao": "FORRO DE PVC LISO, BRANCO, RÉGUA DE 20CM, ESPESSURA DE 8MM A 10MM, COMPRIMENTO 6M (SEM COLOCAÇÃO)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C179",
+"descricao": "HASTE DE ATERRAMENTO EM ACO COM 3,00 M DE COMPRIMENTO E DN = 5/8”, REVESTIDA COM BAIXA CAMADA DE COBRE, SEM CONECTOR",
+"unidade": "UNIDADE"
+},
+{
+"id": "C183",
+"descricao": "HASTE RETA PARA GANCHO DE FERRO GALVANIZADO, COM ROSCA 1/4” X 40 CM PARA FIXAÇÃO DE TELHA DE FIBROCIMENTO, INCLUI PORCA SEXTAVADA DE ZINCO",
+"unidade": "UNIDADE"
+},
+{
+"id": "C187",
+"descricao": "INTERRUPTOR INTERMEDIÁRIO 10A, 250V (APENAS MODULO)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C191",
+"descricao": "INTERRUPTOR PARALELO 10A, 250V, CONJUNTO MONTADO PARA EMBUTIR 4\" X 2\" (PLACA MAIS SUPORTE MODULO)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C195",
+"descricao": "INTERRUPTOR SIMPLES 10A, 250V (APENAS MODULO)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C199",
+"descricao": "INTERRUPTORES PARALELOS (2 MÓDULOS) + TOMADA 2P+T 10A, 250V, CONJUNTO MONTADO PARA EMBUTIR 4\" X 2\" (PLACA+ SUPORTE+ MÓDULOS)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C203",
+"descricao": "INTERRUPTORES SIMPLES (3 MÓDULOS) 10A, 250V, CONJUNTO MONTADO PARA EMBUTIR 4\" X 2\" (PLACA + SUPORTE + MÓDULOS)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C207",
+"descricao": "JOELHO DE REDUÇÃO, PVC SOLDÁVEL, 90 GRAUS, 25MMX20 MM, COR MARROM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C211",
+"descricao": "JOELHO PVC ROSCAVEL, 90 GRAUS, 3/4\", COR BRANCA, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C215",
+"descricao": "JOELHO PVC SOLDÁVEL, COM BUCHA DE LATÃO, 90 GRAUS, 25 MM X 1/2\", PARA ÁGUA FRIA",
+"unidade": "UNIDADE"
+},
+{
+"id": "C219",
+"descricao": "JOELHO PVC, COM BOLSA E ANEL, 90 GRAUS, DN 40X38MM, SERIE NORMAL PARA ESGOTO PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C223",
+"descricao": "JOELHO PVC, SOLDAVEL COM ROSCA, 90 GRAUS, 25MM X 3/4\", COR MARROM, PARA ÁGUA FRIA",
+"unidade": "UNIDADE"
+},
+{
+"id": "C227",
+"descricao": "JOELHO PVC, SOLDÁVEL, 90 GRAUS, 40MM, COR MARROM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C231",
+"descricao": "JOELHO PVC, SOLDÁVEL, BB, 45 GRAUS, DN 40MM, PARA ESGOTO PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C235",
+"descricao": "JOELHO PVC, SOLDÁVEL, COM BUCHA DE LATÃO, 90 GRAUS, 32MM X 3/4\", PARA ÁGUA FRIA",
+"unidade": "UNIDADE"
+},
+{
+"id": "C239",
+"descricao": "JOELHO PVC, SOLDÁVEL, PB, 90 GRAUS, DN 40MM, PARA ESGOTO PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C243",
+"descricao": "LÂMPADA LED 10W BIVOLT BRANCA, FORMATO TRADICIONAL (BASE E27)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C247",
+"descricao": "LÂMPADA LED 40W BIVOLT BRANCA, FORMATO TRADICIONAL (BASE E27)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C251",
+"descricao": "LINHA DE PEDREIRO LISA 100M",
+"unidade": "UNIDADE"
+},
+{
+"id": "C255",
+"descricao": "LIXA P/MADEIRA HB004602775150",
+"unidade": "UNIDADE"
+},
+{
+"id": "C259",
+"descricao": "LONA PLÁSTICA PESADA PRETA, E = 150 MICRA",
+"unidade": "METRO"
+},
+{
+"id": "C263",
+"descricao": "LUVA DE CORRER DEFOFO, PVC, JE, DN 150MM",
+"unidade": "UNIDADE"
+},
+{
+"id": "C267",
+"descricao": "LUVA DE CORRER PARA TUBO SOLDÁVEL, PVC, 20MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C271",
+"descricao": "LUVA DE CORRER PARA TUBO SOLDÁVEL, PVC, 60MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C275",
+"descricao": "LUVA DE CORRER PVC, JE, DN 200 MM, PARA REDE COLETORA DE ESGOTO (NBR 10569)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C279",
+"descricao": "LUVA DE CORRER, PVC PBA, JE, DN 75/ DE 85MM, PARA REDE ÁGUA (NBR 10351)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C283",
+"descricao": "LUVA DE CORRER, PVC, PBA, JE, DN 100/DE 110MM, PARA REDE ÁGUA (NBR 10351)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C287",
+"descricao": "LUVA DE REDUÇÃO SOLDÁVEL PVC, 50 X 25MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C291",
+"descricao": "LUVA DE REDUÇÃO SOLDÁVEL, PVC, 60MM X 50MM, PARA ÁGUA FRIA PREDIAL",
+"unidade": "UNIDADE"
+},
+{
+"id": "C295",
+"descricao": "MADERITE RESINADO, 6MM, FOLHA 1.10M X 2,20M",
+"unidade": "UNIDADE"
+},
+{
+"id": "C299",
+"descricao": "MASSA ACRÍLICA PARA SUPERFÍCIES INTERNAS E EXTERNAS (BALDE 18LT)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C303",
+"descricao": "ÓLEO PARA MOTOR DOIS TEMPOS 500ML",
+"unidade": "UNIDADE"
+},
+{
+"id": "C307",
+"descricao": "PARAFUSO Nº 07 (PACOTE COM 100 UNIDADES)",
+"unidade": "PACOTE"
+},
+{
+"id": "C311",
+"descricao": "PICARETA FORJADA EM AÇO CARBONO, COM CABO DE MADEIRA DE 90CM, LARGURA 45CM",
+"unidade": "UNIDADE"
+},
+{
+"id": "C315",
+"descricao": "PISO TÁTIL ALERTA OU DIRECIONAL, DE BORRACHA PRETO, 25X25CM, 5MM, PARA COLA",
+"unidade": "METRO QUADRADO"
+},
+{
+"id": "C319",
+"descricao": "PORTA DE VIDRO TEMPERADO COM 10MM, COLORAÇÃO: INCOLOR, INSTALADA NO LOCAL",
+"unidade": "METRO QUADRADO"
+},
+{
+"id": "C323",
+"descricao": "PREGO DE AÇO POLIDO COM CABEÇA 18X24(21/4X10)",
+"unidade": "QUILOGRAMA"
+},
+{
+"id": "C327",
+"descricao": "PROTETOR AUDITIVO TIPO CONCHA COM ABAFADOR DE RUÍDOS, ATENUAÇÃO ACIMA DE 21 DB",
+"unidade": "UNIDADE"
+},
+{
+"id": "C331",
+"descricao": "PRUMO DE PAREDE EM ACO 700 A 750 G",
+"unidade": "UNIDADE"
+},
+{
+"id": "C335",
+"descricao": "QUADRO DE DISTRIBUIÇÃO COM BARRAMENTO TRIFÁSICO, DE EMBUTIR, EM CHAPA DE ACO GALVANIZADO, PARA 28 DISJUNTORES DIN, 100 A",
+"unidade": "UNIDADE"
+},
+{
+"id": "C339",
+"descricao": "QUADRO DE DISTRIBUIÇÃO, EM PVC, DE EMBUTIR, COM BARRAMENTO TERRA / NEUTRO, PARA 3 DISJUNTORES NEMA OU 4 DISJUNTORES DIN",
+"unidade": "UNIDADE"
+},
+{
+"id": "C343",
+"descricao": "ROÇADEIRA COSTAL STIHL FS220 DM305 MM/ 1\" FACA 2.3CV",
+"unidade": "UNIDADE"
+},
+{
+"id": "C347",
+"descricao": "SELADOR ACRÍLICO 16L",
+"unidade": "UNIDADE"
+},
+{
+"id": "C351",
+"descricao": "SOLDA ESTANHO/COBRE PARA CONEXÕES DE COBRE, FIO 2,5 MM, CARRETEL 500 GR (SEM CHUMBO)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C355",
+"descricao": "TANQUE SIMPLES EM MÁRMORE SINTÉTICO DE FIXAR NA PAREDE, CAPACIDADE *22* L, *60 X 46* CM",
+"unidade": "UNIDADE"
+},
+{
+"id": "C359",
+"descricao": "TELHA RESIDENCIAL 2.44XL.10 6MM",
+"unidade": "UNIDADE"
+},
+{
+"id": "C363",
+"descricao": "TINTA ASFÁLTICA IMPERMEABILIZANTE DISPERSA EM ÁGUA, PARA MATERIAIS CIMENTÍCIOS (BALDE COM 18L)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C367",
+"descricao": "TINTA LÁTEX ACRÍLICA, COR BRANCA (BALDE COM 18L)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C371",
+"descricao": "TOMADA 2P+T 20A, 250V (APENAS MODULO) Especificação: TOMADA 2P+T 20A, 250V (APENAS MODULO)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C375",
+"descricao": "TUBO PVC, SOLDÁVEL, DE 20MM, ÁGUA FRIA (NBR-5648) Especificação: TUBO PVC, SOLDÁVEL, DE 20MM, ÁGUA FRIA (NBR-5648) - VARA 6 M",
+"unidade": "UNIDADE"
+},
+{
+"id": "C379",
+"descricao": "TUBO PVC, SOLDÁVEL, DE 50MM, ÁGUA FRIA (NBR-5648) Especificação: TUBO PVC, SOLDÁVEL, DE 50MM, ÁGUA FRIA (NBR-5648)",
+"unidade": "UNIDADE"
+},
+{
+"id": "C383",
+"descricao": "VERNIZ INCOLOR 3,6L BRILHANTE",
+"unidade": "UNIDADE"
+}
+]
+}
