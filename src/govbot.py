@@ -1493,11 +1493,21 @@ def orientacao_local(
     contexto: GovBotContext, pedido: str,
 ) -> GovBotIntent | None:
     """Intenções simples continuam úteis sem qualquer motor de IA."""
-    texto = _sem_acento(pedido).strip()
-    if "desf" in texto or re.search(r"\brevert(?:a|er)\b", texto):
+    # Um atalho substitui a resposta do motor. Exija o pedido inteiro:
+    # "responde" contém "onde" e "compartilhar" começa com "compar".
+    texto = " ".join(_sem_acento(pedido).split()).rstrip(".!? ")
+    texto = re.sub(r"^por favor[, ]+", "", texto)
+    texto = re.sub(r"[, ]+por favor$", "", texto)
+    if re.fullmatch(
+        r"(?:desfaca|desfazer|reverta|reverter)"
+        r"(?: (?:a )?(?:ultima )?(?:alteracao|edicao|mudanca|acao))?", texto,
+    ):
         return GovBotIntent(
             "undo_last_change", "Posso desfazer a última alteração compatível.")
-    if "compar" in texto and contexto.documento:
+    if contexto.documento and re.fullmatch(
+        r"(?:compare|comparar|comparacao)(?: (?:o )?documento atual)?"
+        r"(?: com (?:o )?(?:documento )?anterior)?", texto,
+    ):
         comparacao = contexto.comparacao_anterior
         divergencias = list(comparacao.get("achados") or ())
         anterior = str(comparacao.get("documento_anterior") or "").upper()
@@ -1530,7 +1540,11 @@ def orientacao_local(
             "compare_with_previous_document", resposta,
             contexto.documento, {}, (),
         )
-    if any(t in texto for t in ("pendencia", "pendencias", "falta", "faltando")):
+    if re.fullmatch(
+        r"(?:o que (?:ainda )?(?:falta|(?:esta )?faltando)(?: preencher)?"
+        r"|(?:quais (?:sao )?(?:as )?|(?:liste|mostre) (?:as )?)?pendencias?)"
+        r"(?: (?:no|neste|do|deste) (?:processo|documento|formulario|campo))?", texto,
+    ):
         faltantes = list(contexto.pendencias_obrigatorias)
         if contexto.achados or faltantes:
             nomes = []
@@ -1546,7 +1560,10 @@ def orientacao_local(
         else:
             resposta = "Não há pendência validada no contexto atual."
         return GovBotIntent("show_missing_information", resposta)
-    if any(t in texto for t in ("onde", "localiz", "qual campo")):
+    if re.fullmatch(
+        r"onde (?:eu )?estou(?: agora)?|(?:em )?qual (?:campo|etapa|documento)"
+        r"(?: (?:eu )?estou| atual| em foco)?|minha localizacao", texto,
+    ):
         alvo = contexto.campo_em_foco or contexto.bloco_em_foco
         if alvo:
             return GovBotIntent(
@@ -1555,8 +1572,9 @@ def orientacao_local(
             return GovBotIntent(
                 "explain_current",
                 f"Você está na etapa do documento {contexto.documento.upper()}.")
-    if (not texto or any(t in texto for t in ("ajuda", "o que preencher"))) \
-            and contexto.campo_em_foco:
+    if contexto.campo_em_foco and (not texto or re.fullmatch(
+        r"(?:ajuda|me ajude|o que preencher|como preencher)(?: aqui| neste campo)?", texto,
+    )):
         return GovBotIntent(
             "explain_current", orientacao_de_campo(contexto.campo_em_foco),
             contexto.campo_em_foco, {}, ())
