@@ -88,3 +88,40 @@ def test_lombada_em_milimetros_prova_o_lombo(item, lombada, situacao):
 def test_lombada_ambigua_nao_prova(lombada):
     achado = prova._tamanho("PASTA AZ LOMBO FINO", f"PASTA TIPO: AZ, LOMBADA: {lombada}")  # noqa: SLF001
     assert achado is not None and achado[0] != prova.CONTRADIZ
+
+
+@pytest.mark.parametrize("item, fonte, recusa", [
+    ("FITA ZEBRADA 70MMX200M", "FITA PARA DEMARCACAO 70MMX200M ZEBRADA", False),
+    ("FITA ZEBRADA 70MMX200M", "FITA PARA DEMARCACAO DE PISO 50MMX30M", True),
+    ("FITA ADESIVA 50X50", "FITA PARA DEMARCACAO DE PISO 50X50", True),
+])
+def test_fita_zebrada_e_a_de_demarcar_area(item, fonte, recusa):
+    assert (prova._construcao(item, item, fonte) is not None) is recusa  # noqa: SLF001
+
+
+def test_lombada_certa_com_texto_contrario_nao_prova():
+    achado = prova._tamanho("PASTA AZ LOMBO FINO",  # noqa: SLF001
+                            "PASTA ARQUIVO TIPO: AZ, LOMBO LARGO, LOMBADA: 55 MM")
+    assert achado is not None and achado[0] == prova.CONTRADIZ
+
+
+def test_recorte_da_medicao_separa_o_grupo_pelo_nome(tmp_path):
+    from scripts import medir_cotacao_lote as medicao
+    from src.precos.fontes import Consulta, ResultadoBusca
+
+    class _Fonte:
+        fonte = ComprasGovAdapter(abrir_url=lambda _u: "{}").fonte
+
+        def __init__(self, ligado):
+            self.grupo_por_nome, self.pedidos = ligado, 0
+
+        def pesquisar(self, _consulta):
+            self.pedidos += 1
+            return ResultadoBusca(fonte=self.fonte)
+
+    recorte = medicao.Recorte(tmp_path / "r.pkl")
+    consulta = Consulta(descricao="PASTA SUSPENSA")
+    fontes = [_Fonte(False), _Fonte(True)]
+    for fonte in (*fontes, *fontes):
+        medicao.FonteGravada(fonte, recorte, offline=False).pesquisar(consulta)
+    assert [f.pedidos for f in fontes] == [1, 1]

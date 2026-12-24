@@ -54,9 +54,11 @@ class Recorte:
         self.caminho.write_bytes(pickle.dumps(self.dados))
 
 
-def _chave(fonte_id: str, consulta) -> str:
+def _chave(fonte_id: str, consulta, modo: str = "") -> str:
+    """`modo` separa o que a MESMA consulta traz quando a fonte procura em
+    outro lugar (grupo pelo nome); vazio preserva os recortes já gravados."""
     campos = {k: str(v) for k, v in sorted(vars(consulta).items())}
-    return hashlib.sha256(f"{fonte_id}|{json.dumps(campos, sort_keys=True)}".encode()).hexdigest()
+    return hashlib.sha256(f"{fonte_id}{modo}|{json.dumps(campos, sort_keys=True)}".encode()).hexdigest()
 
 
 class FonteGravada:
@@ -70,7 +72,9 @@ class FonteGravada:
         self.chamadas = 0
 
     def pesquisar(self, consulta):
-        chave = _chave(self.fonte.id, consulta)
+        chave = _chave(
+            self.fonte.id, consulta,
+            "|grupo_por_nome" if getattr(self.real, "grupo_por_nome", False) else "")
         t0 = time.monotonic()
         gravada = self.recorte.dados.get(chave)
         if gravada is not None and not (self.completar and gravada.houve_falha):

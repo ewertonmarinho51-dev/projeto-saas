@@ -196,8 +196,11 @@ def _tamanho(nome: str, ref: str) -> Achado | None:
             continue
         prova, nega, exige = _TAMANHOS[p]
         if lombo and p in ("FINO", "LARGO", "ESTREITO"):
-            if (p == "LARGO") == (lombo == "largo"):
+            if (p == "LARGO") == (lombo == "largo") and not re.search(nega, ref):
                 continue
+            if (p == "LARGO") == (lombo == "largo"):
+                return (CONTRADIZ, "tamanho", "a fonte se contradiz: a lombada em "
+                        f"milímetros é de lombo {p.lower()} e o texto diz o contrário")
             return (CONTRADIZ, "tamanho", f"lombada de pasta {lombo[:-1]}a na fonte; o "
                     f"item pede lombo {p.lower()}")
         if re.search(prova, ref):
@@ -290,6 +293,9 @@ _PLASTICO = re.compile(r"\bPVC\b|POLIPROPILENO|PLASTIC|POLIESTIRENO|ACRILIC")
 def _construcao(item: str, nome: str, ref: str) -> Achado | None:
     produto = esp.singular(esp._cabeca(nome))
     for outra in _CONSTRUCAO.get(produto, ()):
+        # fita zebrada É a de demarcar área; a de demarcação de piso não é
+        if outra == "DEMARCACAO" and "ZEBRADA" in nome and "ZEBRADA" in ref:
+            continue
         achada = re.search(rf"\b{outra}", ref)
         if achada and not re.search(rf"\b{outra}", item):
             return (CONTRADIZ, "construção", f"{produto.lower()} com "
