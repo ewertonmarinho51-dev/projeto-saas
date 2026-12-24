@@ -149,6 +149,7 @@ _SINONIMO_CONTADO = {"PLASTICO": "ENVELOPE", "SACO": "ENVELOPE", "SECAO": "MODUL
                      "TECLA": "MODULO"}
 _SECOES = re.compile(r"\bQUANTIDADE (?:DE )?(SECO|TECLA)[A-Z]*: ?(\d{1,2})(?!\d)(?! ?\+)")
 _FORMACAO = re.compile(r"\b(?:FORMACAO DO CABO: ?|CABO (?:[A-Z]+ ){0,3})([1-9]) ?X ?\d")
+_GRAO = re.compile(r"\b(?:GRAO|N|GRANA) ?:? ?P? ?(\d{2,4})\b")
 _POR_EXTENSO = ((re.compile(r"\bDUPL[OA]\b"), 2), (re.compile(r"\bTRIPL[OA]\b"), 3))
 # vendido por peça: sem número escrito, é um
 _UM_POR_PADRAO = frozenset({"INTERRUPTOR"})
@@ -363,6 +364,9 @@ def perfil(descricao: str) -> Perfil:
     if cabeca == "CABO":
         for n in _FORMACAO.findall(texto):
             contagens.setdefault("CONDUTOR", set()).add(int(n))
+    if "LIXA" in presentes:
+        for n in _GRAO.findall(texto):
+            contagens.setdefault("GRAO", set()).add(int(n))
     if cabeca in _UM_POR_PADRAO:
         quantos = {int(n) for _, n in _SECOES.findall(texto)}
         quantos |= {n for padrao, n in _POR_EXTENSO if padrao.search(texto)}

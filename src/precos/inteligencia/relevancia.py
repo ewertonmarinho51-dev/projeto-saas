@@ -17,7 +17,7 @@ também. A pontuação ordena e explica; quem decide é a regra, não a nota.
 from __future__ import annotations
 
 import re
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from . import dicionario
@@ -103,11 +103,13 @@ def _nucleo(item: Perfil, fonte: Perfil) -> tuple[Motivo, frozenset[str]]:
 # ---------------------------------------------------------------------------
 _MULTIPLO = re.compile(r"\bDUPL[OA]|\bTRIPL[OA]")
 _DE_TAMANHO = frozenset({"LARG", "ESTREIT", "FIN", "GROSS", "LONG", "CURT"})
+_DE_PESO = frozenset({"PESAD", "LEVE"})
 
 
 def _palavras(item: Perfil, fonte: Perfil, provadas: frozenset[str]) -> list[Motivo]:
     saida = []
     contexto = item.presentes
+    com_espessura = item.medidas.da("espessura") or item.medidas.da("gramatura")
     com_medida = item.medidas.da("comprimento") or item.medidas.sem_unidade
     for palavra in item.essenciais:
         if palavra in provadas or any(palavra in f for f in _exclusivas(item)):
@@ -134,8 +136,8 @@ def _palavras(item: Perfil, fonte: Perfil, provadas: frozenset[str]) -> list[Mot
                                 f"{palavra.lower()} (a fonte escreve \"{outra.lower()}\")"))
         elif palavra == "SIMPLES" and not _MULTIPLO.search(fonte.texto):
             continue        # só se escreve quando há o duplo
-        elif not (com_medida and r in _DE_TAMANHO):
-            # com a medida escrita no item, "larga" não acrescenta nada
+        elif not (com_medida and r in _DE_TAMANHO or com_espessura and r in _DE_PESO):
+            # com a medida escrita no item, "larga" ou "pesada" não acrescenta nada
             saida.append(Motivo("falta", "característica",
                                 f"a fonte não informa \"{palavra.lower()}\""))
     return saida
@@ -169,7 +171,10 @@ def _opcoes(item: Perfil, fonte: Perfil) -> list[Motivo]:
             saida.append(Motivo("falta", grupo, f"a fonte cita {dito}; o item pede só {pedido}"))
         elif grupo in SEM_MISTURA and minhas < dela:
             saida.append(Motivo("falta", grupo, f"a fonte cita {dito}; o item pede {pedido}"))
-        elif minhas & dela and (grupo != "fixação" or minhas == dela):
+        elif minhas & dela and (
+                grupo != "fixação" or minhas == dela
+                # na conexão com bucha de latão, o lado da bucha é o roscável
+                or "LATAO" in item.presentes & fonte.presentes):
             saida.append(Motivo("confere", grupo, " e ".join(sorted(minhas & dela))))
         else:
             saida.append(Motivo("contradiz", grupo,
@@ -327,6 +332,12 @@ def _medidas(item: Perfil, fonte: Perfil) -> list[Motivo]:
             saida.append(Motivo("contradiz", "medida", f"as medidas da fonte não são {texto}"))
         else:
             saida.append(Motivo("falta", "medida", f"a fonte não informa {texto}"))
+    if not minhas.formato and not minhas.da("comprimento") and not minhas.sem_unidade \
+            and item.medidas_todas.formato and item.cabeca != "PASTA" \
+            and "OFICIO" not in item.presentes:
+        # "CAPA PARA ENCADERNAÇÃO. ESPECIFICAÇÃO: formato A4": o tamanho está lá.
+        # A pasta "para A4" é maior que a folha, e "A4 ou ofício" aceita os dois.
+        minhas = replace(minhas, formato=item.medidas_todas.formato)
     if minhas.formato:
         lados = [m.valor for m in em_mm] + list(dela.lados)
         ok = set(minhas.formato) & set(dela.formato) or any(
@@ -349,11 +360,14 @@ def _medidas(item: Perfil, fonte: Perfil) -> list[Motivo]:
                                 f"nº {'/'.join(dela.numeracao) or 'não informado'} na fonte, "
                                 f"nº {texto} no item"))
     for codigo in minhas.codigos:
+        prefixo = codigo.rstrip("0123456789")
+        outro = [c for c in dela.codigos if c.rstrip("0123456789") == prefixo and c != codigo]
         if codigo in dela.codigos or codigo in fonte.texto.replace(" ", ""):
-            saida.append(Motivo("confere", "código", codigo))
+            if outro and not set(outro) & set(minhas.codigos):
+                saida.append(Motivo("falta", "código", f"a fonte cita {codigo} e {outro[0]}"))
+            else:
+                saida.append(Motivo("confere", "código", codigo))
         else:
-            prefixo = codigo.rstrip("0123456789")
-            outro = [c for c in dela.codigos if c.rstrip("0123456789") == prefixo]
             saida.append(Motivo("contradiz" if outro else "falta", "código",
                                 f"{outro[0] if outro else 'nada'} na fonte, {codigo} no item"))
     return saida
@@ -379,6 +393,31 @@ def _tamanho_da_especificacao(item: Perfil, fonte: Perfil) -> Motivo | None:
 
 
 _FOLGA_ESPECIFICACAO = Decimal("0.1")
+# o que a especificação mede e que muda o produto entregue
+_DEFINEM = ("massa", "volume", "comprimento", "folhas")
+
+
+def _medida_da_especificacao(item: Perfil, fonte: Perfil) -> list[Motivo]:
+    """O nome cala uma dimensão que a especificação informa ("Medida 13mm",
+    "rolo com 1 kg", "60 a 100 folhas"): ali ela também é essencial."""
+    saida = []
+    for dimensao in _DEFINEM:
+        minhas = [m for m in item.medidas_todas.exigidas if m.dimensao == dimensao]
+        if item.medidas.da(dimensao) or len(minhas) != 1:
+            continue
+        if dimensao == "comprimento" and (item.medidas.sem_unidade or item.medidas.formato
+                                          or item.medidas.da("polegada")):
+            continue
+        (minha,) = minhas
+        dela = fonte.medidas_todas.da(dimensao)
+        soltas = fonte.medidas_todas.soltas(dimensao)
+        resma = dimensao == "folhas" and minha.valor == 500 and "RESMA" in fonte.presentes
+        if resma or _bate(minha, dela, soltas):
+            saida.append(Motivo("confere", dimensao, minha.texto.lower()))
+        else:
+            saida.append(Motivo("falta", dimensao, f"a especificação pede {minha.texto.lower()} "
+                                "e a fonte não confirma"))
+    return saida
 
 
 def _mesma_grandeza(a: Decimal, b: Decimal) -> bool:
@@ -483,6 +522,8 @@ _CONEXOES = frozenset({"CAP", "LUVA", "JOELHO", "TE", "CURVA"})
 
 def _com_a_unidade(fonte: str, unidade: str) -> str:
     """"Galão 3.6 L" na unidade informa o volume que a descrição não repete."""
+    if "RESMA" in normalizar(unidade) and not perfil(fonte).medidas_todas.da("folhas"):
+        return f"{fonte}, resma"
     na_unidade = medidas(normalizar(unidade)).exigidas
     if not na_unidade or perfil(fonte).medidas_todas.da(na_unidade[0].dimensao) \
             or perfil(fonte).medidas_todas.soltas("") and na_unidade[0].dimensao not in (
@@ -541,7 +582,7 @@ def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str 
         essenciais.append(Motivo("contradiz", "tipo", f"a fonte é \"{propria}\", que o item "
                                  "não pede"))
     das_medidas = _medidas(item, fonte) + _contagens(item, fonte) \
-        + _especificacao(item, fonte)
+        + _especificacao(item, fonte) + _medida_da_especificacao(item, fonte)
     motivos = [nucleo, *essenciais, *das_medidas]
     if not any(m.efeito == "contradiz" for m in motivos):
         barreira = _barreiras(descricao_item, descricao_fonte, unidade_item, unidade_fonte)

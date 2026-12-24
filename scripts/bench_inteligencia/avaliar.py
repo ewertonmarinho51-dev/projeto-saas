@@ -2,9 +2,9 @@
 """
 Comparativo nos itens de TESTE, em duas etapas separadas de propósito:
 
-    avaliar.py amostrar [2]   roda os sistemas, sorteia os pares a rotular e grava
+    avaliar.py amostrar [2|3]   roda os sistemas, sorteia os pares a rotular e grava
                           `pares_teste.json` SEM dizer quem aceitou o quê
-    avaliar.py medir [2]      lê `rotulos_teste.json` e calcula as medidas
+    avaliar.py medir [2|3]      lê `rotulos_teste.json` e calcula as medidas
 
 Sorteio por item: até 16 pares entre os aceitos por QUALQUER sistema e até 4
 entre os que nenhum aceitou. Dentro de cada estrato o sorteio é uniforme, então
@@ -13,26 +13,56 @@ os pares de um sistema que caíram na amostra são amostra uniforme dos dele.
 A rodada 1 mediu as regras como estavam; os erros dela orientaram correções.
 Por isso existe a rodada 2: os itens de TESTE que a primeira NÃO sorteou,
 rotulados depois de as correções estarem congeladas em commit.
+A rodada 3 mede a correção que a segunda pediu. Já não há item de TESTE novo:
+os itens são descrições reais do PNCP sorteadas do recorte, com a própria linha
+(e as de texto idêntico) fora dos candidatos. É OUTRA população, então ela se
+compara entre sistemas, não com as rodadas 1 e 2.
 """
 import json
 import random
+import re
 import statistics
 import sys
 import time
 
 import psycopg
-from comum import (AQUI, DSN, Compras, aceita_hoje, buscar_no_banco, carregar_banco,  # noqa: F401
+from comum import (AQUI, DSN, Compras, Item, aceita_hoje, buscar_no_banco, carregar_banco,  # noqa: F401
                    catalogo, corpus, itens, recuperar_hoje, recuperar_novo, vocabulario_do_banco)
 
-RODADA = 2 if "2" in sys.argv[2:] else 1
-_SUFIXO = "" if RODADA == 1 else "_2"
+RODADA = next((int(a) for a in sys.argv[2:] if a in ("2", "3")), 1)
+_SUFIXO = "" if RODADA == 1 else f"_{RODADA}"
 PARES, ROTULOS = AQUI / f"pares_teste{_SUFIXO}.json", AQUI / f"rotulos_teste{_SUFIXO}.json"
 RESULTADO = AQUI / f"resultado_teste{_SUFIXO}.json"
 SISTEMAS = ("hoje", "hoje_provado", "novo")
-POR_LOTE, DO_ACEITO, DO_RESTO, SEMENTE = 25, 16, 4, 20261224
+POR_LOTE, SEMENTE = 25, 20261224
+DO_ACEITO, DO_RESTO = (16, 4) if RODADA < 3 else (8, 2)
+DO_PNCP = 30
+LOTES = ("expediente", "construcao") if RODADA < 3 else ("pncp",)
+_FORA = re.compile(r"\b(servi[cç]o|instala|loca[cç]|manuten|contrata|m[aã]o de obra|kit)", re.I)
+
+
+def itens_do_pncp():
+    """Descrição livre, de tamanho de item de planilha, com alguma medida; no
+    máximo duas por primeira palavra, para uma família não dominar."""
+    vistas, por_nome, saida = set(), {}, []
+    linhas = [x for x in corpus() if x["id_externo"].startswith("F")]
+    random.Random(SEMENTE + 3).shuffle(linhas)
+    for x in linhas:
+        d = " ".join(x["descricao"].split())
+        nome = d.split()[0].upper()
+        if (not 25 <= len(d) <= 160 or ":" in d or not re.search(r"\d", d) or _FORA.search(d)
+                or not x["unidade"] or d.lower() in vistas or por_nome.get(nome, 0) >= 2):
+            continue
+        vistas.add(d.lower())
+        por_nome[nome] = por_nome.get(nome, 0) + 1
+        saida.append(Item(f"P{len(saida) + 1}", d, x["unidade"], "pncp", "teste"))
+        if len(saida) == DO_PNCP:
+            return saida
 
 
 def sortear_itens():
+    if RODADA == 3:
+        return itens_do_pncp()
     sorteio = random.Random(SEMENTE)
     saida = []
     for lote in ("expediente", "construcao"):
@@ -41,6 +71,10 @@ def sortear_itens():
         primeira = sorteio.sample(do_lote, min(POR_LOTE, len(do_lote)))
         saida += primeira if RODADA == 1 else [i for i in do_lote if i not in primeira]
     return saida
+
+
+def _igual(texto):
+    return re.sub(r"\W+", "", texto).lower()
 
 
 def rodar(escolhidos):
@@ -71,6 +105,8 @@ def rodar(escolhidos):
 
         def somar(rotulo, linhas_):
             for x in linhas_:
+                if RODADA == 3 and _igual(x["descricao"]) == _igual(item.descricao):
+                    continue
                 chave = (" ".join(x["descricao"].split()), x["unidade"] or "")
                 pares.setdefault(chave, set()).add(rotulo)
 
@@ -124,7 +160,7 @@ def medir() -> int:
     conta = {(s, L): {"certo": 0, "errado": 0, "duvida": 0, "itens3": 0, "itens3_limpos": 0,
                       "aceitos": 0, "certos_estimados": 0.0, "bons_no_pool": 0.0,
                       "bons_total": 0.0}
-             for s in SISTEMAS for L in ("expediente", "construcao")}
+             for s in SISTEMAS for L in LOTES}
     for id_, dados in amostra.items():
         letras = rotulos[id_]
         assert len(letras) == len(dados["pares"]), (id_, len(letras), len(dados["pares"]))

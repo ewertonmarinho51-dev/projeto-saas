@@ -59,6 +59,7 @@ def limpar(texto) -> str:
         bruto = bruto.replace(de, para)
     # "N°"/"Nº" antes de o grau virar palavra
     bruto = re.sub(r"\bN\s?[°º]\s*", "N ", bruto)
+    bruto = re.sub(r"\b(45|60|90|180)\s?[°º]", r"\1 GRAUS", bruto)
     bruto = unicodedata.normalize("NFKD", bruto.translate(_SIMBOLOS))
     bruto = "".join(c for c in bruto if not unicodedata.combining(c))
     return " ".join(bruto.replace("⁄", "/").split())
@@ -84,10 +85,11 @@ _ROTULO_SEM_PONTOS = re.compile(
 
 def com_rotulos(texto: str) -> str:
     """Devolve os dois-pontos do catálogo a quem os perdeu. Só mexe quando o
-    texto abre com "NOME, RÓTULO …" e traz ao menos dois rótulos."""
+    texto abre com "NOME, RÓTULO …" e traz ao menos dois rótulos, um deles
+    material ou tipo: "BUCHA, DIÂMETRO DO FURO 8 MM, COMPRIMENTO 40 MM" é prosa."""
     primeiro = texto.find(",")
     rotulos = _ROTULO_SEM_PONTOS.findall(texto)
-    if len(rotulos) < 2 or not _ROTULO_SEM_PONTOS.match(texto, primeiro) \
+    if len(rotulos) < 2 or not {"MATERIAL", "TIPO"} & set(rotulos) or not _ROTULO_SEM_PONTOS.match(texto, primeiro) \
             or re.search(r"\b(?:MATERIAL|TIPO|COR) ?:", texto):
         return texto
     return _ROTULO_SEM_PONTOS.sub(
