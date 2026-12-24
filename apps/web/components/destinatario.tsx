@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { definirDestinatario, type EstadoDoDestinatario } from "@/app/app/precos/acoes";
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { Alert, Button, Field, Input, Select } from "@/design-system";
 import type { DestinatarioDoRelatorio, OrgaoDoMunicipio } from "@/lib/api";
 
@@ -107,7 +108,7 @@ function FormularioDoDestinatario({
   orgaos: OrgaoDoMunicipio[];
   atual: DestinatarioDoRelatorio;
 }) {
-  const [estado, acao, enviando] = useActionState<EstadoDoDestinatario, FormData>(definirDestinatario, {
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoDestinatario>(definirDestinatario, {
     erro: null,
     ok: null,
   });
@@ -116,7 +117,7 @@ function FormularioDoDestinatario({
       <summary className="cursor-pointer text-[length:var(--gc-fs-sm)] font-[number:var(--weight-medium)] text-acento">
         Destinatário e timbrado: {resumo(orgaos, atual)}
       </summary>
-      <form action={acao} className="mt-4 grid gap-4">
+      <form {...props} className="mt-4 grid gap-4">
         <input type="hidden" name="pesquisa" value={pesquisa} />
         <CampoDestinatario orgaos={orgaos} atual={atual} />
         <div aria-live="polite">

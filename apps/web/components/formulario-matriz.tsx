@@ -1,6 +1,6 @@
 "use client";
 
-import { useActionState, useMemo, useRef, useState, useTransition, type ReactNode } from "react";
+import { useMemo, useRef, useState, useTransition, type ReactNode } from "react";
 
 import {
   Alert,
@@ -24,6 +24,7 @@ import {
   lerPlanilha,
   type EstadoDaGravacao,
 } from "@/app/app/processos/[id]/formulario/acoes";
+import { SEM_RESPOSTA, useAvisoDeSaida, useFormularioSeguro } from "@/components/formulario-seguro";
 import type { CampoDoFormulario, Formulario, ItemDaPlanilha } from "@/lib/api";
 
 /** Colunas fixas da planilha, na ordem do wizard (`planilha.CAMPOS_ITEM` + fonte). */
@@ -82,7 +83,7 @@ export function FormularioMatriz({ processo, formulario, aviso }: { processo: st
     () => [...new Set(linhas.flatMap((l) => Object.keys(l)).filter((k) => !FIXAS.has(k) && !DERIVADAS.has(k)))],
     [linhas],
   );
-  const [estado, executar, enviando] = useActionState<EstadoDaGravacao, FormData>(gravarFormulario, { erro: null, descarte: null });
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaGravacao>(gravarFormulario, { erro: null, descarte: null });
   const [confirmado, setConfirmado] = useState(false);
   const [lendo, iniciarLeitura] = useTransition();
   const [leitura, setLeitura] = useState<{ tipo: "ok" | "erro"; texto: string } | null>(null);
@@ -99,6 +100,15 @@ export function FormularioMatriz({ processo, formulario, aviso }: { processo: st
     itens: linhas.filter((l) => Object.values(l).some((v) => v.trim())),
   });
 
+  // "Não salvo" compara com o que a versão ATUAL do servidor guarda: versão
+  // nova quer dizer que o último envio foi gravado. Enquanto a gravação corre,
+  // a saída é da própria tela e não pergunta nada.
+  const [enviado, setEnviado] = useState(payload);
+  const [marco, setMarco] = useState({ versao: formulario.versao, payload });
+  if (marco.versao !== formulario.versao) setMarco({ versao: formulario.versao, payload: enviado });
+  const sujo = payload !== marco.payload;
+  useAvisoDeSaida(sujo && !enviando);
+
   const mudar = (chave: string, valor: string) => setValores((v) => ({ ...v, [chave]: valor }));
   const mudarCelula = (i: number, chave: string, valor: string) =>
     setLinhas((ls) => ls.map((l, j) => (j === i ? { ...l, [chave]: valor } : l)));
@@ -107,7 +117,7 @@ export function FormularioMatriz({ processo, formulario, aviso }: { processo: st
     iniciarLeitura(async () => {
       const dados = new FormData();
       dados.set("planilha", arquivo);
-      const r = await lerPlanilha(processo, dados);
+      const r = await lerPlanilha(processo, dados).catch(() => ({ erro: SEM_RESPOSTA, itens: null, total: "" }));
       if (r.erro || !r.itens) {
         setLeitura({ tipo: "erro", texto: r.erro ?? "Não foi possível ler a planilha." });
         return;
@@ -123,7 +133,7 @@ export function FormularioMatriz({ processo, formulario, aviso }: { processo: st
     iniciarLeitura(async () => {
       const dados = new FormData();
       dados.set("memorando", arquivo);
-      const r = await lerMemorando(processo, dados);
+      const r = await lerMemorando(processo, dados).catch(() => ({ erro: SEM_RESPOSTA, texto: null }));
       if (r.erro || r.texto === null) {
         setLeitura({ tipo: "erro", texto: r.erro ?? "Não foi possível ler o arquivo." });
         return;
@@ -204,7 +214,15 @@ export function FormularioMatriz({ processo, formulario, aviso }: { processo: st
   ];
 
   return (
-    <form action={executar} className="grid gap-6" data-testid="formulario-matriz">
+    <form
+      {...props}
+      onSubmit={(e) => {
+        setEnviado(payload);
+        props.onSubmit(e);
+      }}
+      className="grid gap-6"
+      data-testid="formulario-matriz"
+    >
       <input type="hidden" name="id" value={processo} />
       <input type="hidden" name="versao" value={formulario.versao} />
       <input type="hidden" name="payload" value={payload} />
@@ -340,7 +358,12 @@ export function FormularioMatriz({ processo, formulario, aviso }: { processo: st
         </Alert>
       )}
 
-      <div className="flex flex-wrap justify-end gap-3">
+      <div className="flex flex-wrap items-center justify-end gap-3">
+        {sujo && (
+          <span className="text-[length:var(--gc-fs-sm)] text-secundario" data-testid="nao-salvo">
+            Alterações ainda não salvas.
+          </span>
+        )}
         <Button type="submit" name="iniciar" value="0" variant="secondary" size="lg" disabled={enviando || (Boolean(estado.descarte) && !confirmado)}>
           Salvar rascunho
         </Button>

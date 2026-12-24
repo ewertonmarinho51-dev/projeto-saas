@@ -29,7 +29,13 @@ export type Marcas = Record<string, boolean>;
 
 export type Gravacao =
   | { ok: true; revisao: number; preco: string | null }
-  | { ok: false; erro: string; conflito: boolean };
+  | {
+      ok: false;
+      erro: string;
+      conflito: boolean;
+      /** A chamada nem voltou (rede, sessão): não se sabe se o servidor gravou. */
+      semResposta?: boolean;
+    };
 
 export type Gravar = (referencia: string, incluir: boolean, revisao: number) => Promise<Gravacao>;
 
@@ -176,6 +182,7 @@ export class FilaDaCesta {
     this.rodando = true;
     this.falhou = false;
     let gravou = false;
+    let semResposta = false;
     try {
       for (;;) {
         const proxima = this.pendentes()[0];
@@ -196,13 +203,15 @@ export class FilaDaCesta {
           this.desejado[id] = this.confirmado[id] ?? false;
           this.aviso = r.erro;
           this.referenciaDoAviso = id;
-          if (r.conflito) {
-            // revisão vencida: descarta o que falta e espera a página nova
+          semResposta = r.semResposta === true;
+          if (r.conflito || semResposta) {
+            // revisão vencida (espera a página nova) ou servidor fora do
+            // alcance: descarta o que falta em vez de insistir sem resposta
             this.desejado = { ...this.confirmado };
           }
         }
         this.publicar();
-        if (!r.ok && r.conflito) break;
+        if (!r.ok && (r.conflito || semResposta)) break;
       }
     } finally {
       this.rodando = false;
@@ -210,7 +219,9 @@ export class FilaDaCesta {
       this.publicar();
       const resultado = { revisao: this.revisaoConfirmada, falhou: this.falhou };
       this.esperando.splice(0).forEach((f) => f(resultado));
-      if (gravou || this.falhou) this.aposGravar();
+      // Sem resposta, reler a página agora trocaria a tela pelo erro do
+      // navegador. O próximo clique confere a revisão no servidor.
+      if (!semResposta && (gravou || this.falhou)) this.aposGravar();
     }
   }
 }
