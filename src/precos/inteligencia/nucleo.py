@@ -147,7 +147,10 @@ REVERSAS: dict[str, tuple[set[str], str]] = {
     # serve a qualquer produto: arte sob encomenda não é o item de prateleira
     "personalizado": (set(), r"(?<!SEM )\bTIMBR[AEO]|(?<!SEM )\bIMPRESSAO ?PERSONALIZ|"
                       r"(?<!SEM )\bPERSONALIZAD|\bMODELO DO ORGAO|\bBRASAO|\bLOGOMARCA|\bLOGOTIPO"),
-    "com tomada": ({"INTERRUPTOR"}, r"\bTOMADA"),
+    "com tomada": ({"INTERRUPTOR"}, r"\bTOMADA|\+ ?TOM\b"),
+    "dupla ou tripla": ({"TOMADA"}, r"\bDUPLA\b|\bTRIPLA\b"),
+    "com interruptor": ({"TOMADA"}, r"\bINTERRUPTOR"),
+    "hospitalar ou infectante": ({"SACO", "LIXO"}, r"\bHOSPITALAR|\bINFECTANTE"),
 }
 _CONTADO = re.compile(r"(?<![\w.,/])(\d{1,3})\s*(?:\(\w+\)\s*)?"
                       r"(DISJUNTOR|MODULO|CONDUTOR|POLO|FURO|GAVETA|DIVISORIA|ENVELOPE|PASTA|"

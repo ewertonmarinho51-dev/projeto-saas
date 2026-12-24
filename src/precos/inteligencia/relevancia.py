@@ -502,6 +502,15 @@ def _especificacao(item: Perfil, fonte: Perfil) -> list[Motivo]:
         if len(dela) == 1:
             saida.append(Motivo("contradiz", "tensao", f"só {dela.pop():f} V na fonte, "
                                 "o item é bivolt"))
+    for dimensao in ("potencia", "corrente"):
+        # só contradiz quando os dois lados informam um valor único e diferente
+        meus, dela = ({m.valor for m in p.medidas_todas.da(dimensao) if m.ate is None}
+                      | set(v for r, v in p.medidas_todas.campos if r == dimensao.upper())
+                      for p in (item, fonte))
+        if len(meus) == 1 and len(dela) == 1 and meus != dela \
+                and not item.medidas.da(dimensao):
+            saida.append(Motivo("contradiz", dimensao, f"{dimensao} {dela.pop():f} na fonte, "
+                                f"{meus.pop():f} no item"))
     for codigo in set(item.medidas_todas.codigos) - set(item.medidas.codigos):
         prefixo = codigo.rstrip("0123456789")
         outros = [c for c in fonte.medidas_todas.codigos if c.rstrip("0123456789") == prefixo]
