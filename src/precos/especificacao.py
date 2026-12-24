@@ -477,7 +477,9 @@ def _numero(item: str, nome: str, ref: str) -> Achado | None:
 # ---------------------------------------------------------------------------
 # Contagem que define o produto: folhas, divisórias, envelopes, matérias
 # ---------------------------------------------------------------------------
-_N = r"(?<![\d.,/])(\d{1,4})(?:\s*/\s*(\d{1,4}))?\s*(?:\([^)]{1,25}\)\s*)?"
+# "P/100 FOLHAS", "C/100 ENVS": a barra depois de LETRA é abreviação; depois
+# de número é fração ou alternativa ("45/50"), que o segundo grupo já lê
+_N = r"(?:(?<![\d.,/])|(?<=[A-Z]/))(\d{1,4})(?:\s*/\s*(\d{1,4}))?\s*(?:\([^)]{1,25}\)\s*)?"
 _CONTAGENS = {
     "folhas": (_N + r"(?:FOLHAS?|FLS?|FL)(?![A-Z])",
                r"(?:QUANTIDADE FOLHAS|CAPACIDADE(?: PERFURACAO)?)\s*:?\s*(\d{1,4})(?:/(\d{1,4}))?"),
@@ -505,6 +507,11 @@ _POR_EXTENSO = re.compile(
     rf"\b({'|'.join(_EXTENSO)})(?=\s+(?:FIOS|MATERIAS|DIVISORIAS|DIVISOES|BOLSOS))")
 
 
+def le_folhas(nome: str) -> bool:
+    """`_contagem` consegue ler a quantidade de folhas neste nome de item?"""
+    return bool(re.search(_CONTAGENS["folhas"][0], _DE_EMBALAGEM.sub(" ", nome)))
+
+
 def _contagem(item: str, nome: str, ref: str) -> Achado | None:
     if singular(_cabeca(nome)) in ("PAPEL", "BLOCO", "RESMA"):
         return None
@@ -512,8 +519,13 @@ def _contagem(item: str, nome: str, ref: str) -> Achado | None:
     ref = _POR_EXTENSO.sub(lambda m: _EXTENSO[m.group(1)], ref)
     ref = _FAIXA_DE_FOLHAS.sub(lambda m: m.group(1) or m.group(2), ref)
     ref = re.sub(r"\bCAPACIDADE\s*:?\s*ATE\s+(?=\d)", "CAPACIDADE: ", ref)
+    conferidos: set[int] = set()          # posição do número no nome
     for rotulo, (livre, campo) in _CONTAGENS.items():
-        pedidos = {int(n) for par in re.findall(livre, limpo) for n in par if n}
+        # "100 FOLHAS" também casa em "envelopes": o MESMO trecho já conferido
+        # não se pede de novo com outro nome (o perfurador "capacidade: 100"
+        # caía aqui). "12 DIVISÓRIAS 12 ENVELOPES" são dois pedidos.
+        achados = [m for m in re.finditer(livre, limpo) if m.start(1) not in conferidos]
+        pedidos = {int(n) for m in achados for n in m.groups() if n}
         if not pedidos:
             continue
         da_ref = {int(n) for padrao in (livre, campo) if padrao
@@ -526,6 +538,7 @@ def _contagem(item: str, nome: str, ref: str) -> Achado | None:
             return (CONTRADIZ, rotulo,
                     f"{'/'.join(str(n) for n in sorted(da_ref))} {rotulo} na fonte; "
                     f"o item pede {pedido}")
+        conferidos |= {m.start(1) for m in achados}
     return None
 
 

@@ -168,7 +168,7 @@ _SINAIS_COMERCIAIS = (
 
 # Versão dos sinais comerciais: entra na assinatura de dados do item
 # (`cotacoes.assinatura_de_dados`), e o pendente é reavaliado uma vez.
-VERSAO_SINAIS = "2026-11-28.sinais-classe-do-produto"
+VERSAO_SINAIS = "2026-12-24.sinais-rotulo-de-catalogo"
 
 # "Instalação" que é a CLASSE do produto, não um serviço somado ao preço
 # (medido em produção, 28/11/2026, cotação de 383 itens: 413 referências
@@ -184,14 +184,32 @@ _CLASSE_DO_PRODUTO = re.compile(
     r"|AEREA\w*|SUBTERRANEA\w*)")
 
 
+# "Características adicionais:" é RÓTULO de campo do catálogo, não item
+# somado ao preço. Só o rótulo sai (com os dois-pontos): o que ele descreve
+# continua no texto e é examinado, e "custos adicionais" ou "lâmina
+# adicional" continuam sinal.
+_ROTULO_DE_CATALOGO = re.compile(
+    r"\b(?:CARACTERISTICAS?|INFORMAC(?:AO|OES)|OBSERVAC(?:AO|OES))"
+    r"\s+ADICIONA(?:L|IS)\s*:")
+
+# Raízes que só valem no COMEÇO da palavra: "KM" sozinho ou colado ao número
+# ("500KM"); "ADICIONA" não é o fim de "tradicional".
+_PADRAO_DO_SINAL = {"KM": r"(?<![A-Z])KM(?![A-Z])",
+                    "ADICIONA": r"(?<![A-Z])ADICIONA"}
+
+
+def _texto_dos_sinais(texto: str) -> str:
+    limpo = _CLASSE_DO_PRODUTO.sub(" ", _sem_acento(texto))
+    return " " + _ROTULO_DE_CATALOGO.sub(" ", limpo) + " "
+
+
 def sinais_comerciais(texto_referencia: str, texto_item: str = "") -> list[str]:
     """Condições comerciais citadas na referência e não no item."""
-    ref = " " + _CLASSE_DO_PRODUTO.sub(" ", _sem_acento(texto_referencia)) + " "
-    item = " " + _CLASSE_DO_PRODUTO.sub(" ", _sem_acento(texto_item)) + " "
+    ref = _texto_dos_sinais(texto_referencia)
+    item = _texto_dos_sinais(texto_item)
     saida = []
     for raiz, rotulo in _SINAIS_COMERCIAIS:
-        # "KM" sozinho ou colado ao número ("500KM"), não dentro de palavra
-        padrao = r"(?<![A-Z])KM(?![A-Z])" if raiz == "KM" else raiz
+        padrao = _PADRAO_DO_SINAL.get(raiz, raiz)
         if re.search(padrao, ref) and not re.search(padrao, item) \
                 and rotulo not in saida:
             saida.append(rotulo)

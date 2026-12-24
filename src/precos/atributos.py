@@ -101,6 +101,13 @@ _TIPO = re.compile(r"\bTIPO\b\s*:?\s*([^,;]+)")
 _COR = re.compile(r"\bCOR\b\s*:?\s*([^,;]+)")
 
 
+# "comprimento: 297, largura: 210": o catálogo também dá o formato em dois
+# campos. Sem unidade é milímetro; metro é rolo, não folha.
+_LADO = re.compile(r"\b(COMPRIMENTO|LARGURA)\s*:?\s*(\d{1,4}(?:[.,]\d{1,2})?)(?![\d.,]*\d)"
+                   r"\s*(MM|CM|MTS?|M|METROS?)?(?![A-Z])")
+_LADO_MINIMO_MM = 50
+
+
 def _par(a: int, b: int) -> tuple[int, int]:
     return (min(a, b), max(a, b))
 
@@ -118,14 +125,29 @@ def _formato_do_item(item: str) -> tuple[str, tuple[int, int]] | None:
     return None
 
 
+def _lados_do_catalogo(ref: str) -> tuple[int, int] | None:
+    """Os campos COMPRIMENTO e LARGURA; `None` se falta um, se um deles é
+    dado com dois valores ou se não é medida de folha."""
+    lados: dict[str, set[int]] = {"COMPRIMENTO": set(), "LARGURA": set()}
+    for campo, numero, unidade in _LADO.findall(ref):
+        if unidade.startswith("M") and unidade != "MM":
+            return None
+        valor = float(numero.replace(",", ".")) * (10 if unidade == "CM" else 1)
+        lados[campo].add(round(valor))
+    if any(len(v) != 1 or min(v) < _LADO_MINIMO_MM for v in lados.values()):
+        return None
+    return _par(*lados["COMPRIMENTO"], *lados["LARGURA"])
+
+
 def _dimensao_da_referencia(ref: str) -> tuple[int, int] | None:
-    """O campo TAMANHO do catálogo; sem ele, o formato dito no texto."""
+    """O campo TAMANHO do catálogo; sem ele, o formato dito no texto; sem os
+    dois, os campos COMPRIMENTO e LARGURA."""
     tamanho = _TAMANHO.search(ref)
     achado = _DIMENSAO.search(tamanho.group(1)) if tamanho else None
     if achado:
         return _par(int(achado.group(1)), int(achado.group(2)))
     livre = _formato_do_item(ref)
-    return livre[1] if livre else None
+    return livre[1] if livre else _lados_do_catalogo(ref)
 
 
 def _mesmo_formato(a: tuple[int, int], b: tuple[int, int]) -> bool:

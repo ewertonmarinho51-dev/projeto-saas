@@ -1028,7 +1028,8 @@ def _barreira_de_conteudo(ranqueadas, cesta: Cesta, texto_item: str, piso):
     if not item or apresentacao.conteudo_do_texto(texto_item, folhas=folhas) is not None:
         return ranqueadas               # `apresentacao` já exige e converte
     # "CX 12X1": o item diz o conteúdo numa forma que `apresentacao` não lê
-    pedido = prova.conteudo_do_pacote(item)
+    como_unidade = prova.folha_e_unidade(item)
+    pedido = prova.conteudo_do_pacote(item, folhas=como_unidade)
 
     def disputa(r, c) -> bool:
         return (r.unidade_normalizada in prova.EMBALAGENS_SEM_CONTEUDO
@@ -1037,7 +1038,8 @@ def _barreira_de_conteudo(ranqueadas, cesta: Cesta, texto_item: str, piso):
                 and c is not None and c.score >= piso)
 
     conteudos = {id(r): prova.conteudo_do_pacote(
-        atributos._norm(r.descricao_original), r.capacidade_embalagem)
+        atributos._norm(r.descricao_original), r.capacidade_embalagem,
+        folhas=como_unidade)
         for r, c in ranqueadas if disputa(r, c)}
     if not conteudos:
         return ranqueadas
