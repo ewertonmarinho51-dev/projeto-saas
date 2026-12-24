@@ -1,0 +1,59 @@
+{
+  "paginas": [
+    {
+      "pagina": "/app",
+      "mediana_ms": 183,
+      "requisicoes": 3,
+      "repetidas": 0,
+      "estouro": []
+    },
+    {
+      "pagina": "/app/processos",
+      "mediana_ms": 186,
+      "requisicoes": 5,
+      "repetidas": 0,
+      "estouro": []
+    },
+    {
+      "pagina": "/app/precos",
+      "mediana_ms": 132,
+      "requisicoes": 5,
+      "repetidas": 0,
+      "estouro": []
+    },
+    {
+      "pagina": "/app/precos/nova",
+      "mediana_ms": 136,
+      "requisicoes": 7,
+      "repetidas": 0,
+      "estouro": []
+    },
+    {
+      "pagina": "/app/precos/:id",
+      "mediana_ms": 539,
+      "requisicoes": 8,
+      "repetidas": 0,
+      "estouro": []
+    },
+    {
+      "pagina": "/app/precos/:id/itens/:id",
+      "mediana_ms": 383,
+      "requisicoes": 9,
+      "repetidas": 0,
+      "estouro": []
+    },
+    {
+      "pagina": "/app/govbot",
+      "mediana_ms": 65,
+      "requisicoes": 5,
+      "repetidas": 0,
+      "estouro": []
+    }
+  ],
+  "operacoes": {
+    "incluir item": 1462,
+    "coletar 1 item (clique até o resumo)": 3885,
+    "abrir item pela lista": 372,
+    "retirar da cesta (clique até confirmar)": 1364
+  }
+}

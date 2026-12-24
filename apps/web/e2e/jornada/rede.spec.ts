@@ -41,6 +41,22 @@ test("rede cai ao enviar: a tela e o texto ficam, e reenviar funciona (QA-02)", 
   await context.setOffline(false);
 });
 
+test("resposta perdida depois de gravar: a tela avisa que o item pode já existir (QA-12)", async ({ page }) => {
+  await entrar(page, "jornada_5");
+  await novaPesquisa(page, "Resposta perdida (fictícia)");
+  const form = await preencherItem(page, "Caneta fictícia", "UN", "5");
+  // O servidor grava; só a resposta não chega.
+  await page.route("**/app/precos/**", async (rota) => {
+    if (rota.request().method() !== "POST") return rota.continue();
+    await rota.fetch();
+    await rota.abort("connectionreset");
+  }, { times: 1 });
+  await form.getByRole("button", { name: "Incluir item" }).click();
+  await expect(form.getByText(/pode já ter sido incluído/)).toBeVisible();
+  await page.reload();
+  await expect(itens(page)).toHaveCount(1);
+});
+
 test("rede cai no login: a página continua de pé (QA-02)", async ({ page, context }) => {
   const conta = estado.contas.jornada_4;
   await page.goto("/entrar");

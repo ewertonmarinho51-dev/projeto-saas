@@ -18,14 +18,25 @@ import {
   type EstadoDaGestao,
 } from "@/app/app/precos/gestao";
 import { useJob } from "@/components/acompanhar-job";
-import { useAtoSeguro, useFormularioSeguro } from "@/components/formulario-seguro";
+import { SEM_RESPOSTA, useAtoSeguro, useFormularioSeguro } from "@/components/formulario-seguro";
 import { JANELA_PADRAO_DIAS, JANELAS_DA_BUSCA } from "@/components/precos";
 import type { AlertaDePreco, ItemDePesquisa } from "@/lib/api";
 
 const INICIAL: EstadoDaGestao = { erro: null, ok: null };
 
-function Retorno({ estado }: { estado: EstadoDaGestao }) {
-  if (estado.erro) return <Alert variant="error" compact>{estado.erro}</Alert>;
+/**
+ * `conferir`: para ato que CRIA registro sem chave de idempotência na API. Se
+ * só a resposta se perdeu, repetir grava de novo (QA-12): a tela avisa.
+ */
+function Retorno({ estado, conferir }: { estado: EstadoDaGestao; conferir?: string }) {
+  if (estado.erro) {
+    return (
+      <Alert variant="error" compact>
+        {estado.erro}
+        {conferir && estado.erro === SEM_RESPOSTA ? ` ${conferir}` : null}
+      </Alert>
+    );
+  }
   if (estado.ok) return <Alert variant="success" compact>{estado.ok}</Alert>;
   return null;
 }
@@ -50,7 +61,10 @@ export function GestaoDaPesquisa({ pesquisa, editavel }: { pesquisa: string; edi
           </Button>
         )}
       </div>
-      <Retorno estado={ato.estado} />
+      <Retorno
+        estado={ato.estado}
+        conferir="Antes de tentar de novo, confira na lista de pesquisas se a operação já foi concluída."
+      />
       <Dialog
         open={confirmar}
         onClose={() => setConfirmar(false)}
@@ -125,7 +139,10 @@ export function NovoItem({ pesquisa }: { pesquisa: string }) {
     <form {...props} className="grid gap-4 md:grid-cols-4" data-testid="novo-item">
       <CamposDoItem prefixo="novo" />
       <div className="grid gap-3 md:col-span-4">
-        <Retorno estado={estado} />
+        <Retorno
+          estado={estado}
+          conferir="O item pode já ter sido incluído: antes de repetir, abra a pesquisa em outra aba e confira a lista."
+        />
         <Button type="submit" variant="secondary" icon="plus" loading={enviando} className="justify-self-start">
           Incluir item
         </Button>
