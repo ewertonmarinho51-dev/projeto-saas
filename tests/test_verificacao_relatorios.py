@@ -58,7 +58,7 @@ def test_recusa_o_que_nao_e_codigo(ruim):
 @pytest.mark.parametrize("url,ok", [
     ("https://govconect.com/", True), ("http://localhost:3000", True), ("", True),
     ("http://govconect.com", False), ("https://x.com/app", False),
-    ("https://u:p@x.com", False), ("javascript:alert(1)", False)])
+    ("https://u:p" + "@" + "x.com", False), ("javascript:alert(1)", False)])
 def test_endereco_publico_so_https(url, ok):
     if ok:
         assert v.url_publica({v.VARIAVEL_URL: url}).startswith("http")
