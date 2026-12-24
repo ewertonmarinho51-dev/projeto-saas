@@ -307,8 +307,10 @@ _NO_NOME = 80      # "compatível com o item refil", lá no fim, não faz da fon
 def marcas_reversas(item: "Perfil", fonte: "Perfil") -> str | None:
     """O que a fonte tem de próprio e o item não pediu."""
     for nome, (cabecas, padrao) in _REVERSAS.items():
-        if (not cabecas or item.cabeca in cabecas) and padrao.search(fonte.texto[:_NO_NOME] if nome == "refil" else fonte.texto) \
-                and not padrao.search(item.texto):
+        if cabecas and item.cabeca not in cabecas or padrao.search(item.texto):
+            continue
+        achado = padrao.search(fonte.texto)
+        if achado and (nome != "refil" or achado.start() < _NO_NOME):
             return nome
     return None
 

@@ -34,7 +34,7 @@
     0.323
    ],
    "cobertura_dos_bons": 0.359,
-   "bons_recuperados_no_pool": 0.888,
+   "bons_recuperados_no_pool": 0.884,
    "itens_com_3": 17,
    "itens_com_3_sem_erro": 2
   },
@@ -52,7 +52,7 @@
     0.42
    ],
    "cobertura_dos_bons": 0.356,
-   "bons_recuperados_no_pool": 0.889,
+   "bons_recuperados_no_pool": 0.887,
    "itens_com_3": 22,
    "itens_com_3_sem_erro": 5
   },
@@ -87,8 +87,8 @@
     0.168,
     0.31
    ],
-   "cobertura_dos_bons": 0.248,
-   "bons_recuperados_no_pool": 0.888,
+   "cobertura_dos_bons": 0.249,
+   "bons_recuperados_no_pool": 0.884,
    "itens_com_3": 13,
    "itens_com_3_sem_erro": 1
   },
@@ -106,7 +106,7 @@
     0.399
    ],
    "cobertura_dos_bons": 0.286,
-   "bons_recuperados_no_pool": 0.889,
+   "bons_recuperados_no_pool": 0.887,
    "itens_com_3": 17,
    "itens_com_3_sem_erro": 3
   },
@@ -131,52 +131,52 @@
   {
    "sistema": "novo",
    "lote": "construcao",
-   "aceitos": 73,
-   "amostra": 68,
-   "certos": 60,
+   "aceitos": 78,
+   "amostra": 69,
+   "certos": 59,
    "falsos_positivos": 5,
-   "duvida": 3,
-   "precisao": 0.923,
+   "duvida": 5,
+   "precisao": 0.922,
    "precisao_ic95": [
-    0.832,
-    0.967
+    0.83,
+    0.966
    ],
-   "cobertura_dos_bons": 0.484,
-   "bons_recuperados_no_pool": 0.562,
-   "itens_com_3": 10,
-   "itens_com_3_sem_erro": 8
+   "cobertura_dos_bons": 0.481,
+   "bons_recuperados_no_pool": 0.565,
+   "itens_com_3": 11,
+   "itens_com_3_sem_erro": 9
   },
   {
    "sistema": "novo",
    "lote": "total",
-   "aceitos": 162,
-   "amostra": 127,
-   "certos": 114,
+   "aceitos": 167,
+   "amostra": 128,
+   "certos": 113,
    "falsos_positivos": 7,
-   "duvida": 6,
+   "duvida": 8,
    "precisao": 0.942,
    "precisao_ic95": [
-    0.885,
-    0.972
+    0.884,
+    0.971
    ],
-   "cobertura_dos_bons": 0.388,
+   "cobertura_dos_bons": 0.387,
    "bons_recuperados_no_pool": 0.678,
-   "itens_com_3": 18,
-   "itens_com_3_sem_erro": 14
+   "itens_com_3": 19,
+   "itens_com_3_sem_erro": 15
   }
  ],
  "tempo_por_item_s": {
   "recuperar_hoje": {
-   "mediana": 0.085,
-   "p95": 0.12
+   "mediana": 0.077,
+   "p95": 0.111
   },
   "classificar_hoje": {
-   "mediana": 0.033,
-   "p95": 0.067
+   "mediana": 0.028,
+   "p95": 0.065
   },
   "novo_inteiro": {
-   "mediana": 0.082,
-   "p95": 0.166
+   "mediana": 0.078,
+   "p95": 0.149
   }
  }
 }

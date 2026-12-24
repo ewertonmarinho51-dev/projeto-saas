@@ -1,0 +1,128 @@
+{
+ "itens": 30,
+ "pares_rotulados": 179,
+ "medidas": [
+  {
+   "sistema": "hoje",
+   "lote": "pncp",
+   "aceitos": 227,
+   "amostra": 98,
+   "certos": 25,
+   "falsos_positivos": 61,
+   "duvida": 12,
+   "precisao": 0.291,
+   "precisao_ic95": [
+    0.205,
+    0.394
+   ],
+   "cobertura_dos_bons": 0.685,
+   "bons_recuperados_no_pool": 0.71,
+   "itens_com_3": 17,
+   "itens_com_3_sem_erro": 1
+  },
+  {
+   "sistema": "hoje",
+   "lote": "total",
+   "aceitos": 227,
+   "amostra": 98,
+   "certos": 25,
+   "falsos_positivos": 61,
+   "duvida": 12,
+   "precisao": 0.291,
+   "precisao_ic95": [
+    0.205,
+    0.394
+   ],
+   "cobertura_dos_bons": 0.685,
+   "bons_recuperados_no_pool": 0.71,
+   "itens_com_3": 17,
+   "itens_com_3_sem_erro": 1
+  },
+  {
+   "sistema": "hoje_provado",
+   "lote": "pncp",
+   "aceitos": 170,
+   "amostra": 61,
+   "certos": 18,
+   "falsos_positivos": 40,
+   "duvida": 3,
+   "precisao": 0.31,
+   "precisao_ic95": [
+    0.206,
+    0.438
+   ],
+   "cobertura_dos_bons": 0.542,
+   "bons_recuperados_no_pool": 0.71,
+   "itens_com_3": 13,
+   "itens_com_3_sem_erro": 2
+  },
+  {
+   "sistema": "hoje_provado",
+   "lote": "total",
+   "aceitos": 170,
+   "amostra": 61,
+   "certos": 18,
+   "falsos_positivos": 40,
+   "duvida": 3,
+   "precisao": 0.31,
+   "precisao_ic95": [
+    0.206,
+    0.438
+   ],
+   "cobertura_dos_bons": 0.542,
+   "bons_recuperados_no_pool": 0.71,
+   "itens_com_3": 13,
+   "itens_com_3_sem_erro": 2
+  },
+  {
+   "sistema": "novo",
+   "lote": "pncp",
+   "aceitos": 70,
+   "amostra": 28,
+   "certos": 22,
+   "falsos_positivos": 0,
+   "duvida": 6,
+   "precisao": 1.0,
+   "precisao_ic95": [
+    0.851,
+    1.0
+   ],
+   "cobertura_dos_bons": 0.637,
+   "bons_recuperados_no_pool": 0.862,
+   "itens_com_3": 7,
+   "itens_com_3_sem_erro": 5
+  },
+  {
+   "sistema": "novo",
+   "lote": "total",
+   "aceitos": 70,
+   "amostra": 28,
+   "certos": 22,
+   "falsos_positivos": 0,
+   "duvida": 6,
+   "precisao": 1.0,
+   "precisao_ic95": [
+    0.851,
+    1.0
+   ],
+   "cobertura_dos_bons": 0.637,
+   "bons_recuperados_no_pool": 0.862,
+   "itens_com_3": 7,
+   "itens_com_3_sem_erro": 5
+  }
+ ],
+ "tempo_por_item_s": {
+  "recuperar_hoje": {
+   "mediana": 0.08,
+   "p95": 0.285
+  },
+  "classificar_hoje": {
+   "mediana": 0.023,
+   "p95": 0.063
+  },
+  "novo_inteiro": {
+   "mediana": 0.09,
+   "p95": 0.162
+  }
+ }
+}

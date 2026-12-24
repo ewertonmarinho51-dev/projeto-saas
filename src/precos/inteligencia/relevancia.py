@@ -609,6 +609,10 @@ def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str 
             # a regra antiga não reconheceu o nome; aqui o produto e cada
             # característica do nome já foram conferidos, palavra por palavra
             barreira = None
+        if barreira and barreira.efeito == "falta" and barreira.atributo == "numeração" \
+                and any(m.efeito == "confere" and m.atributo == "número" for m in das_medidas):
+            # só lê o número do clipe no campo TAMANHO; aqui "CLIPE 2/0" já conferiu
+            barreira = None
         for extra in (barreira, _granel(item, fonte, unidade_item, unidade_fonte),
                       _tamanho_da_especificacao(item, fonte), _cor_da_especificacao(item, fonte),
                       _material(item, fonte)):
