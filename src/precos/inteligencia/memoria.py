@@ -87,7 +87,15 @@ class Memoria:
     def somar(self, registro: Registro) -> None:
         if registro.organizacao != self.organizacao:
             raise OrganizacaoErrada("registro de outra organização")
-        self._por_par.setdefault(registro.chave, []).append(registro)
+        do_par = self._por_par.setdefault(registro.chave, [])
+        for i, antigo in enumerate(do_par):
+            if (antigo.autor, antigo.em, antigo.decisao) == (registro.autor, registro.em,
+                                                             registro.decisao):
+                # a mesma decisão em outra versão: a revogada prevalece, venha antes ou depois
+                if antigo.revogado_em is None:
+                    do_par[i] = registro
+                return
+        do_par.append(registro)
 
     def vigentes(self, chave: str) -> list[Registro]:
         """A última decisão não revogada de cada pessoa, da mais nova à mais antiga."""

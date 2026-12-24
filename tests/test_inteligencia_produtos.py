@@ -113,6 +113,13 @@ CASOS = [
     ("SACO DE LIXO 50 LITROS", "SACO DE LIXO 50 LITROS HOSPITALAR INFECTANTE", REJEITADO),
     ("GRAMPEADOR DE METAL PARA 240 FOLHAS", "GRAMPEADOR DE METAL TIPO ALICATE 240 FOLHAS", REJEITADO),
     ("PINCEL PARA QUADRO BRANCO AZUL", "PINCEL PARA QUADRO BRANCO AZUL, REFIL", REJEITADO),
+    # o que o item exclui também é exigência
+    ("BUCHA DE NYLON SEM ABA S8", "BUCHA DE NYLON COM ABA S8", REJEITADO),
+    ("BUCHA DE NYLON COM ABA S8", "BUCHA DE NYLON SEM ABA S8", REJEITADO),
+    ("BUCHA DE NYLON SEM ABA S8", "BUCHA DE NYLON SEM ABA S8", ACEITO),
+    # cada "OU" é uma exigência à parte
+    ("TUBO PVC 20 MM OU 25 MM, COMPRIMENTO 3 M OU 6 M", "TUBO PVC 20 MM COMPRIMENTO 1 M", REJEITADO),
+    ("TUBO PVC 20 MM OU 25 MM, COMPRIMENTO 3 M OU 6 M", "TUBO PVC 25 MM COMPRIMENTO 6 M", ACEITO),
     ("ADAPTADOR PVC SOLDAVEL CURTO 25MM X 3/4", "ADAPTADOR PVC SOLDAVEL CURTO COM FLANGE 25MM X 3/4", REJEITADO),
 ]
 
@@ -263,6 +270,8 @@ def test_memoria_revogada_deixa_de_valer_e_guarda_o_porque():
         r.revogar("u2", AGORA + timedelta(hours=1), " ")
     fora = r.revogar("u2", AGORA + timedelta(hours=1), "era AC-I")
     assert aplicar(memoria.Memoria("A", [fora])).decisao == REVISAR
+    assert aplicar(memoria.Memoria("A", [r, fora])).decisao == REVISAR      # revogada depois
+    assert aplicar(memoria.Memoria("A", [fora, r])).decisao == REVISAR      # em qualquer ordem
     assert (fora.autor, fora.revogado_por) == ("u1", "u2")
     with pytest.raises(ValueError):
         fora.revogar("u3", AGORA + timedelta(hours=2), "de novo")

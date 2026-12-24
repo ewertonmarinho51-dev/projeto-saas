@@ -242,6 +242,8 @@ class Medidas:
     formato: tuple[str, ...] = ()
     codigos: tuple[str, ...] = ()
     campos: tuple[tuple[str, Decimal], ...] = ()
+    # as mesmas `opcoes`, uma tupla por "OU": cada uma precisa ser atendida
+    alternativas: tuple[tuple[Medida, ...], ...] = ()
 
     def soltas(self, dimensao: str) -> tuple[Decimal, ...]:
         """Os números sem unidade que podem ser desta dimensão: a LARGURA 40
@@ -276,6 +278,7 @@ def medidas(texto: str) -> Medidas:
     """As medidas escritas no texto JÁ normalizado."""
     exigidas: list[Medida] = []
     opcoes: list[Medida] = []
+    alternativas: list[tuple[Medida, ...]] = []
     soltas: list[Decimal] = []
     resto = texto
 
@@ -314,10 +317,10 @@ def medidas(texto: str) -> Medidas:
             if medida:
                 exigidas.append(medida)
         else:
-            for n, u in ((num, u1 or u2), (num2, u2)):
-                medida = _medida(n, u)
-                if medida:
-                    (opcoes if liga == "OU" else exigidas).append(medida)
+            lidas = [x for n, u in ((num, u1 or u2), (num2, u2)) if (x := _medida(n, u))]
+            (opcoes if liga == "OU" else exigidas).extend(lidas)
+            if liga == "OU" and lidas:
+                alternativas.append(tuple(lidas))
         return " ; "
 
     def _tensoes(m: re.Match) -> str:
@@ -343,7 +346,7 @@ def medidas(texto: str) -> Medidas:
     return Medidas(tuple(dict.fromkeys(exigidas)), tuple(dict.fromkeys(opcoes)),
                    tuple(dict.fromkeys(soltas)), tuple(dict.fromkeys(numeracao)),
                    tuple(dict.fromkeys("A" + f for f in _FORMATO.findall(resto))),
-                   codigos, tuple(dict.fromkeys(campos)))
+                   codigos, tuple(dict.fromkeys(campos)), tuple(dict.fromkeys(alternativas)))
 
 
 # ISO 216, em milímetros

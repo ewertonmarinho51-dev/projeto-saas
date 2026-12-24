@@ -320,11 +320,11 @@ def _medidas(item: Perfil, fonte: Perfil) -> list[Motivo]:
         elif dimensao not in _SO_CONTRADIZ or dimensao == "tensao" and \
                 item.cabeca in _TENSAO_DEFINE:
             saida.append(Motivo("falta", dimensao, f"a fonte não informa {', '.join(faltando)}"))
-    if minhas.opcoes:
-        dims = {m.dimensao for m in minhas.opcoes}
+    for opcoes in minhas.alternativas:
+        dims = {m.dimensao for m in opcoes}
         tem = [m for d in dims for m in dela.da(d)]
-        texto = " ou ".join(m.texto.lower() for m in minhas.opcoes)
-        if any(_bate(m, tem, dela.soltas(m.dimensao)) for m in minhas.opcoes):
+        texto = " ou ".join(m.texto.lower() for m in opcoes)
+        if any(_bate(m, tem, dela.soltas(m.dimensao)) for m in opcoes):
             saida.append(Motivo("confere", "medida", texto))
         else:
             saida.append(Motivo("contradiz" if tem else "falta", "medida",
@@ -580,6 +580,23 @@ _EMBALAGEM_NO_TEXTO = re.compile(r"\bPACOTE|\bCAIXA|\bRESMA|\bCOM \d|\bEMBALAGEM
 _CAIXA_DE_PAREDE = re.compile(r"\bCAIXA(?= ?\d ?\"? ?X ?\d)|\(CAIXA \+[^)]*\)")
 
 
+_SEM = re.compile(r"\bSEM ([A-Z]{3,})")
+
+
+def _negadas(item: Perfil, fonte: Perfil) -> list[Motivo]:
+    """"SEM ABA" contra "COM ABA", nos dois sentidos. Fonte calada não contradiz."""
+    saida = []
+    for quem, outro, diz in ((item, fonte, "com"), (fonte, item, "sem")):
+        for p in dict.fromkeys(_SEM.findall(quem.nome)):
+            tem = re.search(rf"\bCOM (?:[A-Z]+ )?{p}\b", outro.texto)
+            if tem and not re.search(rf"\bSEM {p}\b", outro.texto) \
+                    and not re.search(rf"\bCOM (?:[A-Z]+ )?{p}\b", quem.texto):
+                pede = "sem" if diz == "com" else "com"
+                saida.append(Motivo("contradiz", "característica", f"a fonte é {diz} "
+                                    f"{p.lower()}, o item pede {pede} {p.lower()}"))
+    return saida
+
+
 def _fracao(motivos: list[Motivo]) -> float:
     return sum(m.efeito == "confere" for m in motivos) / len(motivos) if motivos else 1.0
 
@@ -595,7 +612,8 @@ def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str 
     if nucleo.efeito == "contradiz":
         return Classificacao(REJEITADO, 0, (nucleo,))
     propria = marcas_reversas(item, fonte)
-    essenciais = _palavras(item, fonte, provadas) + _opcoes(item, fonte) + _cores(item, fonte)
+    essenciais = _palavras(item, fonte, provadas) + _opcoes(item, fonte) + _cores(item, fonte) \
+        + _negadas(item, fonte)
     if propria:
         essenciais.append(Motivo("contradiz", "tipo", f"a fonte é \"{propria}\", que o item "
                                  "não pede"))

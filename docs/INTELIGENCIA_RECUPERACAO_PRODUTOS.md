@@ -220,6 +220,7 @@ Contornados só dentro desta camada; o motor não foi alterado.
 * `hoje` é o teto do motor atual: não aplica preço, data nem CV.
 * Erros conhecidos que continuam: bloquete em que "10 cm" bate com a largura;
   pistola de cola quente que não informa o bastão; tinta de caneta sem ponta.
+* Item "sem aba" e fonte calada: aceita. Só "com aba" escrito contradiz.
 * "Chata × chanfrada", "artístico" e "composto" ficam em revisão por falta de
   evidência escrita.
 
@@ -235,4 +236,5 @@ python minerar_dicionario.py --conferir
 python -m pytest -q ../../tests/test_inteligencia_produtos.py
 ```
 
-Provas: 56, com 23 mutações do código, todas detectadas.
+Provas: 61. Vinte e três mutações do código, todas detectadas; as três correções
+da revisão do PR (negação, "OU" repetido, revogação) falham sem o conserto.
