@@ -62,15 +62,22 @@ const ALVO = "scroll-mt-[calc(var(--topbar-height)+var(--space-4))]";
 // Resumo de um lote terminado aparece ao voltar por até 12 h; depois a
 // cotação mostra só os itens (que já dizem a pendência de cada um).
 const RESUMO_RECENTE_MS = 12 * 60 * 60 * 1000;
+const FOLGA_DO_LOTE_MS = 10_000;
 
-async function loteParaAcompanhar(pesquisa: string): Promise<string | null> {
+type Lote = { id: string; encerrado: boolean };
+
+async function loteParaAcompanhar(pesquisa: string): Promise<Lote | null> {
   try {
     const { dados } = await chamarApi<Job>(`/precos/pesquisas/${pesquisa}/coleta/atual`);
     if (!UUID.test(dados.id)) return null;
-    if (dados.estado === "queued" || dados.estado === "running") return dados.id;
-    if (dados.estado === "failed" && RETOMAVEIS.has(dados.erro_codigo)) return dados.id;
+    if (dados.estado === "queued" || dados.estado === "running") return { id: dados.id, encerrado: false };
+    if (dados.estado === "failed" && RETOMAVEIS.has(dados.erro_codigo)) return { id: dados.id, encerrado: false };
     const fim = Date.parse(dados.concluido_em ?? "");
-    return Number.isFinite(fim) && Date.now() - fim < RESUMO_RECENTE_MS ? dados.id : null;
+    const idade = Date.now() - fim;
+    if (!Number.isFinite(fim) || idade >= RESUMO_RECENTE_MS) return null;
+    // Terminou bem antes desta renderização: os itens lidos acima já são os
+    // finais. A folga cobre o lote que acaba entre uma leitura e a outra.
+    return { id: dados.id, encerrado: dados.estado === "succeeded" && idade > FOLGA_DO_LOTE_MS };
   } catch {
     return null; // sem lote (404) ou API fora: a página segue sem o painel
   }
@@ -100,7 +107,8 @@ export default async function Pesquisa({
   }
   // Sem `?job=`, o lote mais recente da cotação: quem saiu e voltou encontra
   // o progresso, o resumo recente ou a retomada da sessão que venceu.
-  const jobId = jobDaUrl ?? (FECHADAS.has(p.estado) ? null : await loteParaAcompanhar(id));
+  const lote = jobDaUrl || FECHADAS.has(p.estado) ? null : await loteParaAcompanhar(id);
+  const jobId = jobDaUrl ?? lote?.id ?? null;
   // Primeiro o que exige atenção, depois as propostas aptas, por último o concluído.
   const listados = ordenarPorAtencao(p.itens);
   // Aplicar ao processo: a prévia só faz sentido com a pesquisa concluída
@@ -199,7 +207,15 @@ export default async function Pesquisa({
           value={faltam}
           delta={comErro > 0 ? (comErro === 1 ? "1 com erro ou incompleto" : `${comErro} com erro ou incompletos`) : undefined}
           deltaTone="warning"
-          footnote={semPreco > 0 ? `${semPreco} ainda sem preço` : "em revisão, todos com preço"}
+          footnote={
+            p.itens.length === 0
+              ? "nenhum item incluído"
+              : faltam === 0
+                ? "todos os itens concluídos"
+                : semPreco > 0
+                  ? `${semPreco} ainda sem preço`
+                  : "em revisão, todos com preço"
+          }
         />
         <KpiCard
           compact
@@ -213,12 +229,18 @@ export default async function Pesquisa({
       <Card>
         <Stepper
           ariaLabel="Etapas da pesquisa de preços"
-          steps={etapasDaPesquisa(p.estado, p.itens.length, concluidos, !IMUTAVEIS.has(p.estado))}
+          steps={etapasDaPesquisa(
+            p.estado,
+            p.itens.length,
+            concluidos,
+            !IMUTAVEIS.has(p.estado),
+            p.itens.some((i) => i.estado !== "pending"),
+          )}
         />
       </Card>
 
       {aviso && <Alert variant="success" title={aviso} />}
-      {(jobId || !FECHADAS.has(p.estado)) && (
+      {(jobId || (p.itens.length > 0 && !FECHADAS.has(p.estado))) && (
         // Chave nova a cada renderização: um clique (ou o reenvio do
         // formulário) não põe duas coletas na fila — a API devolve o
         // mesmo job para a mesma chave. O lote acompanhado vem de `?job=`.
@@ -227,6 +249,7 @@ export default async function Pesquisa({
             pesquisa={p.id}
             chave={`web-coleta-${crypto.randomUUID()}`}
             jobId={jobId}
+            encerrado={lote?.encerrado}
             editavel={!FECHADAS.has(p.estado)}
             // Só o que o resumo lista: os itens sem referência compatível.
             itens={p.itens

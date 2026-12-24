@@ -1,8 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-
 import { concluirItem, reabrirItem, type EstadoDoItem } from "@/app/app/precos/acoes";
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { botaoPrimario, botaoSecundario, campo, rotulo } from "@/components/ui";
 
 /**
@@ -22,13 +21,15 @@ export function AtoNoItem({
   estado: string;
 }) {
   const concluir = estado === "review";
-  const [situacao, acao, enviando] = useActionState<EstadoDoItem, FormData>(concluir ? concluirItem : reabrirItem, {
-    erro: null,
-  });
+  const {
+    estado: situacao,
+    enviando,
+    props,
+  } = useFormularioSeguro<EstadoDoItem>(concluir ? concluirItem : reabrirItem, { erro: null });
   if (!concluir && estado !== "complete") return null;
   const id = `texto-${item}`;
   return (
-    <form action={acao} className="grid gap-2" data-testid="ato-item">
+    <form {...props} className="grid gap-2" data-testid="ato-item">
       <input type="hidden" name="pesquisa" value={pesquisa} />
       <input type="hidden" name="item" value={item} />
       <input type="hidden" name="revisao" value={revisao} />

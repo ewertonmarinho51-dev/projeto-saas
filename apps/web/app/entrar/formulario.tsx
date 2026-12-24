@@ -1,14 +1,15 @@
 "use client";
 
 import Link from "next/link";
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { Alert, Button, Field, Icon, Input } from "@/design-system";
 
 import { entrar, type EstadoDoLogin } from "./acoes";
 
 export function FormularioDeEntrada({ proximo, aviso }: { proximo: string; aviso: string | null }) {
-  const [estado, acao, enviando] = useActionState<EstadoDoLogin, FormData>(entrar, {
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoLogin>(entrar, {
     erro: null,
     email: "",
   });
@@ -16,7 +17,7 @@ export function FormularioDeEntrada({ proximo, aviso }: { proximo: string; aviso
   const comErro = Boolean(estado.erro);
 
   return (
-    <form action={acao} className="gc-auth__form" noValidate>
+    <form {...props} className="gc-auth__form" noValidate>
       <input type="hidden" name="proximo" value={proximo} />
 
       {aviso && !comErro && (

@@ -1,13 +1,16 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 
+import { comResposta, useFormularioSeguro } from "@/components/formulario-seguro";
 import { Alert, Button, Card, Field, Input, Select, Textarea } from "@/design-system";
 import { criarClausula, derivar, editarRascunho, transicionar, type EstadoDoAto } from "@/app/app/governanca/acoes";
 import type { VersaoDeGovernanca } from "@/lib/api";
 
 const INICIAL: EstadoDoAto = { erro: null, ok: null };
+/** Gravou: o formulário volta ao começo. Recusou: o que foi digitado fica. */
+const INCLUIDO = (e: EstadoDoAto) => Boolean(e.ok);
 
 // O nome do ATO, não do estado: o botão diz o que a pessoa está fazendo.
 const ATO: Record<string, string> = {
@@ -43,7 +46,7 @@ function useAto() {
     ocupado,
     rodar: (f: () => Promise<EstadoDoAto>) =>
       executar(async () => {
-        const r = await f();
+        const r = await comResposta(INICIAL, f);
         setEstado(r);
         if (!r.erro) router.refresh();
       }),
@@ -99,10 +102,10 @@ export function AcoesDaVersao({ tipo, versao }: { tipo: string; versao: VersaoDe
 }
 
 export function NovaClausula() {
-  const [estado, acao, enviando] = useActionState(criarClausula, INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoAto>(criarClausula, INICIAL, INCLUIDO);
   return (
     <Card title="Nova cláusula" subtitle="Nasce como rascunho. Revisar e publicar seguem o papel de cada um." divided>
-      <form action={acao} className="grid gap-4 md:grid-cols-2" data-testid="nova-clausula">
+      <form {...props} className="grid gap-4 md:grid-cols-2" data-testid="nova-clausula">
         <Field label="Chave estável" htmlFor="cl-chave" required help="Minúsculas, pontos e hífens. Ex.: clausula.tr.garantia">
           <Input id="cl-chave" name="chave" maxLength={200} />
         </Field>

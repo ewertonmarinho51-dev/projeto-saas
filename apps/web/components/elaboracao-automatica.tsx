@@ -128,8 +128,11 @@ export function ElaboracaoAutomatica({ processoId, inicial }: { processoId: stri
   function comecar() {
     setErro(null);
     iniciar(async () => {
-      const r = await iniciarElaboracao(processoId, estado.proximo.tipo);
-      if (r.ok) setEstado(r.estado);
+      const r = await iniciarElaboracao(processoId, estado.proximo.tipo).catch(() => null);
+      // Rede caída não pode trocar a tela pela página de erro (QA-02). Pedir de
+      // novo é seguro: a API devolve a elaboração que já estiver em curso.
+      if (!r) setErro("O servidor não respondeu. Confira a conexão e tente de novo.");
+      else if (r.ok) setEstado(r.estado);
       else setErro(r.erro);
     });
   }

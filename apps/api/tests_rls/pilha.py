@@ -110,6 +110,10 @@ CONTAS = (
     ("a1_sessao", "A", "A1", "usuario", True),
     ("b1_sessao", "B", "B1", "usuario", True),
     ("a1_sessao_revogada", "A", "A1", "usuario", False),
+    # Só da suíte da jornada do servidor (e2e/jornada/): uma conta por bloco,
+    # pelo limite de 5 entradas por IP + e-mail a cada 15 minutos. Órgão próprio
+    # (J): a suíte cria dezenas de pesquisas, e as das outras sairiam da lista.
+    *((f"jornada_{n}", "J", "J1", "usuario", True) for n in range(1, 9)),
 )
 
 
@@ -273,12 +277,12 @@ def _semear(pilha: Pilha, dsn: str, servidor: str) -> None:
 
     with psycopg.connect(dsn, autocommit=True) as c:
         tenants = {}
-        for t in ("A", "B"):
+        for t in ("A", "B", "J"):
             tenants[t] = str(c.execute(
                 "insert into public.tenants (slug, nome, uf) values (%s, %s, 'PA') returning id",
                 (f"rls-{t.lower()}-{uuid.uuid4().hex[:8]}", f"Município {t}")).fetchone()[0])
         secretarias = {}
-        for s in ("A1", "A2", "B1"):
+        for s in ("A1", "A2", "B1", "J1"):
             secretarias[s] = str(c.execute(
                 "insert into public.secretarias (tenant_id, nome, sigla) values (%s, %s, %s) "
                 "returning id", (tenants[s[0]], f"Secretaria {s}", s)).fetchone()[0])
@@ -839,6 +843,38 @@ def semear_elaboracao(pilha: Pilha, dono: str = "elaborador_a") -> dict:
                 "falha": inserir(c, "Papel A4 FALHA-MOTOR-E2E")}
 
 
+def semear_jornada(pilha: Pilha, dono: str = "jornada_7") -> dict:
+    """Um processo em cada ponto da sequência documental, para a suíte da
+    jornada pedir o documento SEGUINTE. A aprovação é feita no WordCraft, cujo
+    runtime a pilha não tem: aqui ela já vem gravada, como o domínio grava."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    conta = pilha.contas[dono]
+    aprovados_ate: dict[str, list[str]] = {"etp": ["dfd"], "tr": ["dfd", "etp"],
+                                           "edital": ["dfd", "etp", "tr"]}
+    saida = {}
+    with psycopg.connect(pilha.dsn, autocommit=True) as c:
+        c.execute("insert into public.tenant_modulos (tenant_id, modulo, habilitado) values "
+                  "(%s, 'wordcraft_editor', true) on conflict (tenant_id, modulo) do update "
+                  "set habilitado = true", (conta.tenant_id,))
+        for proximo, prontos in aprovados_ate.items():
+            objeto = f"Papel A4 fictício, próximo documento {proximo.upper()}"
+            dados = {"orgao": "Secretaria Fictícia", "objeto": objeto,
+                     "justificativa": "Reposição do estoque das unidades.",
+                     "modelo_execucao": "Compra direta com entrega única",
+                     "itens": [{"descricao": "Papel A4", "unidade": "resma", "quantidade": 10,
+                                "valor_unitario": 30}]}
+            saida[proximo] = str(c.execute(
+                "insert into public.processos (tenant_id, secretaria_id, auth_user_id, orgao, objeto, "
+                "etapa, dados, documentos, aprovados) values (%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id",
+                (conta.tenant_id, conta.secretaria_id, conta.auth_user_id, dados["orgao"], objeto,
+                 len(prontos) + 1, Jsonb(dados),
+                 Jsonb({t: f"## {t.upper()}\n\nTexto sintético." for t in prontos}),
+                 prontos)).fetchone()[0])
+    return saida
+
+
 def semear_larguras(pilha: Pilha, dono: str = "admin_larguras", dono_b: str = "larguras_b") -> dict:
     """O pior caso para a prova de responsividade: nomes compridos, palavra
     sem espaço, valor alto e tabela extensa. Layout que só funciona com o
@@ -925,6 +961,7 @@ def principal() -> int:
                   "demandas": gravar_demandas_e2e(args.estado.parent),
                   "editor": semear_editor(pilha),
                   "elaboracao": semear_elaboracao(pilha),
+                  "jornada": semear_jornada(pilha),
                   "larguras": semear_larguras(pilha),
                   "indice_pncp": semear_indice_pncp(pilha),
                   "sinapi": semear_sinapi(pilha),

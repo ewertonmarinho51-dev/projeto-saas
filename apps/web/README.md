@@ -64,3 +64,7 @@ fonte) o ESLint aponta.
 redirecionamento externo ignorado, criar/editar, conflito de versão,
 isolamento entre municípios, conta desativada e saída. Capturas em 375,
 768 e 1440 px viram artefato do CI.
+
+`e2e/jornada/` percorre a jornada do servidor (formulários, rede ruim,
+relatório, medidas). Para rodar fora do CI, `scripts/pilha_e2e_local.sh`
+sobe a mesma pilha descartável; ver `docs/qa-jornada-2026-12/RELATORIO.md`.

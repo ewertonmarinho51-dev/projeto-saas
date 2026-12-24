@@ -207,4 +207,31 @@ describe("fila da cesta (P0: referência que entra e some)", () => {
     await srv.soltar();
     expect(refreshes).toBe(1);
   });
+
+  it("servidor sem resposta: a marcação volta, a fila destrava e a página não é relida (QA-04)", async () => {
+    let fora = true;
+    let releituras = 0;
+    const fila = new FilaDaCesta(
+      1,
+      { a: true, b: true },
+      async (_ref, _incluir, rev) =>
+        fora
+          ? { ok: false, erro: "sem resposta", conflito: false, semResposta: true }
+          : { ok: true, revisao: rev + 1, preco: null },
+      () => void releituras++,
+    );
+    fila.alternar("a", true);
+    fila.alternar("b", true);
+    expect((await fila.aguardar()).falhou).toBe(true);
+    expect([fila.salvando("a"), fila.salvando("b")]).toEqual([false, false]);
+    expect([fila.marcado("a", true), fila.marcado("b", true)]).toEqual([true, true]);
+    expect(fila.estado().aviso).toBe("sem resposta");
+    expect(releituras).toBe(0);
+    // a rede volta: o mesmo clique grava
+    fora = false;
+    fila.alternar("a", true);
+    expect((await fila.aguardar()).falhou).toBe(false);
+    expect(fila.marcado("a", true)).toBe(false);
+    expect(releituras).toBe(1);
+  });
 });
