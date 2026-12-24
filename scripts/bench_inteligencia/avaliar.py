@@ -201,9 +201,9 @@ def medir() -> int:
                  k: {"mediana": round(statistics.median(v), 3),
                      "p95": round(sorted(v)[int(len(v) * .95) - 1], 3)} for k, v in tempos.items()}}
     for s in SISTEMAS:
-        for L in ("expediente", "construcao", "total"):
+        for L in (*LOTES, "total"):
             c = conta[s, L] if L != "total" else {
-                k: conta[s, "expediente"][k] + conta[s, "construcao"][k] for k in conta[s, "expediente"]}
+                k: sum(conta[s, L_][k] for L_ in LOTES) for k in conta[s, LOTES[0]]}
             n = c["certo"] + c["errado"]
             saida["medidas"].append({
                 "sistema": s, "lote": L, "aceitos": c["aceitos"], "amostra": n + c["duvida"],
