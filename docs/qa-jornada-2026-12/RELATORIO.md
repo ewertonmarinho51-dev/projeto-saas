@@ -39,7 +39,7 @@ Detalhe na [matriz](MATRIZ.md); ordem sugerida nas [pendências](PENDENCIAS.md).
 |---|---|
 | Playwright completo, pilha descartável | 98 de 98 (75 já existentes, 23 novos) |
 | Unitários, tipos e lint do web | 130 de 130; sem apontamento |
-| API | 786 de 786 (antes de integrar a `main` atual) |
+| API | 786 de 786 |
 | Autorização na pilha real (`tests_rls`) | 94 de 94 |
 | Suíte raiz | 5.664 passaram, 1.157 puladas, **1 falhou** |
 
