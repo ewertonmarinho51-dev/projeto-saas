@@ -903,7 +903,14 @@ def _fontes_padrao():
         except Exception:  # noqa: BLE001 — leitura de flag nunca liga fonte
             return False
 
+    from .compras_gov import ComprasGovAdapter
     from .pncp import PNCPAdapter
+
+    # mais oferta parecida exige a prova dos atributos: uma sem a outra não
+    if _ligada(governanca.FLAG_GRUPO_POR_NOME) and _ligada(governanca.FLAG_ATRIBUTO_PROVADO):
+        for fonte in fontes:
+            if isinstance(fonte, ComprasGovAdapter):
+                fonte.grupo_por_nome = True
 
     if _ligada(governanca.FLAG_PNCP_NACIONAL):
         # Brasil inteiro, pela busca do portal; o índice regional é um
