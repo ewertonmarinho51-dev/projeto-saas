@@ -1,12 +1,12 @@
 """
-Motor candidato em MODO SOMBRA (pacote de engenharia 2.0, A4 + A5).
+Adaptador do motor V2 (pacote de engenharia 2.0, A4 + A5).
 
-Roda ao lado da seleção oficial, sobre CÓPIAS profundas, e devolve só um
+ordenar_oficial usa o seletor V2 no fluxo automático. O diagnóstico histórico
+continua disponível para testes, sobre CÓPIAS profundas, e devolve só um
 diagnóstico. Não muda status, cesta, preço estimado, relatório, Jev nem
-nenhum efeito oficial — a prova disso está nos testes do módulo. Liga com
-a flag `precos_motor_sombra` (nasce desligada; ilegível = desligada).
+nenhum efeito oficial — a prova disso está nos testes do módulo.
 
-O que o candidato faz diferente do oficial:
+Como o diagnóstico histórico funciona:
 
 * forma E (todas as elegíveis com preço na unidade do item), ordena por
   critério TÉCNICO fixado antes do preço (prova documental da origem,
@@ -161,32 +161,8 @@ def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = sel
         elif getattr(f, "valor_unitario_normalizado", None) is not None:
             humanas.append((chave_canonica(f), f.valor_unitario_normalizado))
     ids_humanos = {i for i, _ in humanas}
-    q_item = Decimal(str(quantidade_item)) if quantidade_item not in (None, "") else None
-
-    ordem = sorted(E, key=lambda r: _chave_tecnica(r, q_item))
-    externa = {str(f): int(p) for f, p in (composicao_externa or {}).items() if int(p) >= 0}
-    fontes = sorted({r.fonte.id for r in ordem} | set(externa))
-    estrato = {f: i for i, f in enumerate(fontes)}
-    compradores = sorted({_comprador(r) for r in ordem})
-    grupo = {g: i for i, g in enumerate(compradores)}
-    candidatos = [selecao.Candidato(chave_canonica(r), estrato[r.fonte.id],
-                                    grupo[_comprador(r)], i)
-                  for i, r in enumerate(ordem)]
-    pesos = ([externa.get(f, 0) for f in fontes] if externa
-             else [sum(1 for r in ordem if r.fonte.id == f) for f in fontes])
-    sem_suporte = sorted(f for f, p in externa.items()
-                         if p > 0 and not any(r.fonte.id == f for r in ordem))
-    por_id = {chave_canonica(r): r for r in ordem}
-
-    # humanas fora de E entram como fixadas de estrato próprio? Não: só
-    # contam as que pertencem a E; as demais ocupam vaga do teto.
-    fixadas_em_e = ids_humanos & set(por_id)
-    vagas_humanas_fora = len(ids_humanos - fixadas_em_e)
-    teto_efetivo = max(0, teto - vagas_humanas_fora)
-    escolha = selecao.selecionar(candidatos, pesos, fixadas=frozenset(fixadas_em_e),
-                                 teto=teto_efetivo) if teto_efetivo else selecao.Selecao(
-        [], None, None, None, None, k=0, situacao="completa_por_fixadas",
-        motivos=["escolhas humanas ocupam o teto"])
+    ordem, fontes, pesos, sem_suporte, por_id, fixadas_em_e, escolha, externa = _selecionar(
+        E, quantidade_item, teto, ids_humanos, composicao_externa)
 
     valores_humanos = [v for i, v in humanas if i not in fixadas_em_e]
     novos_ids = [i for i in escolha.ids if i not in ids_humanos]
@@ -227,3 +203,51 @@ def diagnosticar(elegiveis, *, fixadas=(), quantidade_item=None, teto: int = sel
         "confianca_percentual": None,
         "motivo_confianca": "sem validação externa por cesta — confiança numérica indisponível",
     }
+
+
+def _selecionar(E, quantidade_item, teto, ids_humanos, composicao_externa=None):
+    """Núcleo compartilhado pelo diagnóstico histórico e pelo caminho oficial."""
+    q_item = Decimal(str(quantidade_item)) if quantidade_item not in (None, "") else None
+
+    ordem = sorted(E, key=lambda r: _chave_tecnica(r, q_item))
+    externa = {str(f): int(p) for f, p in (composicao_externa or {}).items() if int(p) >= 0}
+    fontes = sorted({r.fonte.id for r in ordem} | set(externa))
+    estrato = {f: i for i, f in enumerate(fontes)}
+    compradores = sorted({_comprador(r) for r in ordem})
+    grupo = {g: i for i, g in enumerate(compradores)}
+    candidatos = [selecao.Candidato(chave_canonica(r), estrato[r.fonte.id],
+                                    grupo[_comprador(r)], i)
+                  for i, r in enumerate(ordem)]
+    pesos = ([externa.get(f, 0) for f in fontes] if externa
+             else [sum(1 for r in ordem if r.fonte.id == f) for f in fontes])
+    sem_suporte = sorted(f for f, p in externa.items()
+                         if p > 0 and not any(r.fonte.id == f for r in ordem))
+    por_id = {chave_canonica(r): r for r in ordem}
+
+    # humanas fora de E entram como fixadas de estrato próprio? Não: só
+    # contam as que pertencem a E; as demais ocupam vaga do teto.
+    fixadas_em_e = ids_humanos & set(por_id)
+    vagas_humanas_fora = len(ids_humanos - fixadas_em_e)
+    teto_efetivo = max(0, teto - vagas_humanas_fora)
+    escolha = selecao.selecionar(candidatos, pesos, fixadas=frozenset(fixadas_em_e),
+                                 teto=teto_efetivo) if teto_efetivo else selecao.Selecao(
+        [], None, None, None, None, k=0, situacao="completa_por_fixadas",
+        motivos=["escolhas humanas ocupam o teto"])
+
+    return ordem, fontes, pesos, sem_suporte, por_id, fixadas_em_e, escolha, externa
+
+
+def ordenar_oficial(elegiveis, quantidade_item, vagas, preservadas):
+    """Recebe somente elegíveis da triagem. Vagas já descontam escolhas humanas."""
+    pares = {chave_canonica(r): (r, comp) for r, comp in elegiveis}
+    if len(pares) != len(elegiveis):
+        raise ValueError("IDs repetidos após a deduplicação da cesta")
+    ordem, _, _, _, _, _, escolha, _ = _selecionar(
+        [r for r, _ in elegiveis], quantidade_item, vagas, set())
+    ids = set(escolha.ids)
+    if escolha.situacao == "insuficiente" and len(ordem) + preservadas >= selecao.MINIMO:
+        # Fora de E, as humanas contam para o mínimo e já ocuparam suas vagas.
+        ids = {chave_canonica(r) for r in ordem[:vagas]}
+    chaves = [chave_canonica(r) for r in ordem]
+    return ([pares[k] for k in chaves if k in ids] +
+            [pares[k] for k in chaves if k not in ids], len(ids))

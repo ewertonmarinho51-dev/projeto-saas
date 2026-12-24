@@ -617,9 +617,7 @@ class ResultadoPesquisa:
     # barreira do CV da cotação automática (`estatistica.BarreiraCV`):
     # aprovada ou não, com o CV exato e a quantidade — vai para a trilha
     barreira_cv: dict = field(default_factory=dict)
-    # motor candidato em modo sombra (flag `precos_motor_sombra`): só
-    # diagnóstico na trilha; vazio = sombra desligada
-    sombra: dict = field(default_factory=dict)
+    motor_selecao: str = ""
     # estratégia de expansão (`expansao.Plano.para_registro`): termos por
     # origem, fases e o que cada uma rendeu; e os candidatos por classe de
     # equivalência — ganho de cobertura, não só mais candidatos
@@ -741,7 +739,7 @@ def assinatura_de_dados(item: dict, fontes, politica: str = "") -> str:
               ("descricao", "unidade", "quantidade", "codigo", "tipo_catalogo")]
     from . import saneamento as _saneamento
 
-    partes += [",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
+    partes += ["seletor-v2", ",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
                _saneamento.VERSAO_SINAIS]
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:24]
 
@@ -1052,7 +1050,7 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if escolhidas:
         fontes = [f for f in fontes
                   if getattr(getattr(f, "fonte", None), "id", "") in escolhidas]
-    politica = politica_automatica() if modo == "automatico" else None
+    politica = estatistica.POLITICA_AUTOMATICA if modo == "automatico" else None
     # `triagem` explícita (testes, lote) vale mais que a flag
     politica_triagem = None
     if modo == "automatico":
@@ -1158,10 +1156,11 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             de_pessoa_na_cesta = cesta.consideradas(
                 [l for l in existentes.values() if de_pessoa(l)])
             teto = max(0, politica.teto - len(de_pessoa_na_cesta))
-        if repo.flag_lida(governanca.FLAG_MOTOR_SOMBRA):
-            resultado.sombra = _diagnostico_sombra(novas, de_pessoa_na_cesta, item)
+        resultado.motor_selecao = "v2"
         escolha = estatistica.selecionar_cesta(
             novas, perfil, teto=teto, saneamento=politica_triagem,
+            motor_v2=True, quantidade_item=item.get("quantidade"),
+            preservadas=len(de_pessoa_na_cesta),
             texto_item=str(item.get("descricao") or ""),
             prova_estrita=(politica is not None and
                            repo.flag_lida(governanca.FLAG_ATRIBUTO_PROVADO)))
@@ -1449,20 +1448,6 @@ def _recompor_apos_jev(escolha, linhas: list[dict], sugestao: dict,
     return barreira, trilha
 
 
-def _diagnostico_sombra(novas, de_pessoa_na_cesta, item) -> dict:
-    """O motor candidato sobre CÓPIAS, antes da seleção oficial (que muda
-    status e motivos). Falha da sombra nunca derruba a busca oficial."""
-    from . import sombra
-
-    try:
-        return sombra.diagnosticar(list(novas), fixadas=de_pessoa_na_cesta,
-                                   quantidade_item=item.get("quantidade"),
-                                   texto_item=str(item.get("descricao") or ""))
-    except Exception as exc:  # noqa: BLE001
-        return {"versao": sombra.VERSAO, "efeito_oficial": False,
-                "falhou": type(exc).__name__}
-
-
 def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                      filtros: dict, termo: str, inicio: float, *,
                      falhou: bool = False) -> None:
@@ -1501,7 +1486,8 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                     if resultado.saneamento else {}),
                  **({"barreira_cv": resultado.barreira_cv}
                     if resultado.barreira_cv else {}),
-                 **({"sombra": resultado.sombra} if resultado.sombra else {}),
+                 **({"motor_selecao": resultado.motor_selecao}
+                    if resultado.motor_selecao else {}),
                  "diagnostico": resultado.diagnostico,
                  "desfecho": resultado.desfecho,
                  "motivos_extras": resultado.motivos_extras,
@@ -1578,7 +1564,7 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
     if opcoes.get("fontes") is None:
         opcoes["fontes"] = _fontes_padrao()
     cotacao = repo.obter_pesquisa(cotacao_id)
-    politica = politica_automatica() if modo == "automatico" else None
+    politica = estatistica.POLITICA_AUTOMATICA if modo == "automatico" else None
     por_item = ultima_busca_por_item(buscas) if modo == "automatico" else {}
     # as MESMAS fontes que `pesquisar_item` usará (filtro da pesquisa)
     escolhidas = set(((cotacao or {}).get("filtros") or {}).get("fontes") or ())
