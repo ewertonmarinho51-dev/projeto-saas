@@ -16,12 +16,13 @@ também. A pontuação ordena e explica; quem decide é a regra, não a nota.
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from decimal import Decimal
 
 from . import dicionario
-from .normalizacao import FORMATOS, Medida, raiz
-from .nucleo import (COMPILADOS, CORES, PECAS, VARIAS_CORES, Perfil, marcas_reversas,
+from .normalizacao import FORMATOS, Medida, medidas, normalizar, raiz
+from .nucleo import (COMPILADOS, CORES, PECAS, SO_CONTRADIZEM, VARIAS_CORES, Perfil, marcas_reversas,
                      perfil, vale_para)
 
 ACEITO, REVISAR, REJEITADO = "aceito", "revisar", "rejeitado"
@@ -30,6 +31,10 @@ FOLGA = Decimal("0.015")        # 162 × 229 e 160 × 230 são o mesmo envelope
 _FOLGA_DE = {"comprimento": FOLGA, "polegada": Decimal(0)}
 # medida que a fonte costuma omitir sem que mude o produto
 _SO_CONTRADIZ = frozenset({"tensao", "resistencia", "curto", "potencia"})
+
+
+# aqui a tensão separa um modelo do outro
+_TENSAO_DEFINE = frozenset({"DISPOSITIVO", "DPS", "BATERIA"})
 
 
 @dataclass(frozen=True)
@@ -63,7 +68,10 @@ def _nucleo(item: Perfil, fonte: Perfil) -> tuple[Motivo, frozenset[str]]:
     comuns = [c for c in item.conceitos if c in fonte.conceitos]
     for id_ in comuns:
         conceito = dicionario.por_id(id_)
-        abre = set(fonte.inicio[:3]) & conceito.cabecas or fonte.cabeca in conceito.cabecas
+        # "FITA ADESIVA, PAPEL MADEIRA" vende a fita; só no grupo guarda-chuva
+        # do catálogo o produto pode vir depois do nome
+        abre = conceito.cabecas & (fonte.cabecas | (set(fonte.inicio[:3]) if fonte.catalogo
+                                                    else set()))
         peca = fonte.cabeca in PECAS and fonte.cabeca not in conceito.cabecas
         if item.cabeca in conceito.cabecas | item.conceitos[id_] and abre and not peca:
             outra = fonte.conceitos[id_]
@@ -87,16 +95,28 @@ def _nucleo(item: Perfil, fonte: Perfil) -> tuple[Motivo, frozenset[str]]:
 # ---------------------------------------------------------------------------
 # Características
 # ---------------------------------------------------------------------------
+_MULTIPLO = re.compile(r"\bDUPL[OA]|\bTRIPL[OA]")
+_DE_TAMANHO = frozenset({"LARG", "ESTREIT", "FIN", "GROSS", "LONG", "CURT"})
+
+
 def _palavras(item: Perfil, fonte: Perfil, provadas: frozenset[str]) -> list[Motivo]:
     saida = []
     contexto = item.presentes
+    com_medida = item.medidas.da("comprimento") or item.medidas.sem_unidade
     for palavra in item.essenciais:
         if palavra in provadas or any(palavra in f for f in _exclusivas(item)):
             continue
         r = raiz(palavra)
-        if r in fonte.raizes or (len(r) >= 6 and r in fonte.texto):
-            negada = f"SEM {palavra}" in fonte.texto or f"NAO {palavra}" in fonte.texto
-            if negada and f"SEM {palavra}" not in item.texto:
+        do_nome = [i for i, forma in item.conceitos.items() if palavra in forma
+                   and item.cabeca in forma]
+        if do_nome and r in fonte.raizes and not fonte.catalogo \
+                and not any(i in fonte.conceitos for i in do_nome):
+            saida.append(Motivo("falta", "característica", f"a fonte cita \"{palavra.lower()}\" "
+                                f"longe de \"{item.cabeca.lower()}\": pode ser outra coisa"))
+            continue
+        if r in fonte.raizes or (len(r) >= 5 and r in fonte.texto):
+            nega = re.compile(rf"\b(?:SEM|NAO) (?:[A-Z]+ (?:E|OU|NEM) )?{palavra}")
+            if nega.search(fonte.texto) and not nega.search(item.texto):
                 saida.append(Motivo("contradiz", "característica",
                                     f"a fonte diz que não tem \"{palavra.lower()}\""))
             else:
@@ -106,7 +126,10 @@ def _palavras(item: Perfil, fonte: Perfil, provadas: frozenset[str]) -> list[Mot
         if outra:
             saida.append(Motivo("confere", "característica",
                                 f"{palavra.lower()} (a fonte escreve \"{outra.lower()}\")"))
-        else:
+        elif palavra == "SIMPLES" and not _MULTIPLO.search(fonte.texto):
+            continue        # só se escreve quando há o duplo
+        elif not (com_medida and r in _DE_TAMANHO):
+            # com a medida escrita no item, "larga" não acrescenta nada
             saida.append(Motivo("falta", "característica",
                                 f"a fonte não informa \"{palavra.lower()}\""))
     return saida
@@ -130,12 +153,14 @@ def _opcoes(item: Perfil, fonte: Perfil) -> list[Motivo]:
         dela = fonte.opcoes.get(grupo, frozenset())
         pedido, dito = " e ".join(sorted(minhas)), " e ".join(sorted(dela))
         if not dela:
-            # tubo soldável até 32 mm só existe na linha de água fria
+            # tubo soldável até 32 mm, de 60 e de 85 mm só existe na linha de água fria
             pequeno = grupo == "aplicação" and minhas == {"água fria"} and any(
-                m.valor <= 32 for m in item.medidas.da("comprimento"))
-            if pequeno or grupo == "ponta":
+                m.valor <= 32 or m.valor in (60, 85) for m in item.medidas.da("comprimento"))
+            if pequeno or grupo in SO_CONTRADIZEM:
                 continue
             saida.append(Motivo("falta", grupo, f"a fonte não informa {grupo} ({pedido})"))
+        elif grupo == "acionamento" and minhas < dela:
+            saida.append(Motivo("falta", grupo, f"a fonte cita {dito}; o item pede só {pedido}"))
         elif minhas & dela and (grupo != "fixação" or minhas == dela):
             saida.append(Motivo("confere", grupo, " e ".join(sorted(minhas & dela))))
         else:
@@ -155,12 +180,55 @@ def _cores(item: Perfil, fonte: Perfil) -> list[Motivo]:
             saida.append(Motivo("contradiz", "cor", "a cor da fonte é outra"))
         else:
             saida.append(Motivo("falta", "cor", "a fonte não informa a cor pedida"))
+    if not saida and _TRANSPARENTE.search(item.texto) and not _TRANSPARENTE.search(fonte.texto) \
+            and any(p in CORES for p in fonte.presentes):
+        saida.append(Motivo("falta", "cor", "o item é transparente e a fonte informa uma cor"))
     return saida
+
+
+def _cor_da_especificacao(item: Perfil, fonte: Perfil) -> Motivo | None:
+    """O nome não traz cor e a especificação traz uma só."""
+    if item.cores or VARIAS_CORES.search(item.texto):
+        return None
+    minha = {CORES[p] for p in item.presentes if p in CORES}
+    dela = {CORES[p] for p in fonte.presentes if p in CORES}
+    if any(cor in fonte.texto for cor in minha) and not VARIAS_CORES.search(fonte.texto):
+        return None
+    if len(minha) != 1 or minha & dela and not VARIAS_CORES.search(fonte.texto) \
+            or not dela and not VARIAS_CORES.search(fonte.texto):
+        return None
+    return Motivo("falta", "cor", "a especificação do item pede uma cor e a fonte traz outra")
+
+
+_MATERIAL = re.compile(r"\b(PVC|POLIPROPILENO|PLASTICO|ALUMINIO|ACO|FERRO|LATAO|COBRE|MADEIRA|"
+                       r"VIDRO|CONCRETO|PAPELAO|CARTAO|CARTOLINA|ZINCO|INOX)\b")
+_MESMO_MATERIAL = {"PAPELAO": "CARTAO", "CARTOLINA": "CARTAO", "INOX": "ACO"}
+_CAMPO_MATERIAL = re.compile(r"\bMATERIAL ?: ?([^:,;]*)")
+
+
+def _material(item: Perfil, fonte: Perfil) -> Motivo | None:
+    """O item só cita um material e o campo MATERIAL da fonte diz outro."""
+    meu = {_MESMO_MATERIAL.get(m, m) for m in _MATERIAL.findall(item.texto)}
+    campo = _CAMPO_MATERIAL.search(fonte.texto)
+    if len(meu) != 1 or not campo:
+        return None
+    (pedido,) = meu
+    dela = {_MESMO_MATERIAL.get(m, m) for m in _MATERIAL.findall(campo.group(1))}
+    if not dela or pedido in dela or pedido in fonte.presentes \
+            or dicionario.atende(pedido, fonte.presentes, item.presentes):
+        return None
+    return Motivo("falta", "material", f"material {'/'.join(sorted(dela)).lower()} na fonte, "
+                  f"{pedido.lower()} no item")
+
+
+_TRANSPARENTE = re.compile(r"\bTRANSPAREN|\bINCOLOR|\bCRISTAL\b")
 
 
 def _contagens(item: Perfil, fonte: Perfil) -> list[Motivo]:
     saida = []
     for o_que, minhas in item.contagens.items():
+        if o_que == "POLO" and vale_para("polos", item.cabeca) and "polos" in item.opcoes:
+            continue        # já conferido como monopolar, bipolar…
         dela = fonte.contagens.get(o_que)
         texto = f"{'/'.join(map(str, sorted(minhas)))} {o_que.lower()}(s)"
         if dela is None:
@@ -178,7 +246,11 @@ def _contagens(item: Perfil, fonte: Perfil) -> list[Motivo]:
 # ---------------------------------------------------------------------------
 # Medidas
 # ---------------------------------------------------------------------------
-_ESCALAS = tuple(Decimal(10) ** e for e in range(0, 7))
+_ESCALAS = (Decimal(1), Decimal(10), Decimal(1000))
+# campo sem unidade → base: "COMPRIMENTO: 330" pode ser mm, cm ou m, nunca décimo de mm
+_ESCALAS_DE = {"comprimento": _ESCALAS, "massa": (Decimal(1), Decimal(1000)),
+               "volume": (Decimal(1), Decimal(1000)),
+               "espessura": (Decimal(1), Decimal("0.001"))}
 
 
 def _bate(pedida: Medida, dela: list[Medida], soltas: tuple[Decimal, ...]) -> bool:
@@ -193,8 +265,8 @@ def _bate(pedida: Medida, dela: list[Medida], soltas: tuple[Decimal, ...]) -> bo
             return True
     # campo do catálogo sem unidade ("BITOLA: 8"): mesmo número em outra escala
     valor = pedida.valor.normalize()
-    return any(s and valor in ((s * e).normalize(), (s / e).normalize())
-               for s in soltas for e in _ESCALAS[:4])
+    return any(s and valor == (s * e).normalize() for s in soltas
+               for e in _ESCALAS_DE.get(pedida.dimensao, (Decimal(1),)))
 
 
 def _medidas(item: Perfil, fonte: Perfil) -> list[Motivo]:
@@ -208,27 +280,33 @@ def _medidas(item: Perfil, fonte: Perfil) -> list[Motivo]:
         if dimensao == "comprimento":
             tem = tem + [Medida("comprimento", v) for v in formato]
         # a faixa pedida ("até 40 A") aceita qualquer valor dentro dela
-        batem = [m for m in pedidas if _bate(m, tem, dela.sem_unidade)]
+        batem = [m for m in pedidas if _bate(m, tem, dela.soltas(dimensao))]
         faltando = [m.texto.lower() for m in pedidas if m not in batem]
-        if not faltando:
+        do_nome = fonte.medidas.da(dimensao) if not fonte.catalogo else []
+        if not faltando and dimensao == "comprimento" and len(do_nome) >= len(pedidas) \
+                and not any(_bate(m, medidas(fonte.nome).da(dimensao) or do_nome, ())
+                            for m in pedidas):
+            saida.append(Motivo("falta", dimensao, "a fonte traz duas medidas: a do nome é outra"))
+        elif not faltando:
             saida.append(Motivo("confere", dimensao, ", ".join(m.texto.lower() for m in pedidas)))
         elif tem and len({m.valor for m in tem}) >= len(pedidas) or (tem and not batem):
             saida.append(Motivo("contradiz", dimensao,
                                 f"{dimensao} {', '.join(sorted({m.texto.lower() or str(m.valor) for m in tem}))[:60]} "
                                 f"na fonte, {', '.join(faltando)} no item"))
-        elif dimensao not in _SO_CONTRADIZ:
+        elif dimensao not in _SO_CONTRADIZ or dimensao == "tensao" and \
+                item.cabeca in _TENSAO_DEFINE:
             saida.append(Motivo("falta", dimensao, f"a fonte não informa {', '.join(faltando)}"))
     if minhas.opcoes:
         dims = {m.dimensao for m in minhas.opcoes}
         tem = [m for d in dims for m in dela.da(d)]
         texto = " ou ".join(m.texto.lower() for m in minhas.opcoes)
-        if any(_bate(m, tem, dela.sem_unidade) for m in minhas.opcoes):
+        if any(_bate(m, tem, dela.soltas(m.dimensao)) for m in minhas.opcoes):
             saida.append(Motivo("confere", "medida", texto))
         else:
             saida.append(Motivo("contradiz" if tem else "falta", "medida",
                                 f"a fonte não traz {texto}"))
     if minhas.sem_unidade:
-        valores = [m.valor for m in em_mm + dela.da("polegada")] + list(dela.sem_unidade) \
+        valores = [m.valor for m in em_mm + dela.da("polegada")] + list(dela.lados) \
             + list(formato)
         falta = [s for s in minhas.sem_unidade
                  if not any(_mesma_grandeza(s, v) for v in valores)]
@@ -240,7 +318,7 @@ def _medidas(item: Perfil, fonte: Perfil) -> list[Motivo]:
         else:
             saida.append(Motivo("falta", "medida", f"a fonte não informa {texto}"))
     if minhas.formato:
-        lados = [m.valor for m in em_mm] + list(dela.sem_unidade)
+        lados = [m.valor for m in em_mm] + list(dela.lados)
         ok = set(minhas.formato) & set(dela.formato) or any(
             f in FORMATOS and all(any(_mesma_grandeza(v, x) for x in lados) for v in FORMATOS[f])
             for f in minhas.formato)
@@ -254,7 +332,7 @@ def _medidas(item: Perfil, fonte: Perfil) -> list[Motivo]:
     if minhas.numeracao:
         texto = "/".join(minhas.numeracao)
         if set(minhas.numeracao) & (set(dela.numeracao) | {format(s.normalize(), "f")
-                                                           for s in dela.sem_unidade}):
+                                                           for s in dela.soltas("")}):
             saida.append(Motivo("confere", "número", f"nº {texto}"))
         else:
             saida.append(Motivo("contradiz" if dela.numeracao else "falta", "número",
@@ -271,20 +349,56 @@ def _medidas(item: Perfil, fonte: Perfil) -> list[Motivo]:
     return saida
 
 
+def _tamanho_da_especificacao(item: Perfil, fonte: Perfil) -> Motivo | None:
+    """O nome não traz tamanho e a especificação traz: diferença ali pede
+    revisão, não rejeição — a especificação costuma ser aproximada."""
+    if any(m.dimensao == "comprimento" for m in item.medidas.exigidas + item.medidas.opcoes) \
+            or item.medidas.sem_unidade or item.medidas.formato:
+        return None
+    meus = [m.valor for m in item.medidas_todas.exigidas if m.dimensao == "comprimento"]
+    dela = [m.valor for m in fonte.medidas_todas.exigidas if m.dimensao == "comprimento"] \
+        + list(fonte.medidas_todas.lados)
+    if len(meus) < 2 or len(dela) < 2:
+        return None
+    fora = [v for v in meus if not any(abs(v - d * e) <= v * _FOLGA_ESPECIFICACAO
+                                       for d in dela for e in _ESCALAS)]
+    if not fora:
+        return None
+    return Motivo("falta", "tamanho", "a especificação do item pede "
+                  + " x ".join(f"{v.normalize():f}" for v in meus) + " mm e a fonte é de outro tamanho")
+
+
+_FOLGA_ESPECIFICACAO = Decimal("0.1")
+
+
 def _mesma_grandeza(a: Decimal, b: Decimal) -> bool:
     return any(abs(a * e - b) <= b * FOLGA or abs(a - b * e) <= a * FOLGA
-               for e in _ESCALAS[:4])
+               for e in _ESCALAS)
 
 
 # ---------------------------------------------------------------------------
 # Decisão
 # ---------------------------------------------------------------------------
+# é composição do conjunto, conferida em `nucleo`; a regra antiga lê "APENAS" como tipo
+_SO_O_MODULO = re.compile(r"\(\s*APENAS\s+M[OÓ]DULO\s*\)", re.I)
+_COMO_UNIDADE = {"FOLHA": "UNIDADE", "FL": "UNIDADE", "PEÇA": "UNIDADE"}
+
+
 def _barreiras(item: str, fonte: str, unidade_item: str, unidade_fonte: str) -> Motivo | None:
     """O que o motor atual já contradiz continua fora."""
     from .. import atributos, equivalencia
 
-    achado = atributos.conflito(item, fonte, unidade_item=unidade_item,
+    normal = normalizar(fonte)
+    item = _SO_O_MODULO.sub(" ", item)
+    texto_da_fonte = (_CAIXA_DE_PAREDE.sub("EMBUTIR", normal)
+                      if _CAIXA_DE_PAREDE.search(normal) else fonte)
+    unidade = _COMO_UNIDADE.get(unidade_item.upper(), unidade_item)
+    achado = atributos.conflito(item, texto_da_fonte, unidade_item=unidade,
                                 unidade_fonte=unidade_fonte)
+    if achado is not None and achado.tipo != atributos.CONTRADIZ:
+        # "falta" pode ser só escrita que a regra antiga não lê ("PASTA A - Z")
+        achado = atributos.conflito(normalizar(item), normalizar(texto_da_fonte),
+                                    unidade_item=unidade, unidade_fonte=unidade_fonte)
     if achado is not None and achado.tipo == atributos.CONTRADIZ:
         return Motivo("contradiz", achado.atributo, achado.motivo)
     classe = equivalencia.classificar(item, fonte, unidade_item=unidade_item or "",
@@ -294,6 +408,41 @@ def _barreiras(item: str, fonte: str, unidade_item: str, unidade_fonte: str) -> 
     if achado is not None:
         return Motivo("falta", achado.atributo, achado.motivo)
     return None
+
+
+# item comprado a granel → (nomes da unidade, dimensão que permite converter)
+_GRANEL = ((re.compile(r"\b(?:QUILO|KG|KILO)"), "massa"), (re.compile(r"^(?:LITRO|L$|LT)"), "volume"),
+           (re.compile(r"^(?:METRO|M$|MT|MTS)(?! ?(?:2|3|QUAD|CUB))"), "comprimento"))
+
+
+def _granel(item: Perfil, fonte: Perfil, unidade_item: str, unidade_fonte: str) -> Motivo | None:
+    """Item em quilo, litro ou metro contra preço de frasco, rolo ou tubo:
+    sem o conteúdo escrito não há como converter."""
+    minha, dela = normalizar(unidade_item), normalizar(unidade_fonte)
+    for nome, dimensao in _GRANEL:
+        if minha and dela and nome.search(minha) and not nome.search(dela):
+            if medidas(dela).da(dimensao) or fonte.medidas_todas.da(dimensao):
+                return None
+            return Motivo("falta", "unidade", f"o preço é por {dela.lower()} e a fonte não diz "
+                          f"quanto isso dá em {minha.lower()}")
+    if _AREA.search(minha) and dela and not _AREA.search(dela):
+        return Motivo("falta", "unidade", f"o item é em metro quadrado e o preço é por {dela.lower()}")
+    if _EMBALAGEM.search(minha) and _PECA_SOLTA.search(dela) \
+            and not _EMBALAGEM_NO_TEXTO.search(fonte.texto):
+        return Motivo("falta", "unidade", f"o item pede {minha.lower()} e o preço da fonte pode "
+                      "ser de uma peça só")
+    return None
+
+
+_AREA = re.compile(r"^(?:METROS? QUADRADOS?|M ?2)")
+_EMBALAGEM = re.compile(r"^(?:PACOTE|CAIXA|RESMA|JOGO|KIT)")
+_PECA_SOLTA = re.compile(r"^(?:UNIDADE|UND?|UNI|PECA|PC|FOLHAS?)\b[ .-]*(?:UN|UNIDADE)?$")
+_EMBALAGEM_NO_TEXTO = re.compile(r"\bPACOTE|\bCAIXA|\bRESMA|\bCOM \d|\bEMBALAGEM|\d ?(?:UNIDADE|FOLHAS)|"
+                                 r"\bCARTELA|\bCONJUNTO|\bJOGO|\bKIT")
+
+
+# "caixa 4 x 2" é a caixa da parede, não embalagem com quatro
+_CAIXA_DE_PAREDE = re.compile(r"\bCAIXA(?= ?\d ?\"? ?X ?\d)|\(CAIXA \+[^)]*\)")
 
 
 def _fracao(motivos: list[Motivo]) -> float:
@@ -314,15 +463,23 @@ def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str 
     if propria:
         essenciais.append(Motivo("contradiz", "tipo", f"a fonte é \"{propria}\", que o item "
                                  "não pede"))
-    medidas = _medidas(item, fonte) + _contagens(item, fonte)
-    motivos = [nucleo, *essenciais, *medidas]
+    das_medidas = _medidas(item, fonte) + _contagens(item, fonte)
+    motivos = [nucleo, *essenciais, *das_medidas]
     if not any(m.efeito == "contradiz" for m in motivos):
         barreira = _barreiras(descricao_item, descricao_fonte, unidade_item, unidade_fonte)
-        if barreira:
-            motivos.append(barreira)
+        if barreira and barreira.efeito == "falta" and barreira.atributo in ("tipo", "produto") \
+                and not any(m.efeito == "falta" for m in (nucleo, *essenciais)):
+            # a regra antiga não reconheceu o nome; aqui o produto e cada
+            # característica do nome já foram conferidos, palavra por palavra
+            barreira = None
+        for extra in (barreira, _granel(item, fonte, unidade_item, unidade_fonte),
+                      _tamanho_da_especificacao(item, fonte), _cor_da_especificacao(item, fonte),
+                      _material(item, fonte)):
+            if extra:
+                motivos.append(extra)
     comuns = sum(raiz(p) in fonte.raizes for p in item.complementares)
     pontos = round((PESO_NUCLEO if nucleo.efeito == "confere" else PESO_NUCLEO / 2)
-                   + PESO_ESSENCIAL * _fracao(essenciais) + PESO_MEDIDA * _fracao(medidas)
+                   + PESO_ESSENCIAL * _fracao(essenciais) + PESO_MEDIDA * _fracao(das_medidas)
                    + PESO_COMPLEMENTAR * (comuns / len(item.complementares)
                                           if item.complementares else 1))
     efeitos = {m.efeito for m in motivos}

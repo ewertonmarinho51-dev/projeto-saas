@@ -37,7 +37,7 @@ _ABREVIACOES = (
     (r"(?<![A-Z])(?:FLS?|FLHS?)\b\.?", " FOLHAS"), (r"\bEMB\b\.", "EMBALAGEM "), (r"\bRL\b\.?", "ROLO"),
     (r"\bPOLEGADAS?\b|\bPOL\b\.?", '"'), (r"\bGALV\b\.?", "GALVANIZADO"),
     (r"\bGLITTER\b", "GLITER"), (r"\bCLIPS\b", "CLIPE"), (r"\bMAT\.", "MATERIAL "),
-    (r"\bELETR\.", "ELETRICO "), (r"(?<=\d)XL(?=[.,]\d)", "X1"),
+    (r"\bDE(?=\d{2,3} ?MM)", "DE "), (r"\bELETR\.", "ELETRICO "), (r"(?<=\d)XL(?=[.,]\d)", "X1"),
     (r"\bAUTO[ -]ADESIV", "AUTOADESIV"),
     (r"\bPOST[ -]IT\b", "POSTIT"), (r"\bMARCA[ -]TEXTOS?\b", "MARCATEXTO"),
     (r"\bDESTACA[ -]TEXTOS?\b", "DESTACATEXTO"), (r"\bSEMI[ -]KRAFT\b", "SEMIKRAFT"),
@@ -45,7 +45,7 @@ _ABREVIACOES = (
     (r"\bCP\s?-?\s?(IV|III|II|V|I)\b\s?-?\s?([EFZ])?\s?-?\s?(32|40|25)\b", r"CP\1\2\3"),
     (r"\bAC\s?-?\s?(III|II|I)\b", lambda m: f"AC{len(m.group(1))}"),
     (r"\bAC\s?-?\s?(?=[123]\b)", "AC"), (r"\bRJ\s?-\s?(?=\d)", "RJ"),
-    (r"\bA\s?/\s?Z\b", "AZ"),
+    (r"\bA\s?[/-]\s?Z\b", "AZ"),
 )
 _ABREVIACOES = tuple((re.compile(p), t) for p, t in _ABREVIACOES)
 
@@ -90,10 +90,17 @@ def singular(palavra: str) -> str:
     return palavra if palavra.endswith(("SS", "IS", "US")) else palavra[:-1]
 
 
+# Palavra curta só perde a vogal quando é adjetivo: CAPA não é CAP.
+_ADJETIVOS_CURTOS = frozenset({"FINA", "FINO", "LISA", "LISO", "DURA", "DURO", "RASA", "RASO",
+                               "OCA", "OCO", "FIXA", "FIXO", "ROXA", "ROXO", "RETA", "RETO"})
+
+
 @lru_cache(maxsize=65536)
 def raiz(palavra: str) -> str:
     """Singular sem a vogal de gênero: BRANCAS, BRANCO → BRANC."""
     base = singular(palavra)
+    if base in _ADJETIVOS_CURTOS:
+        return base[:-1]
     return base[:-1] if len(base) > 4 and base[-1] in "AOE" else base
 
 
@@ -200,7 +207,8 @@ def _medida(num: str, unidade: str, ate: str | None = None) -> Medida | None:
 @dataclass(frozen=True)
 class Medidas:
     """As medidas de um texto. `opcoes`: "20 MM OU 25 MM" (basta uma);
-    `sem_unidade`: "260X360" e os campos numéricos do catálogo."""
+    `sem_unidade`: "260X360"; `campos`: "LARGURA: 260", o número com a
+    dimensão que o rótulo diz ("" quando o rótulo não diz nenhuma)."""
 
     exigidas: tuple[Medida, ...] = ()
     opcoes: tuple[Medida, ...] = ()
@@ -208,14 +216,33 @@ class Medidas:
     numeracao: tuple[str, ...] = ()
     formato: tuple[str, ...] = ()
     codigos: tuple[str, ...] = ()
+    campos: tuple[tuple[str, Decimal], ...] = ()
+
+    def soltas(self, dimensao: str) -> tuple[Decimal, ...]:
+        """Os números sem unidade que podem ser desta dimensão: a LARGURA 40
+        não prova um papel de 40 kg."""
+        return self.sem_unidade + tuple(
+            v for rotulo, v in self.campos if dimensao in _DIMENSOES_DO_CAMPO.get(rotulo, (dimensao,)))
+
+    @property
+    def lados(self) -> tuple[Decimal, ...]:
+        return self.soltas("comprimento")
 
     def da(self, dimensao: str) -> list[Medida]:
         return [m for m in self.exigidas + self.opcoes if m.dimensao == dimensao]
 
 
+_LADO = ("comprimento", "polegada", "espessura")
+_DIMENSOES_DO_CAMPO = {
+    **{r: _LADO for r in ("COMPRIMENTO", "LARGURA", "ALTURA", "ESPESSURA", "PROFUNDIDADE")},
+    "DIAMETRO": _LADO, "BITOLA": (*_LADO, "secao"), "SECAO": ("secao",),
+    "GRAMATURA": ("gramatura",), "VOLUME": ("volume",), "PESO": ("massa",),
+    "CAPACIDADE": ("volume", "massa", "folhas"), "POTENCIA": ("potencia",),
+    "CORRENTE": ("corrente", "curto"), "TENSAO": ("tensao",),
+    "VOLTAGEM": ("tensao",)}
 _CAMPO_NUMERICO = re.compile(
-    rf"\b(?:COMPRIMENTO|LARGURA|ALTURA|ESPESSURA|DIAMETRO|BITOLA|CAPACIDADE|TAMANHO|"
-    rf"PROFUNDIDADE|SECAO|SECAO NOMINAL|GRAMATURA|VOLUME|PESO|POTENCIA|CORRENTE|TENSAO)"
+    rf"\b(COMPRIMENTO|LARGURA|ALTURA|ESPESSURA|DIAMETRO|BITOLA|CAPACIDADE|TAMANHO|"
+    rf"PROFUNDIDADE|SECAO|GRAMATURA|VOLUME|PESO|POTENCIA|CORRENTE|TENSAO|VOLTAGEM)"
     rf"[A-Z ]{{0,20}}:\s*({_N})(?=\s*(?:[,;.]|$))")
 
 
@@ -277,16 +304,17 @@ def medidas(texto: str) -> Medidas:
     resto = _DUAS_TENSOES.sub(_tensoes, resto)
     resto = _PRODUTO.sub(_produto, resto)
     resto = _COM_UNIDADE.sub(_simples, resto)
+    campos = []
     for m in _CAMPO_NUMERICO.finditer(resto):
-        valor = numero(m.group(1))
+        valor = numero(m.group(2))
         if valor is not None:
-            soltas.append(valor)
+            campos.append((m.group(1), valor))
     numeracao = [n.lstrip("0") or "0" for n in _NUMERACAO.findall(resto)]
     numeracao += [n for n in _BARRA_ZERO.findall(resto) if n not in numeracao]
     return Medidas(tuple(dict.fromkeys(exigidas)), tuple(dict.fromkeys(opcoes)),
                    tuple(dict.fromkeys(soltas)), tuple(dict.fromkeys(numeracao)),
                    tuple(dict.fromkeys("A" + f for f in _FORMATO.findall(resto))),
-                   codigos)
+                   codigos, tuple(dict.fromkeys(campos)))
 
 
 # ISO 216, em milímetros

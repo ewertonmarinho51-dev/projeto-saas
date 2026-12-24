@@ -254,11 +254,20 @@
    "formas": [
     "PRENDEDOR BINDER",
     "CLIPS BINDER",
+    "BINDER CLIPS",
     "PRENDEDOR PAPEL BINDER"
    ],
    "nota": "",
    "evidencias": {
     "CLIPS BINDER": {
+     "linhas": 4,
+     "trechos": [
+      "PRENDEDOR BINDER CLIPS 32 MM",
+      "PRENDEDOR DE PAPEL EM METAL BINDER CLIPS 51MM, CAIXA COM 12 UNIDADES",
+      "Binder clips 19 mm - prendedor de papel tipo binder clip 19 mm. Caixa com 40 unid."
+     ]
+    },
+    "BINDER CLIPS": {
      "linhas": 4,
      "trechos": [
       "PRENDEDOR BINDER CLIPS 32 MM",
@@ -361,7 +370,7 @@
    "nota": "",
    "evidencias": {
     "PASTA REGISTRADORA": {
-     "linhas": 23,
+     "linhas": 27,
      "trechos": [
       "PASTA AZ LOMBO ESTREIO REGISTRADORA OFÍCIO PRETA CORES DIVERSAS",
       "Pasta Arquivo material: pvc, tipo: registradora az, largura: 285, altura: 350, lombada: 50",
@@ -487,6 +496,25 @@
      "linhas": 1,
      "trechos": [
       "Elástico de látex (atilho) n 18. Unidade de Medida: Pacote de 100g Especificações Técnicas: Composição: Confeccionado em látex (borracha natural) de alta pureza"
+     ]
+    }
+   }
+  },
+  {
+   "id": "bastao_cola",
+   "categoria": "expediente",
+   "formas": [
+    "BASTAO COLA QUENTE",
+    "REFIL COLA QUENTE"
+   ],
+   "nota": "",
+   "evidencias": {
+    "REFIL COLA QUENTE": {
+     "linhas": 28,
+     "trechos": [
+      "REFIL DE COLA QUENTE EM BASTÃO",
+      "REFIL BASTÃO DE COLA QUENTE FINA",
+      "REFIL BASTAO DE COLA QUENTE FINA -"
      ]
     }
    }

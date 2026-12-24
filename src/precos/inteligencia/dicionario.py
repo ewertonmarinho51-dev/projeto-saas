@@ -51,9 +51,10 @@ class Conceito:
     textos: tuple[str, ...]         # como escritas, para a busca
     cabecas: frozenset[str]         # palavra que abre cada forma
 
-    def na(self, presentes: frozenset[str]) -> frozenset[str] | None:
-        """A maior forma do conceito contida nas palavras, ou `None`."""
-        achadas = [f for f in self.formas if f <= presentes]
+    def na(self, presentes: frozenset[str], serve=None) -> frozenset[str] | None:
+        """A maior forma do conceito contida nas palavras, ou `None`.
+        `serve(forma)` recusa a forma que está no texto mas espalhada."""
+        achadas = [f for f in self.formas if f <= presentes and (serve is None or serve(f))]
         return max(achadas, key=lambda f: (len(f), sorted(f))) if achadas else None
 
 

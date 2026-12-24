@@ -41,7 +41,7 @@ RUIDO = frozenset("""
 GRANDE PEQUENO PEQUENA MEDIO MEDIA COMUM PADRAO NORMAL ESPECIAL PROFISSIONAL UNIVERSAL
 QUALIDADE BOA ALTA PRIMEIRA PACOTE CAIXA ROLO RESMA FRASCO EMBALAGEM CARTELA BALDE SACO
 CARRETEL VARA PECA FOLHA TAMANHO MEDINDO MEDIDA DIMENSAO FORMATO CAPACIDADE CONTENDO
-APROXIMADAMENTE APROXIMADO APROX MINIMO MINIMA MAXIMO MAXIMA LARGURA COMPRIMENTO
+RUIDO CLASSE APROXIMADAMENTE APROXIMADO APROX MINIMO MINIMA MAXIMO MAXIMA LARGURA COMPRIMENTO
 ALTURA DIAMETRO ESPESSURA GRAMATURA BITOLA SECAO NOMINAL DIVERSA DIVERSO VARIADA
 VARIADO SORTIDA SORTIDO COLORIDO COLORIDA ESCRITORIO USO SIMILAR SUPERIOR EQUIVALENTE
 METRO LITRO GRAMA QUILO CENTIMETRO MILIMETRO GRAU POLEGADA MAT PONTA FIO FURO
@@ -57,14 +57,18 @@ VARIAS_CORES = re.compile(r"\bCORES\b|\bCOLORID|\bVARIAD|\bDIVERSAS\b|\bSORTID|\
 
 # Opções que se excluem. Em cada grupo: opção → como aparece escrita.
 EXCLUSIVOS: dict[str, dict[str, str]] = {
-    "fixação": {"soldável": r"\bSOLDAVE[LI]|\bSOLDA\b(?= ?[,;]|$)", "roscável": r"\bROSCAVE[LI]|\bROSCAD|\bROSCA\b"},
+    "fixação": {"soldável": r"\bSOLDAVE[LI]|\bSOLDA\b(?= ?[,;]|$)", "roscável": r"\bROSCAVE[LI]|\bROSCAD|(?<!SEM )(?<!TIPO )\bROSCA\b"},
     "aplicação": {"água fria": r"\bAGUA FRIA", "esgoto": r"\bESGOTO|\bSANITARI",
                   "água quente": r"\bAGUA QUENTE|\bCPVC"},
     "polos": {"monopolar": r"\bMONOPOLAR|\bUNIPOLAR|\b1 POLO|\bMONOFASIC",
               "bipolar": r"\bBIPOLAR|\b2 POLOS|\bBIFASIC",
               "tripolar": r"\bTRIPOLAR|\b3 POLOS|\bTRIFASIC"},
+    "classe": {"I": r"\b(?:CLASSE|TIPO|DPS):? ?(?:I|1)\b", "II": r"\b(?:CLASSE|TIPO|DPS):? ?(?:II|2)\b",
+               "III": r"\b(?:CLASSE|TIPO|DPS):? ?(?:III|3)\b"},
     "padrão": {"DIN": r"\bDIN\b", "NEMA": r"\bNEMA\b"},
-    "instalação": {"embutir": r"\bEMBUTI", "sobrepor": r"\bSOBREPO"},
+    "instalação": {"embutir": r"\bEMBUTI", "sobrepor": r"\bSOBREPO|\bEXTERN[OA]\b"},
+    "conjunto": {"só o módulo": r"\b(?:APENAS|SO|SOMENTE) (?:O )?MODULO|\bSEM (?:PLACA|ESPELHO)",
+                 "com placa": r"\bCONJUNTO MONTADO|(?<!SEM )\b(?:PLACA|ESPELHO)\b"},
     "acionamento": {"simples": r"\bINTERRUPTOR(?:ES)?\s(?:TIPO: ?)?SIMPLES|\bTIPO: ?SIMPLES",
                     "paralelo": r"\bPARALEL|\bTHREE[ -]WAY",
                     "intermediário": r"\bINTERMEDIARI|\bFOUR[ -]WAY"},
@@ -74,6 +78,10 @@ EXCLUSIVOS: dict[str, dict[str, str]] = {
     "bucha": {"curta": r"\bCURTA", "longa": r"\bLONGA"},
     "ponta": {"PB": r"\bPB\b|\bPONTA E BOLSA", "BB": r"\bBB\b"},
     "junta": {"DEFOFO": r"\bDE\s?FO\s?FO\b", "PBA": r"\bPBA\b"},
+    "lápis": {"de cor": r"\bLAPIS DE COR\b(?! ?:)|\bLAPIS COLORID", "de cera": r"\bCERA\b",
+              "preto": r"\bGRAFITE\b|\bLAPIS PRETO"},
+    "porte": {"grande": r"\bGRANDE\b|\bUNIVERSITARI", "pequeno": r"\bPEQUEN|(?<!\d )\b1/4\b"},
+    "tampa": {"chata": r"\bTAMPA CHATA", "bola": r"\bTAMPA BOLA"},
     "massa": {"acrílica": r"\bACRILIC", "PVA": r"\bPVA\b"},
 }
 # grupos que só fazem sentido para alguns produtos
@@ -82,13 +90,18 @@ _SO_PARA = {
                 "UNIAO", "REGISTRO", "ELETRODUTO", "NIPLE", "COTOVELO"},
     "aplicação": {"JOELHO", "CAP", "LUVA", "TUBO", "BUCHA", "ADAPTADOR", "TE", "CURVA", "TAMPAO",
                   "UNIAO", "COTOVELO"},
-    "polos": {"DISJUNTOR", "DISPOSITIVO", "DPS"}, "padrão": {"DISJUNTOR", "QUADRO"},
-    "instalação": {"QUADRO", "LUMINARIA"}, "acionamento": {"INTERRUPTOR"},
+    "polos": {"DISJUNTOR", "DISPOSITIVO", "DPS"}, "classe": {"DISPOSITIVO", "DPS"},
+    "padrão": {"DISJUNTOR", "QUADRO"},
+    "instalação": {"QUADRO", "LUMINARIA", "INTERRUPTOR", "TOMADA"},
+    "conjunto": {"INTERRUPTOR", "TOMADA"}, "acionamento": {"INTERRUPTOR"},
     "revestimento": {"MADERITE", "COMPENSADO", "MADEIRITE", "CHAPA"},
     "brilho": {"VERNIZ", "TINTA", "ESMALTE"}, "sinalização tátil": {"PISO"},
     "bucha": {"BUCHA"}, "ponta": {"JOELHO", "TUBO", "CURVA"},
+    "lápis": {"LAPIS"}, "porte": {"CADERNO"}, "tampa": {"DOBRADICA"},
     "junta": {"LUVA", "TUBO", "CURVA", "TE"}, "massa": {"MASSA"},
 }
+# Nestes grupos o silêncio da fonte não é falta: quase ninguém escreve
+SO_CONTRADIZEM = frozenset({"porte", "ponta", "tampa"})
 # Marca que, escrita SÓ na fonte, já diz que é outro produto
 REVERSAS: dict[str, tuple[set[str], str]] = {
     "de redução": ({"JOELHO", "LUVA", "BUCHA", "TE", "COTOVELO"}, r"\bREDUCAO"),
@@ -96,23 +109,42 @@ REVERSAS: dict[str, tuple[set[str], str]] = {
     "de correr": ({"LUVA"}, r"\bDE CORRER"),
     "eletroduto": ({"LUVA", "TE", "CAP"}, r"\bELETRODUTO"),
     "de proteção (EPI)": ({"LUVA"}, r"\bLATEX|\bNITRIL|\bVAQUETA|\bRASPA|\bPIGMENTAD"),
-    "com gliter": ({"EVA", "PAPEL", "FOLHA", "PLACA"}, r"\bGLIT"),
+    "com gliter": ({"EVA", "PAPEL", "FOLHA", "PLACA", "COLA", "FITA"}, r"\bGLIT"),
+    "metálica": ({"FITA"}, r"\bCOBRE\b|\bALUMIN|\bCONDUTIV"),
+    "de sobrepor": ({"INTERRUPTOR", "TOMADA"}, r"\bSOBREPO|\bEXTERN[OA]\b"),
+    "de dados ou vídeo": ({"CABO"}, r"\bREDE COMPUTADOR|\bUTP\b|\bCOAXIAL|\bHDMI|\bEXTENSOR"),
+    "multipolar": ({"CABO"}, r"\bMULTIPOLAR|\bCABO PP\b|\bTIPO: ?PP\b|\bCABO (?:ELETRICO )?PARALELO|"
+                   r"\bTRIFASIC|\b[2-9] (?:CONDUTOR|VIAS)|\bFORMACAO DO CABO: ?[2-9] ?X"),
+    "em disco, cinta ou rolo": ({"LIXA"}, r"\bDISCO|\bCINTA|\bROLO"),
+    "bipolar": ({"INTERRUPTOR"}, r"\bBIPOLAR"),
+    "reforçada com fibra": ({"FITA"}, r"\bTELAD|\bFIBRA DE VIDRO|\bFILAMENTO"),
+    "de uso hospitalar": ({"FITA"}, r"\bCUTANE|\bHOSPITALAR|\bMICROPORE|\bESPARADRAPO|\bAUTOCLAVE"),
+    "dupla face": ({"FITA"}, r"\bDUPLA[ -]FACE"), "crepe": ({"FITA"}, r"\bCREPE\b|\bCREPAD"),
+    "de demarcação": ({"FITA"}, r"\bDEMARCA|\bZEBRAD"), "isolante": ({"FITA"}, r"\bISOLANTE"),
+    "silver tape": ({"FITA"}, r"\bSILVER TAPE"), "gomada": ({"FITA"}, r"\bGOMADA|\bKRAFT"),
     "refil": ({"PINCEL", "CANETA", "MARCADOR", "COLA", "BLOCO"}, r"\bREFIL|\bRECARGA\b(?! SIMPLES)"),
     "com tomada": ({"INTERRUPTOR"}, r"\bTOMADA"),
 }
 _CONTADO = re.compile(r"(?<![\w.,/])(\d{1,3})\s*(?:\(\w+\)\s*)?"
                       r"(DISJUNTOR|MODULO|CONDUTOR|POLO|FURO|GAVETA|DIVISORIA|ENVELOPE|PASTA|"
-                      r"MATERIA|PLASTICO|BANDEJA|SACO|DIGITO|FACE|FIO)(?:S|ES)?\b")
-_SINONIMO_CONTADO = {"PLASTICO": "ENVELOPE", "SACO": "ENVELOPE"}
+                      r"MATERIA|PLASTICO|SECAO|TECLA|BANDEJA|SACO|DIGITO|FACE|FIO)(?:S|ES)?\b")
+_SINONIMO_CONTADO = {"PLASTICO": "ENVELOPE", "SACO": "ENVELOPE", "SECAO": "MODULO",
+                     "TECLA": "MODULO"}
+_SECOES = re.compile(r"\bQUANTIDADE (?:DE )?(SECO|TECLA)[A-Z]*: ?(\d{1,2})(?!\d)(?! ?\+)")
+_FORMACAO = re.compile(r"\b(?:FORMACAO DO CABO: ?|CABO (?:[A-Z]+ ){0,3})([1-9]) ?X ?\d")
+_POR_EXTENSO = ((re.compile(r"\bDUPL[OA]\b"), 2), (re.compile(r"\bTRIPL[OA]\b"), 3))
+# vendido por peça: sem número escrito, é um
+_UM_POR_PADRAO = frozenset({"INTERRUPTOR"})
 
 _SERVICO = re.compile(
     r"^\W*(?:PRESTACAO|SERVICOS?|EXECUCAO|INSTALACAO|LOCACAO|MANUTENCAO|CONFECCAO|RECARGA|"
     r"REMOCAO|ASSENTAMENTO|REVISAO|CONSERTO|LIMPEZA|COLOCACAO)\b|"
     r"\bFORNECID[OA] E INSTALAD[OA]|\bFORNECIMENTO E INSTALACAO|\bAF[_ ]\d{2}\s?/\s?\d{4}|"
-    r"\bMAO DE OBRA\b")
+    r"\bMAO DE OBRA\b|\bIMPRESSAO (?:PERSONALIZADA|\d ?X ?\d)")
 _PREFIXO = re.compile(
     r"^(?:\W|\d[\d./)-]*\s|\(\d+\)|(?:LOTE|ITEM|COD(?:IGO)?|REF|CATMAT|SINAPI|COTA)\b[\s.:]*"
     r"(?:RESERVADA|PRINCIPAL|EXCLUSIVA|UNICO|[\dIVX]+)?[\s.:)-]*|"
+    r"MATERIA(?:L|IS) DE (?:EXPEDIENTE|CONSTRUCAO|CONSUMO)\s*-\s*|"
     r"(?:AQUISICAO|FORNECIMENTO|COMPRA)\s+(?:FUTURA\s+|DE\s+)*|"
     r"(?:ESPECIFICACAO|DESCRICAO|MATERIAL|PRODUTO)\s*:\s*)+")
 # recipiente ou forma de apresentação que antecede o produto
@@ -122,7 +154,7 @@ _CONTINENTES = frozenset({"CHAPA", "PLACA", "FOLHA", "ROLO", "PACOTE", "CAIXA", 
 # "TINTA PARA PINCEL", "SUPORTE DE FITA": vende a peça, não o produto
 PECAS = frozenset({"TINTA", "REFIL", "SUPORTE", "LAMINA", "CARGA", "TAMPA", "CAPA", "ALMOFADA",
                    "VISOR", "APAGADOR", "DISPENSER", "PORTA", "APLICADOR", "ESPACADOR", "PLACA",
-                   "MODULO", "CARREGADOR", "SOQUETE", "PECA", "PONTEIRA", "ADAPTADOR", "KIT",
+                   "MODULO", "CARREGADOR", "IMPRESSO", "TERMO", "FORMULARIO", "SOQUETE", "PECA", "PONTEIRA", "ADAPTADOR", "KIT",
                    "PISTOLA", "MAQUINA", "PLASTIFICADORA", "IMPRESSORA", "ORGANIZADOR", "BOLSA"})
 _CAMPO = re.compile(r"([A-Z][A-Z /()]{2,40}?)\s*:\s*([^:]*?)(?=[,;.]?\s+[A-Z][A-Z /()]{2,40}?\s*:|$)")
 _NOMES_DE_CAMPO = re.compile(
@@ -247,6 +279,21 @@ def marcas_reversas(item: "Perfil", fonte: "Perfil") -> str | None:
     return None
 
 
+def _juntas(forma: frozenset[str], texto: str, cabecas: frozenset[str]) -> bool:
+    """As palavras do conceito vêm logo depois da que nomeia o produto? "PAPEL para
+    aplicar em MDF, vidro e MADEIRA" não é papel madeira."""
+    if len(forma) < 2:
+        return True
+    ordem = palavras(texto)
+    onde = [i for i, p in enumerate(ordem) if p in forma and p in cabecas]
+    janela = len(forma) + _DISTANCIA
+    return any(forma <= set(ordem[i:i + janela]) for i in onde) or bool(
+        forma - set(ordem))      # parte da forma é código (CA50), sem posição
+
+
+_DISTANCIA = 10
+
+
 @lru_cache(maxsize=65536)
 def perfil(descricao: str) -> Perfil:
     texto = normalizar(descricao)
@@ -260,7 +307,13 @@ def perfil(descricao: str) -> Perfil:
     presentes = frozenset(palavras(texto)) | frozenset(todas.codigos)
     if "1 POLO" in texto:
         presentes |= {"1POLO"}
+    catalogo = bool(_NOMES_DE_CAMPO.search(texto))
     achados = dicionario.conceitos_em(presentes)
+    if not catalogo:
+        achados = {id_: forma for id_, conceito in
+                   ((i, dicionario.por_id(i)) for i in achados)
+                   if (forma := conceito.na(presentes, lambda f, c=conceito:
+                                            _juntas(f, texto, c.cabecas)))}
     no_nome = dicionario.conceitos_em(
         frozenset(palavras(nome)) | frozenset(medidas(nome).codigos))
     varias = bool(VARIAS_CORES.search(nome))
@@ -277,9 +330,16 @@ def perfil(descricao: str) -> Perfil:
     contagens: dict[str, set[int]] = {}
     for quantos, o_que in _CONTADO.findall(nome if separado else texto):
         contagens.setdefault(_SINONIMO_CONTADO.get(o_que, o_que), set()).add(int(quantos))
+    if cabeca == "CABO":
+        for n in _FORMACAO.findall(texto):
+            contagens.setdefault("CONDUTOR", set()).add(int(n))
+    if cabeca in _UM_POR_PADRAO:
+        quantos = {int(n) for _, n in _SECOES.findall(texto)}
+        quantos |= {n for padrao, n in _POR_EXTENSO if padrao.search(texto)}
+        contagens["MODULO"] = contagens.get("MODULO", set()) | quantos or {1}
     return Perfil(
         texto=texto, nome=nome, cabeca=cabeca, cabecas=cabecas,
-        catalogo=bool(_NOMES_DE_CAMPO.search(texto)),
+        catalogo=catalogo,
         servico=bool(_SERVICO.search(sem_prefixo)), presentes=presentes,
         raizes=frozenset(raiz(p) for p in presentes),
         conceitos={**achados, **no_nome}, essenciais=essenciais, complementares=resto,
