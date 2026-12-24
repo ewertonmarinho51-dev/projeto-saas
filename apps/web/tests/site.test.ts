@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+
 import { afterEach, describe, expect, it, vi } from "vitest";
 
 /**
@@ -34,6 +36,21 @@ describe("site público", () => {
       expect(new Set(PAGINAS.map((p) => p[campo])).size).toBe(PAGINAS.length);
     }
     expect(() => metadados("/inexistente")).toThrow();
+  });
+
+  // Na convivência, o que não está na lista do Caddy cai no Streamlit: a página
+  // existe, os testes locais passam e o visitante nunca a vê.
+  it("toda página pública tem rota para o Next no Caddy de convivência", async () => {
+    const { PAGINAS } = await import("../components/site");
+    const caddy = readFileSync(new URL("../../../implantacao/Caddyfile.convivencia", import.meta.url), "utf-8");
+    const rotas = /^\s*@govconect path (.+)$/m.exec(caddy)![1].split(/\s+/);
+    const atende = (caminho: string) =>
+      rotas.some((r) => (r.endsWith("*") ? caminho.startsWith(r.slice(0, -1)) : r === caminho));
+    // O `/` é do Streamlit de propósito (ADR-009).
+    const publicas = PAGINAS.map((p) => p.caminho).filter((c) => c !== "/");
+    // O endereço impresso no QR e o download do original.
+    const doRelatorio = ["/verificar/7K3M-9QXA-2B4D-HV8E", "/verificar/7K3M-9QXA-2B4D-HV8E/arquivo"];
+    expect([...publicas, ...doRelatorio].filter((c) => !atende(c))).toEqual([]);
   });
 
   it("mantém os títulos editoriais e inclui a entrada no sitemap público", async () => {

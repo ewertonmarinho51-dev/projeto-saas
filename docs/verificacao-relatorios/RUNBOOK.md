@@ -34,10 +34,19 @@ migração e imagem nova não mudam nenhum relatório.
 
    O endereço vai IMPRESSO no QR: trocar de domínio depois exige manter o
    antigo redirecionando `/verificar/*`.
-4. **Imagens** de app, API, worker e web, do MESMO commit. Conferir:
+4. **Imagens** de app, API, worker e web, do MESMO commit, e o **Caddy**. A
+   promoção não toca no Caddy, e sem a rota nova `/verificar` cai no Streamlit,
+   que responde 200 a qualquer caminho (por isso a conferência olha o texto).
+   Com o `Caddyfile.convivencia` deste commit em `implantacao/`:
 
    ```bash
-   curl -s -o /dev/null -w '%{http_code}\n' https://govconect.com/verificar        # 200
+   docker compose up -d --force-recreate caddy   # só `up -d` não relê o arquivo
+   ```
+
+   Conferir:
+
+   ```bash
+   curl -s https://govconect.com/verificar | grep -c 'Confira um relatório'   # 1 ou mais
    curl -s https://govconect.com/verificar/0000-0000-0000-0000 | grep -o 'data-situacao="[a-z]*"'
    # inexistente: chave e migração certas.  indisponivel: falta chave ou migração.
    ```

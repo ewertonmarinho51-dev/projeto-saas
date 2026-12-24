@@ -672,6 +672,9 @@ jobs:
           espera /app/precos/123 next
           espera /auth/confirmar next
           espera /privacidade next
+          espera /verificar next
+          espera /verificar/7K3M-9QXA-2B4D-HV8E next
+          espera /verificar/7K3M-9QXA-2B4D-HV8E/arquivo next
           espera /_next/static/chunk.js next
           espera /logo-govconect.png next
           curl -fs -D - -o /dev/null http://127.0.0.1:18080/app | tr -d '\r' | grep -ix 'x-frame-options: DENY'
