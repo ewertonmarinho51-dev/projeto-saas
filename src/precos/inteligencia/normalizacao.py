@@ -178,7 +178,7 @@ _BARRA_ZERO = re.compile(r"(?<![\d/.,])(\d{1,2}/0)(?![\d/])")
 _DN = re.compile(r"\bDN\s*=?\s*(\d{2,3})(?![\d/]|[.,]\d)(?!\s*(?:MM|CM|X))")
 # código que nomeia uma variante: S10, E27, RJ45, CA50, AC2, CPIIE32
 _CODIGO = re.compile(r"(?<![A-Z0-9/.,-])((?!X\d|MM\d|CM\d|N\d|A\d\b|M\d\b|DN|DE)[A-Z]{1,5}\d{1,3})(?![A-Z0-9])")
-_FORMATO = re.compile(r"X(?![A-Z0-9/])")
+_FORMATO = re.compile(r"(?<![A-Z0-9])A-?([0-6])(?![A-Z0-9/])")
 
 
 def _medida(num: str, unidade: str, ate: str | None = None) -> Medida | None:
