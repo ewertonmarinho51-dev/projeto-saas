@@ -2,13 +2,17 @@
 """
 Comparativo nos itens de TESTE, em duas etapas separadas de propósito:
 
-    avaliar.py amostrar   roda os sistemas, sorteia os pares a rotular e grava
+    avaliar.py amostrar [2]   roda os sistemas, sorteia os pares a rotular e grava
                           `pares_teste.json` SEM dizer quem aceitou o quê
-    avaliar.py medir      lê `rotulos_teste.json` e calcula as medidas
+    avaliar.py medir [2]      lê `rotulos_teste.json` e calcula as medidas
 
 Sorteio por item: até 16 pares entre os aceitos por QUALQUER sistema e até 4
 entre os que nenhum aceitou. Dentro de cada estrato o sorteio é uniforme, então
 os pares de um sistema que caíram na amostra são amostra uniforme dos dele.
+
+A rodada 1 mediu as regras como estavam; os erros dela orientaram correções.
+Por isso existe a rodada 2: os itens de TESTE que a primeira NÃO sorteou,
+rotulados depois de as correções estarem congeladas em commit.
 """
 import json
 import random
@@ -20,8 +24,10 @@ import psycopg
 from comum import (AQUI, DSN, Compras, aceita_hoje, buscar_no_banco, carregar_banco,  # noqa: F401
                    catalogo, corpus, itens, recuperar_hoje, recuperar_novo, vocabulario_do_banco)
 
-PARES, ROTULOS = AQUI / "pares_teste.json", AQUI / "rotulos_teste.json"
-RESULTADO = AQUI / "resultado_teste.json"
+RODADA = 2 if "2" in sys.argv[2:] else 1
+_SUFIXO = "" if RODADA == 1 else "_2"
+PARES, ROTULOS = AQUI / f"pares_teste{_SUFIXO}.json", AQUI / f"rotulos_teste{_SUFIXO}.json"
+RESULTADO = AQUI / f"resultado_teste{_SUFIXO}.json"
 SISTEMAS = ("hoje", "hoje_provado", "novo")
 POR_LOTE, DO_ACEITO, DO_RESTO, SEMENTE = 25, 16, 4, 20261224
 
@@ -32,7 +38,8 @@ def sortear_itens():
     for lote in ("expediente", "construcao"):
         do_lote = sorted((i for i in itens() if i.parte == "teste" and i.lote == lote),
                          key=lambda i: i.id)
-        saida += sorteio.sample(do_lote, min(POR_LOTE, len(do_lote)))
+        primeira = sorteio.sample(do_lote, min(POR_LOTE, len(do_lote)))
+        saida += primeira if RODADA == 1 else [i for i in do_lote if i not in primeira]
     return saida
 
 

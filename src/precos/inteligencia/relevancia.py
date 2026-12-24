@@ -22,7 +22,7 @@ from decimal import Decimal
 
 from . import dicionario
 from .normalizacao import FORMATOS, Medida, medidas, normalizar, raiz
-from .nucleo import (COMPILADOS, CORES, PECAS, SO_CONTRADIZEM, VARIAS_CORES, Perfil, marcas_reversas,
+from .nucleo import (COMPILADOS, CORES, PECAS, SEM_MISTURA, SO_CONTRADIZEM, VARIAS_CORES, Perfil, marcas_reversas,
                      perfil, vale_para)
 
 ACEITO, REVISAR, REJEITADO = "aceito", "revisar", "rejeitado"
@@ -60,6 +60,12 @@ class Classificacao:
 # ---------------------------------------------------------------------------
 # Núcleo
 # ---------------------------------------------------------------------------
+def _nomeia(palavra: str, fonte: Perfil) -> bool:
+    """Falso para "RISCÁVEL COM CANETA" e para o rótulo "TAMANHO GRAMPO:"."""
+    return not re.search(rf"^.*?(?:\b(?:COM|PARA|P|DE)\s+{palavra}|(?<!^)\b{palavra}(?:S|ES)?\s*:)",
+                         fonte.texto[: fonte.texto.find(palavra) + len(palavra) + 4])
+
+
 def _nucleo(item: Perfil, fonte: Perfil) -> tuple[Motivo, frozenset[str]]:
     """O motivo e as palavras do item já provadas por equivalência."""
     if fonte.servico and not item.servico:
@@ -70,8 +76,8 @@ def _nucleo(item: Perfil, fonte: Perfil) -> tuple[Motivo, frozenset[str]]:
         conceito = dicionario.por_id(id_)
         # "FITA ADESIVA, PAPEL MADEIRA" vende a fita; só no grupo guarda-chuva
         # do catálogo o produto pode vir depois do nome
-        abre = conceito.cabecas & (fonte.cabecas | (set(fonte.inicio[:3]) if fonte.catalogo
-                                                    else set()))
+        abre = conceito.cabecas & (fonte.cabecas | (
+            {c for c in fonte.inicio[:3] if _nomeia(c, fonte)} if fonte.catalogo else set()))
         peca = fonte.cabeca in PECAS and fonte.cabeca not in conceito.cabecas
         if item.cabeca in conceito.cabecas | item.conceitos[id_] and abre and not peca:
             outra = fonte.conceitos[id_]
@@ -161,6 +167,8 @@ def _opcoes(item: Perfil, fonte: Perfil) -> list[Motivo]:
             saida.append(Motivo("falta", grupo, f"a fonte não informa {grupo} ({pedido})"))
         elif grupo == "acionamento" and minhas < dela:
             saida.append(Motivo("falta", grupo, f"a fonte cita {dito}; o item pede só {pedido}"))
+        elif grupo in SEM_MISTURA and minhas < dela:
+            saida.append(Motivo("falta", grupo, f"a fonte cita {dito}; o item pede {pedido}"))
         elif minhas & dela and (grupo != "fixação" or minhas == dela):
             saida.append(Motivo("confere", grupo, " e ".join(sorted(minhas & dela))))
         else:
@@ -264,6 +272,8 @@ def _bate(pedida: Medida, dela: list[Medida], soltas: tuple[Decimal, ...]) -> bo
         if m.ate is not None and pedida.ate is None and m.contem(pedida.valor):
             return True
     # campo do catálogo sem unidade ("BITOLA: 8"): mesmo número em outra escala
+    if pedida.ate is not None and pedida.dimensao not in _FOLGA_DE and any(pedida.contem(s) for s in soltas):
+        return True
     valor = pedida.valor.normalize()
     return any(s and valor == (s * e).normalize() for s in soltas
                for e in _ESCALAS_DE.get(pedida.dimensao, (Decimal(1),)))
@@ -390,6 +400,9 @@ def _barreiras(item: str, fonte: str, unidade_item: str, unidade_fonte: str) -> 
 
     normal = normalizar(fonte)
     item = _SO_O_MODULO.sub(" ", item)
+    if "TESOURA" in normal and re.search(r"\bARREDONDAD|\bSEM PONTA", normalizar(item)):
+        # na tesoura as duas formas dizem o mesmo; a regra antiga lê "não tem ponta"
+        fonte = re.sub(r"\bsem pontas?\b", "ponta arredondada", fonte, flags=re.I)
     texto_da_fonte = (_CAIXA_DE_PAREDE.sub("EMBUTIR", normal)
                       if _CAIXA_DE_PAREDE.search(normal) else fonte)
     unidade = _COMO_UNIDADE.get(unidade_item.upper(), unidade_item)
@@ -415,6 +428,69 @@ _GRANEL = ((re.compile(r"\b(?:QUILO|KG|KILO)"), "massa"), (re.compile(r"^(?:LITR
            (re.compile(r"^(?:METRO|M$|MT|MTS)(?! ?(?:2|3|QUAD|CUB))"), "comprimento"))
 
 
+_GRAMPO = re.compile(r"(?<![\d/])(?:(\d{1,2})[-/])?(\d{1,2})/(\d{1,2})(?![\d/])")
+_PLASTICOS = re.compile(r"\bACRILIC|\bPOLIESTIRENO|\bPOLIPROPILENO|\bPLASTIC|\bPVC\b|\bABS\b")
+_OUTRO_MATERIAL = re.compile(r"\bMETAL|\bARAMAD|\bACO\b|\bMADEIRA|\bMDF\b")
+
+
+def _tensoes(p: Perfil) -> set[Decimal]:
+    return {m.valor for m in p.medidas_todas.da("tensao")} | set(p.medidas_todas.soltas("tensao")
+                                                                 if "TENSAO" in p.texto else ())
+
+
+def _especificacao(item: Perfil, fonte: Perfil) -> list[Motivo]:
+    """O que só a especificação do item traz e a fonte contradiz."""
+    saida = []
+    if item.cabeca in ("GRAMPEADOR", "GRAMPO"):
+        meus, dela = ({(a, c) for x, b, c in _GRAMPO.findall(p.texto) for a in (x, b) if a}
+                      for p in (item, fonte))
+        if meus and dela and not meus & dela:
+            saida.append(Motivo("contradiz", "grampo", "grampo "
+                                f"{'/'.join(min(dela))} na fonte, {'/'.join(min(meus))} no item"))
+    if re.search(r"\bBIVOLT|\b1[12]\dV? ?[X/A-] ?2[23]\d", item.texto) \
+            and "BIVOLT" not in fonte.texto and not re.search(
+                r"\b1[12]\d ?V? ?(?:[X/A-]|OU|E) ?2[23]\d", fonte.texto):
+        dela = {v for v in _tensoes(fonte) if 100 <= v <= 240}
+        if len(dela) == 1:
+            saida.append(Motivo("contradiz", "tensao", f"só {dela.pop():f} V na fonte, "
+                                "o item é bivolt"))
+    for codigo in set(item.medidas_todas.codigos) - set(item.medidas.codigos):
+        prefixo = codigo.rstrip("0123456789")
+        outros = [c for c in fonte.medidas_todas.codigos if c.rstrip("0123456789") == prefixo]
+        if outros and codigo not in outros:
+            saida.append(Motivo("contradiz", "código", f"{outros[0]} na fonte, {codigo} no item"))
+    meus, dela = ({n for n in p.medidas_todas.numeracao if n.endswith("/0")} for p in (item, fonte))
+    if meus and dela - meus and meus & dela:
+        saida.append(Motivo("falta", "número", "a fonte cita dois números: "
+                            + " e ".join(sorted(dela))))
+    if _PLASTICOS.search(item.texto) and not _OUTRO_MATERIAL.search(item.texto) \
+            and _OUTRO_MATERIAL.search(fonte.texto) and not _PLASTICOS.search(fonte.texto):
+        saida.append(Motivo("falta", "material", "o item é de plástico e a fonte cita outro material"))
+    if _CONJUNTO.search(fonte.texto) and not _CONJUNTO_NO_ITEM.search(item.texto):
+        saida.append(Motivo("falta", "unidade", "a fonte vende um conjunto de peças diferentes"))
+    if fonte.catalogo and item.cabeca in _CONEXOES:
+        outras = _CONEXOES & fonte.presentes - {item.cabeca}
+        if outras and not outras & item.presentes:
+            saida.append(Motivo("falta", "produto", "a fonte cita também "
+                                + ", ".join(sorted(outras)).lower()))
+    return saida
+
+
+_CONJUNTO = re.compile(r"^(?:CONJUNTO|KIT|ESTOJO) (?:DE|COM|PARA)\b")
+_CONJUNTO_NO_ITEM = re.compile(r"\bCONJUNTO|\bKIT\b|\bESTOJO|\bJOGO")
+_CONEXOES = frozenset({"CAP", "LUVA", "JOELHO", "TE", "CURVA"})
+
+
+def _com_a_unidade(fonte: str, unidade: str) -> str:
+    """"Galão 3.6 L" na unidade informa o volume que a descrição não repete."""
+    na_unidade = medidas(normalizar(unidade)).exigidas
+    if not na_unidade or perfil(fonte).medidas_todas.da(na_unidade[0].dimensao) \
+            or perfil(fonte).medidas_todas.soltas("") and na_unidade[0].dimensao not in (
+                "volume", "massa"):
+        return fonte
+    return f"{fonte}, embalagem com {na_unidade[0].texto}"
+
+
 def _granel(item: Perfil, fonte: Perfil, unidade_item: str, unidade_fonte: str) -> Motivo | None:
     """Item em quilo, litro ou metro contra preço de frasco, rolo ou tubo:
     sem o conteúdo escrito não há como converter."""
@@ -438,7 +514,7 @@ _AREA = re.compile(r"^(?:METROS? QUADRADOS?|M ?2)")
 _EMBALAGEM = re.compile(r"^(?:PACOTE|CAIXA|RESMA|JOGO|KIT)")
 _PECA_SOLTA = re.compile(r"^(?:UNIDADE|UND?|UNI|PECA|PC|FOLHAS?)\b[ .-]*(?:UN|UNIDADE)?$")
 _EMBALAGEM_NO_TEXTO = re.compile(r"\bPACOTE|\bCAIXA|\bRESMA|\bCOM \d|\bEMBALAGEM|\d ?(?:UNIDADE|FOLHAS)|"
-                                 r"\bCARTELA|\bCONJUNTO|\bJOGO|\bKIT")
+                                 r"\bCARTELA|\bCONJUNTO|\bJOGO|\bKIT|\b\d{1,3} ?X ?1\b")
 
 
 # "caixa 4 x 2" é a caixa da parede, não embalagem com quatro
@@ -451,6 +527,7 @@ def _fracao(motivos: list[Motivo]) -> float:
 
 def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str = "",
                 unidade_fonte: str = "") -> Classificacao:
+    descricao_fonte = _com_a_unidade(descricao_fonte, unidade_fonte)
     item, fonte = perfil(descricao_item), perfil(descricao_fonte)
     if not item.cabeca or not fonte.cabeca:
         return Classificacao(REVISAR, 0, (Motivo("falta", "produto", "descrição sem nome "
@@ -463,7 +540,8 @@ def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str 
     if propria:
         essenciais.append(Motivo("contradiz", "tipo", f"a fonte é \"{propria}\", que o item "
                                  "não pede"))
-    das_medidas = _medidas(item, fonte) + _contagens(item, fonte)
+    das_medidas = _medidas(item, fonte) + _contagens(item, fonte) \
+        + _especificacao(item, fonte)
     motivos = [nucleo, *essenciais, *das_medidas]
     if not any(m.efeito == "contradiz" for m in motivos):
         barreira = _barreiras(descricao_item, descricao_fonte, unidade_item, unidade_fonte)

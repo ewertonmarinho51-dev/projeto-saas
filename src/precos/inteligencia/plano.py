@@ -83,7 +83,9 @@ def _unicos(termos: Iterable[str]) -> list[str]:
 
 def _nome(p: Perfil) -> list[str]:
     """Produto, características do nome e as opções que o definem."""
-    nome = [p.cabeca, *p.essenciais]
+    # o que vem depois da vírgula ("com flanges") confere, mas não filtra a busca
+    no_nome = set(palavras(p.nome)) | {"L"}
+    nome = [p.cabeca, *(e for e in p.essenciais if e in no_nome)]
     if len(nome) < 3:
         # nome curto: a primeira característica da especificação ajuda a ordenar
         nome += [c for c in p.complementares[:1] if p.medidas == p.medidas_todas]

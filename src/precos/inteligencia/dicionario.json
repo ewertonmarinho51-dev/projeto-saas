@@ -882,11 +882,11 @@
    "nota": "",
    "evidencias": {
     "OLEO MOTOR DOIS TEMPOS": {
-     "linhas": 5,
+     "linhas": 27,
      "trechos": [
-      "ÓLEO LUBRIFICANTE MINERAL PARA MOTORES 2T(dois tempos) desempenho: API TC / JASO FD, índice de viscosidade: ~105–116 Densidade (20 °C): ~0,869–0,878 g/ml, frasc",
-      "Óleo Lubrificante. características adicionais: alta performance, origem: sintético, tipo: 2t, uso: motor gasolina 2 tempos Óleo 2T, dois tempos, para roçadeira ",
-      "ÓLEO LUBRIFICANTE COM COMPONENTE SINTÉTICO PARA MOTORES DOIS TEMPOS A GASOLINA. RECOMENDADO PARA MOTOCICLETAS YAMAHA E HONDA E MOTOSSERRAS STIHL, HUSQVARNA E AG"
+      "OLEO PARA MOTORES 2 TEMPOS 500ML",
+      "OLEO DE MOTOR 2 TEMPOS STIHL - 500 ML",
+      "Oleo semissintetico 10w30 p/ motores 4 tempos a gasolina, frasco de 1L"
      ]
     }
    }
@@ -982,6 +982,59 @@
       "Cabo elétrico flexível",
       "cabo eletrico flexivel",
       "Cabo elétrico SL Flexível Antichama 2,5mm x 100m"
+     ]
+    }
+   }
+  },
+  {
+   "id": "tinta_quadro_branco",
+   "categoria": "expediente",
+   "formas": [
+    "TINTA QUADRO BRANCO",
+    "REABASTECEDOR QUADRO BRANCO",
+    "TINTA MARCADOR QUADRO BRANCO",
+    "TINTA PINCEL QUADRO BRANCO",
+    "TINTA REABASTECEDOR QUADRO BRANCO",
+    "TINTA REABASTECEDOR PINCEL QUADRO BRANCO"
+   ],
+   "nota": "o frasco que recarrega o pincel; o de pincel atômico (permanente) é outra tinta e não entra",
+   "evidencias": {
+    "REABASTECEDOR QUADRO BRANCO": {
+     "linhas": 4,
+     "trechos": [
+      "TINTA MARCADOR QUADRO BRANCO REABASTECEDOR 500ML AZUL",
+      "TINTA PARA MARCADOR DE QUADRO BRANCO, REABASTECEDOR, FRASCO COM 500 ML, COR AZUL",
+      "Lote unico - Material de Expediente - Reabastecedor de marcador de quadro branco com 20ml, inflamavel, composicao: tinta a base de alcool, corantes, solventes e"
+     ]
+    },
+    "TINTA MARCADOR QUADRO BRANCO": {
+     "linhas": 31,
+     "trechos": [
+      "TINTA PARA MARCADOR DE QUADRO BRANCO",
+      "Tinta para pincel marcador de quadro branco 500 ml",
+      "TINTA PARA MARCADOR DE QUADRO BRANCO 500 ML VIOLETA"
+     ]
+    },
+    "TINTA PINCEL QUADRO BRANCO": {
+     "linhas": 31,
+     "trechos": [
+      "Tinta para pincel marcador de quadro branco 500 ml",
+      "TINTA PINCEL MARCADOR QUADRO BRANCO 500ML NA COR AZUL",
+      "Refil Tinta cor: azul, aplicação: pincel quadro branco"
+     ]
+    },
+    "TINTA REABASTECEDOR QUADRO BRANCO": {
+     "linhas": 4,
+     "trechos": [
+      "TINTA MARCADOR QUADRO BRANCO REABASTECEDOR 500ML AZUL",
+      "TINTA PARA MARCADOR DE QUADRO BRANCO, REABASTECEDOR, FRASCO COM 500 ML, COR AZUL",
+      "Lote unico - Material de Expediente - Reabastecedor de marcador de quadro branco com 20ml, inflamavel, composicao: tinta a base de alcool, corantes, solventes e"
+     ]
+    },
+    "TINTA REABASTECEDOR PINCEL QUADRO BRANCO": {
+     "linhas": 1,
+     "trechos": [
+      "REABASTECEDOR P PINCEL DE QUADRO BRANCO PRETO\"Reabastecedor para Pincel de Quadro Branco - cor preto. Características e Finalidade: Reabastecedor de tinta para "
      ]
     }
    }

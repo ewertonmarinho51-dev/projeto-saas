@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from . import dicionario
-from .normalizacao import Medidas, medidas, normalizar, palavras, raiz
+from .normalizacao import Medidas, com_rotulos, medidas, normalizar, palavras, raiz
 
 VAZIAS = frozenset("""
 DE DA DO DAS DOS PARA COM SEM EM NA NO NAS NOS POR OU E A O AS OS AO AOS UM UMA
@@ -58,7 +58,8 @@ VARIAS_CORES = re.compile(r"\bCORES\b|\bCOLORID|\bVARIAD|\bDIVERSAS\b|\bSORTID|\
 # Opções que se excluem. Em cada grupo: opção → como aparece escrita.
 EXCLUSIVOS: dict[str, dict[str, str]] = {
     "fixação": {"soldável": r"\bSOLDAVE[LI]|\bSOLDA\b(?= ?[,;]|$)", "roscável": r"\bROSCAVE[LI]|\bROSCAD|(?<!SEM )(?<!TIPO )\bROSCA\b"},
-    "aplicação": {"água fria": r"\bAGUA FRIA", "esgoto": r"\bESGOTO|\bSANITARI",
+    # no PVC soldável, a linha marrom da NBR 5648 é a de água fria
+    "aplicação": {"água fria": r"\bAGUA FRIA|\bMARRO[MN]\b|\bNBR ?5\.?648", "esgoto": r"\bESGOTO|\bSANITARI",
                   "água quente": r"\bAGUA QUENTE|\bCPVC"},
     "polos": {"monopolar": r"\bMONOPOLAR|\bUNIPOLAR|\b1 POLO|\bMONOFASIC",
               "bipolar": r"\bBIPOLAR|\b2 POLOS|\bBIFASIC",
@@ -83,6 +84,8 @@ EXCLUSIVOS: dict[str, dict[str, str]] = {
     "porte": {"grande": r"\bGRANDE\b|\bUNIVERSITARI", "pequeno": r"\bPEQUEN|(?<!\d )\b1/4\b"},
     "tampa": {"chata": r"\bTAMPA CHATA", "bola": r"\bTAMPA BOLA"},
     "massa": {"acrílica": r"\bACRILIC", "PVA": r"\bPVA\b"},
+    "carga": {"recarregável": r"\bRECARREGAVE|\bREABASTECIVE|\bSISTEMA DE RECARGA",
+              "descartável": r"\bDESCARTAVE"},
 }
 # grupos que só fazem sentido para alguns produtos
 _SO_PARA = {
@@ -98,10 +101,13 @@ _SO_PARA = {
     "brilho": {"VERNIZ", "TINTA", "ESMALTE"}, "sinalização tátil": {"PISO"},
     "bucha": {"BUCHA"}, "ponta": {"JOELHO", "TUBO", "CURVA"},
     "lápis": {"LAPIS"}, "porte": {"CADERNO"}, "tampa": {"DOBRADICA"},
-    "junta": {"LUVA", "TUBO", "CURVA", "TE"}, "massa": {"MASSA"},
+    "junta": {"LUVA", "TUBO", "CURVA", "TE"}, "massa": {"MASSA", "TINTA"},
+    "carga": {"PINCEL", "MARCADOR", "CANETA"},
 }
 # Nestes grupos o silêncio da fonte não é falta: quase ninguém escreve
-SO_CONTRADIZEM = frozenset({"porte", "ponta", "tampa"})
+SO_CONTRADIZEM = frozenset({"porte", "ponta", "tampa", "carga"})
+# …e nestes a fonte que cita duas opções não prova qual delas está vendendo
+SEM_MISTURA = frozenset({"polos", "massa", "bucha", "carga"})
 # Marca que, escrita SÓ na fonte, já diz que é outro produto
 REVERSAS: dict[str, tuple[set[str], str]] = {
     "de redução": ({"JOELHO", "LUVA", "BUCHA", "TE", "COTOVELO"}, r"\bREDUCAO"),
@@ -123,11 +129,22 @@ REVERSAS: dict[str, tuple[set[str], str]] = {
     "de demarcação": ({"FITA"}, r"\bDEMARCA|\bZEBRAD"), "isolante": ({"FITA"}, r"\bISOLANTE"),
     "silver tape": ({"FITA"}, r"\bSILVER TAPE"), "gomada": ({"FITA"}, r"\bGOMADA|\bKRAFT"),
     "refil": ({"PINCEL", "CANETA", "MARCADOR", "COLA", "BLOCO"}, r"\bREFIL|\bRECARGA\b(?! SIMPLES)"),
+    "de grande porte, de alicate, de tapeceiro ou cirúrgico": (
+        {"GRAMPEADOR"}, r"\b(?:[5-9]\d|[12]\d\d) ?(?:FOLHA|FL\b)|\bCAPACIDADE: ?(?:[5-9]\d|[12]\d\d)\b|"
+                        r"\bTAPECEIRO|\bCIRURGIC|\bALICATE|\bELETRIC"),
+    "para CD, retroprojetor ou de duas pontas": (
+        {"PINCEL", "MARCADOR"}, r"\bPERMANENTE (?:PARA )?CD\b|\bRETROPROJETOR|\bULTRA ?FINA|\b2 PONTAS"),
+    "de quadro branco": ({"PINCEL", "MARCADOR", "CANETA"}, r"\bQUADRO (?:BRANCO|MAGNETIC)"),
+    "tingido, epóxi ou automotivo": (
+        {"VERNIZ"}, r"\bIMBUIA|\bMOGNO|\bCEREJEIRA|\bIPE\b|\bEPOXI|\bAUTOMOTIV"),
+    # serve a qualquer produto: arte sob encomenda não é o item de prateleira
+    "personalizado": (set(), r"(?<!SEM )\bTIMBR[AEO]|(?<!SEM )\bIMPRESSAO ?PERSONALIZ|"
+                      r"(?<!SEM )\bPERSONALIZAD|\bMODELO DO ORGAO|\bBRASAO|\bLOGOMARCA|\bLOGOTIPO"),
     "com tomada": ({"INTERRUPTOR"}, r"\bTOMADA"),
 }
 _CONTADO = re.compile(r"(?<![\w.,/])(\d{1,3})\s*(?:\(\w+\)\s*)?"
                       r"(DISJUNTOR|MODULO|CONDUTOR|POLO|FURO|GAVETA|DIVISORIA|ENVELOPE|PASTA|"
-                      r"MATERIA|PLASTICO|SECAO|TECLA|BANDEJA|SACO|DIGITO|FACE|FIO)(?:S|ES)?\b")
+                      r"MATERIA|TEMPO|PLASTICO|SECAO|TECLA|BANDEJA|SACO|DIGITO|FACE|FIO)(?:S|ES)?\b")
 _SINONIMO_CONTADO = {"PLASTICO": "ENVELOPE", "SACO": "ENVELOPE", "SECAO": "MODULO",
                      "TECLA": "MODULO"}
 _SECOES = re.compile(r"\bQUANTIDADE (?:DE )?(SECO|TECLA)[A-Z]*: ?(\d{1,2})(?!\d)(?! ?\+)")
@@ -152,7 +169,7 @@ _CONTINENTES = frozenset({"CHAPA", "PLACA", "FOLHA", "ROLO", "PACOTE", "CAIXA", 
                           "BOBINA", "RESMA", "SACO", "BALDE", "LATA", "UNIDADE", "JOGO",
                           "TUBO", "FRASCO", "CARTELA", "PAR", "ESTOJO", "GALAO", "FERRAMENTA"})
 # "TINTA PARA PINCEL", "SUPORTE DE FITA": vende a peça, não o produto
-PECAS = frozenset({"TINTA", "REFIL", "SUPORTE", "LAMINA", "CARGA", "TAMPA", "CAPA", "ALMOFADA",
+PECAS = frozenset({"TINTA", "REABASTECEDOR", "REFIL", "SUPORTE", "LAMINA", "CARGA", "TAMPA", "CAPA", "ALMOFADA",
                    "VISOR", "APAGADOR", "DISPENSER", "PORTA", "APLICADOR", "ESPACADOR", "PLACA",
                    "MODULO", "CARREGADOR", "IMPRESSO", "TERMO", "FORMULARIO", "SOQUETE", "PECA", "PONTEIRA", "ADAPTADOR", "KIT",
                    "PISTOLA", "MAQUINA", "PLASTIFICADORA", "IMPRESSORA", "ORGANIZADOR", "BOLSA"})
@@ -250,6 +267,7 @@ def _palavras_essenciais(nome: str, cabeca: str, conceitos: dict) -> tuple[str, 
     return tuple(saida)
 
 
+_ACOMPANHA = re.compile(r"[,;] ?COM ([A-Z][A-Z ]+?)(?= PARA\b| DE \d| ?[,;.(\d]|$)")
 _CURTAS = frozenset({"AA", "AAA", "AZ"})
 
 
@@ -270,10 +288,13 @@ def vale_para(grupo: str, cabeca: str) -> bool:
     return cabeca in _SO_PARA.get(grupo, {cabeca})
 
 
+_NO_NOME = 80      # "compatível com o item refil", lá no fim, não faz da fonte um refil
+
+
 def marcas_reversas(item: "Perfil", fonte: "Perfil") -> str | None:
     """O que a fonte tem de próprio e o item não pediu."""
     for nome, (cabecas, padrao) in _REVERSAS.items():
-        if item.cabeca in cabecas and padrao.search(fonte.texto) \
+        if (not cabecas or item.cabeca in cabecas) and padrao.search(fonte.texto[:_NO_NOME] if nome == "refil" else fonte.texto) \
                 and not padrao.search(item.texto):
             return nome
     return None
@@ -296,7 +317,7 @@ _DISTANCIA = 10
 
 @lru_cache(maxsize=65536)
 def perfil(descricao: str) -> Perfil:
-    texto = normalizar(descricao)
+    texto = com_rotulos(normalizar(descricao))
     sem_prefixo = _PREFIXO.sub("", texto, count=1) or texto
     nome, separado = _nome(sem_prefixo)
     significativas = [p for p in palavras(sem_prefixo) if len(p) > 1 and p not in VAZIAS]
@@ -320,6 +341,13 @@ def perfil(descricao: str) -> Perfil:
     cores = () if varias else tuple(dict.fromkeys(
         CORES[p] for p in do_nome if p in CORES and p != cabeca))
     essenciais = _palavras_essenciais(nome, cabeca, no_nome)
+    if not separado:
+        # "ADAPTADOR PVC, ROSCÁVEL, COM FLANGES E ANEL": sem a palavra
+        # ESPECIFICAÇÃO, a parte que acompanha o produto também o define
+        for trecho in _ACOMPANHA.findall(sem_prefixo[len(nome):]):
+            essenciais += tuple(p for p in dict.fromkeys(palavras(trecho)) if p not in essenciais
+                                and len(p) > 2 and p not in VAZIAS and p not in RUIDO
+                                and p not in CORES and p != cabeca)
     # "PASTA EM L", "PASTA L": a letra é o tipo
     if cabeca == "PASTA" and re.search(r"\b(?:EM |TIPO )?L\b", nome) and "L" not in essenciais:
         essenciais += ("L",)
@@ -328,7 +356,9 @@ def perfil(descricao: str) -> Perfil:
         and p not in RUIDO and p not in CORES and len(p) > 2))[:25]
     tipo = re.search(r"\bTIPO:?\s*([^:]*?)(?=[,;]\s*[A-Z][A-Z /]+:|[,;]|$)", texto)
     contagens: dict[str, set[int]] = {}
-    for quantos, o_que in _CONTADO.findall(nome if separado else texto):
+    contados = _CONTADO.findall(nome if separado else texto)
+    contados += [c for c in _CONTADO.findall(texto) if c[1] == "TEMPO"]
+    for quantos, o_que in contados:
         contagens.setdefault(_SINONIMO_CONTADO.get(o_que, o_que), set()).add(int(quantos))
     if cabeca == "CABO":
         for n in _FORMACAO.findall(texto):

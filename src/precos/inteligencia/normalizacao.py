@@ -46,6 +46,8 @@ _ABREVIACOES = (
     (r"\bAC\s?-?\s?(III|II|I)\b", lambda m: f"AC{len(m.group(1))}"),
     (r"\bAC\s?-?\s?(?=[123]\b)", "AC"), (r"\bRJ\s?-\s?(?=\d)", "RJ"),
     (r"\bA\s?[/-]\s?Z\b", "AZ"),
+    (r"\bDOIS TEMPOS\b|\b2\s?T\b", "2 TEMPOS"), (r"\bQUATRO TEMPOS\b|\b4\s?T\b", "4 TEMPOS"),
+    (r"\bQUANTIDADE (?:DE )?FOLHAS?\s*:\s*(\d+)", r"\1 FOLHAS"),
 )
 _ABREVIACOES = tuple((re.compile(p), t) for p, t in _ABREVIACOES)
 
@@ -69,6 +71,27 @@ def normalizar(texto: str) -> str:
     for padrao, troca in _ABREVIACOES:
         saida = padrao.sub(troca, saida)
     return " ".join(saida.split())
+
+
+# O mesmo catálogo chega de duas formas: "MATERIAL: PVC, TIPO: CAP" e "material pvc,
+# tipo cap", esta às vezes com o rótulo colado na palavra anterior ou na seguinte
+_ROTULO_SEM_PONTOS = re.compile(
+    r", ?(MATERIAL|TIPO ?FIXACAO|TIPO|COR|APLICACAO|TAMANHO|COMPRIMENTO|LARGURA|ALTURA|ESPESSURA|"
+    r"DIAMETRO NOMINAL|DIAMETRO|GRAMATURA|TRATAMENTO SUPERFICIAL|FORMATO|MODELO|ACABAMENTO|"
+    r"CORRENTE NOMINAL|TENSAO NOMINAL|NUMERO DE FASES|FUNCIONAMENTO|CURVA DE DISPARO|PADRAO|"
+    r"NORMAS TECNICAS|CARACTERISTICAS ADICIONAIS|CAPACIDADE|USO|COMPOSICAO|BITOLA) ")
+
+
+def com_rotulos(texto: str) -> str:
+    """Devolve os dois-pontos do catálogo a quem os perdeu. Só mexe quando o
+    texto abre com "NOME, RÓTULO …" e traz ao menos dois rótulos."""
+    primeiro = texto.find(",")
+    rotulos = _ROTULO_SEM_PONTOS.findall(texto)
+    if len(rotulos) < 2 or not _ROTULO_SEM_PONTOS.match(texto, primeiro) \
+            or re.search(r"\b(?:MATERIAL|TIPO|COR) ?:", texto):
+        return texto
+    return _ROTULO_SEM_PONTOS.sub(
+        lambda m: f", {m.group(1).replace('TIPOFIXACAO', 'TIPO FIXACAO')}: ", texto)
 
 
 _INVARIAVEIS = frozenset({
