@@ -110,6 +110,7 @@ export const DESFECHOS_DO_LOTE: [DesfechoDoLote, string][] = [
   ["revisar_similaridade", "Revisar similaridade"],
   ["revisar_cv", "Revisar CV"],
   ["revisar_atipico", "Revisar preço atípico"],
+  ["definir_embalagem", "Definir embalagem"],
   ["amostra_insuficiente", "Amostra insuficiente"],
   ["sem_referencia_compativel", "Sem referência compatível"],
   ["consulta_parcial", "Consulta parcial"],
@@ -129,6 +130,7 @@ const PESO_DA_PENDENCIA: Record<string, number> = {
   amostra_insuficiente: 3,
   revisar_cv: 4,
   revisar_atipico: 4,
+  definir_embalagem: 4,
   revisar_similaridade: 5,
 };
 

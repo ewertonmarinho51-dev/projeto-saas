@@ -585,6 +585,7 @@ export type DesfechoDoLote =
   | "revisar_similaridade"
   | "revisar_cv"
   | "revisar_atipico"
+  | "definir_embalagem"
   | "amostra_insuficiente"
   | "sem_referencia_compativel"
   | "consulta_parcial"
