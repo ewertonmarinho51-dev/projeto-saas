@@ -85,11 +85,11 @@ _ROTULO_SEM_PONTOS = re.compile(
 
 def com_rotulos(texto: str) -> str:
     """Devolve os dois-pontos do catálogo a quem os perdeu. Só mexe quando o
-    texto abre com "NOME, RÓTULO …" e traz ao menos dois rótulos, um deles
-    material ou tipo: "BUCHA, DIÂMETRO DO FURO 8 MM, COMPRIMENTO 40 MM" é prosa."""
+    texto abre com "NOME, RÓTULO …" e traz ao menos três rótulos, um deles
+    material ou tipo: "PISO DE CONCRETO, TIPO TIJOLO, ESPESSURA DE 8 CM" é prosa."""
     primeiro = texto.find(",")
     rotulos = _ROTULO_SEM_PONTOS.findall(texto)
-    if len(rotulos) < 2 or not {"MATERIAL", "TIPO"} & set(rotulos) or not _ROTULO_SEM_PONTOS.match(texto, primeiro) \
+    if len(set(rotulos)) < 3 or not {"MATERIAL", "TIPO"} & set(rotulos) or not _ROTULO_SEM_PONTOS.match(texto, primeiro) \
             or re.search(r"\b(?:MATERIAL|TIPO|COR) ?:", texto):
         return texto
     return _ROTULO_SEM_PONTOS.sub(
@@ -285,10 +285,14 @@ def medidas(texto: str) -> Medidas:
         # a unidade escrita só no fim vale para os lados sem unidade
         ultima = next((u for u in reversed(unids) if u), None)
         for num, unidade in zip(nums, unids):
+            escrita = unidade is not None
             # …menos "2,44X1,10X6MM", em que a telha não mede 2,44 mm
             if unidade is None and not (ultima in ("MM", "CM") and "," in
                                         num.replace(".", ",") and numero(num) < 10):
                 unidade = ultima
+            if (unidade is None or unidade != '"' and unidade == ultima and not escrita) \
+                    and "/" in num:
+                unidade = '"'        # "25 MM X 1/2": fração é polegada
             if unidade is None:
                 valor = numero(num)
                 if valor is not None:

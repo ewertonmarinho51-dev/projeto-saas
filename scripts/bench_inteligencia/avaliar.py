@@ -2,9 +2,9 @@
 """
 Comparativo nos itens de TESTE, em duas etapas separadas de propósito:
 
-    avaliar.py amostrar [2|3]   roda os sistemas, sorteia os pares a rotular e grava
+    avaliar.py amostrar [2|3|4]   roda os sistemas, sorteia os pares a rotular e grava
                           `pares_teste.json` SEM dizer quem aceitou o quê
-    avaliar.py medir [2|3]      lê `rotulos_teste.json` e calcula as medidas
+    avaliar.py medir [2|3|4]      lê `rotulos_teste.json` e calcula as medidas
 
 Sorteio por item: até 16 pares entre os aceitos por QUALQUER sistema e até 4
 entre os que nenhum aceitou. Dentro de cada estrato o sorteio é uniforme, então
@@ -16,7 +16,8 @@ rotulados depois de as correções estarem congeladas em commit.
 A rodada 3 mede a correção que a segunda pediu. Já não há item de TESTE novo:
 os itens são descrições reais do PNCP sorteadas do recorte, com a própria linha
 (e as de texto idêntico) fora dos candidatos. É OUTRA população, então ela se
-compara entre sistemas, não com as rodadas 1 e 2.
+compara entre sistemas, não com as rodadas 1 e 2. A rodada 4 repete a 3 com
+outro sorteio, depois das correções que a 3 pediu.
 """
 import json
 import random
@@ -29,14 +30,14 @@ import psycopg
 from comum import (AQUI, DSN, Compras, Item, aceita_hoje, buscar_no_banco, carregar_banco,  # noqa: F401
                    catalogo, corpus, itens, recuperar_hoje, recuperar_novo, vocabulario_do_banco)
 
-RODADA = next((int(a) for a in sys.argv[2:] if a in ("2", "3")), 1)
+RODADA = next((int(a) for a in sys.argv[2:] if a in ("2", "3", "4")), 1)
 _SUFIXO = "" if RODADA == 1 else f"_{RODADA}"
 PARES, ROTULOS = AQUI / f"pares_teste{_SUFIXO}.json", AQUI / f"rotulos_teste{_SUFIXO}.json"
 RESULTADO = AQUI / f"resultado_teste{_SUFIXO}.json"
 SISTEMAS = ("hoje", "hoje_provado", "novo")
 POR_LOTE, SEMENTE = 25, 20261224
-DO_ACEITO, DO_RESTO = (16, 4) if RODADA < 3 else (8, 2)
-DO_PNCP = 30
+DO_ACEITO, DO_RESTO = (16, 4) if RODADA < 3 else (8, 2) if RODADA == 3 else (10, 1)
+DO_PNCP = 30 if RODADA < 4 else 36
 LOTES = ("expediente", "construcao") if RODADA < 3 else ("pncp",)
 _FORA = re.compile(r"\b(servi[cç]o|instala|loca[cç]|manuten|contrata|m[aã]o de obra|kit)", re.I)
 
@@ -45,8 +46,11 @@ def itens_do_pncp():
     """Descrição livre, de tamanho de item de planilha, com alguma medida; no
     máximo duas por primeira palavra, para uma família não dominar."""
     vistas, por_nome, saida = set(), {}, []
+    if RODADA == 4:        # o que a rodada 3 usou já orientou correção
+        vistas = {i["item"].lower() for i in json.loads(
+            (AQUI / "pares_teste_3.json").read_text("utf-8"))}
     linhas = [x for x in corpus() if x["id_externo"].startswith("F")]
-    random.Random(SEMENTE + 3).shuffle(linhas)
+    random.Random(SEMENTE + RODADA).shuffle(linhas)
     for x in linhas:
         d = " ".join(x["descricao"].split())
         nome = d.split()[0].upper()
@@ -61,7 +65,7 @@ def itens_do_pncp():
 
 
 def sortear_itens():
-    if RODADA == 3:
+    if RODADA >= 3:
         return itens_do_pncp()
     sorteio = random.Random(SEMENTE)
     saida = []
@@ -105,7 +109,7 @@ def rodar(escolhidos):
 
         def somar(rotulo, linhas_):
             for x in linhas_:
-                if RODADA == 3 and _igual(x["descricao"]) == _igual(item.descricao):
+                if RODADA >= 3 and _igual(x["descricao"]) == _igual(item.descricao):
                     continue
                 chave = (" ".join(x["descricao"].split()), x["unidade"] or "")
                 pares.setdefault(chave, set()).add(rotulo)

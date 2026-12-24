@@ -112,7 +112,8 @@ def _palavras(item: Perfil, fonte: Perfil, provadas: frozenset[str]) -> list[Mot
     com_espessura = item.medidas.da("espessura") or item.medidas.da("gramatura")
     com_medida = item.medidas.da("comprimento") or item.medidas.sem_unidade
     for palavra in item.essenciais:
-        if palavra in provadas or any(palavra in f for f in _exclusivas(item)):
+        if palavra in provadas or any(
+                palavra in f or len(f) > 4 and palavra.startswith(f) for f in _exclusivas(item)):
             continue
         r = raiz(palavra)
         do_nome = [i for i, forma in item.conceitos.items() if palavra in forma
@@ -174,12 +175,18 @@ def _opcoes(item: Perfil, fonte: Perfil) -> list[Motivo]:
         elif minhas & dela and (
                 grupo != "fixação" or minhas == dela
                 # na conexão com bucha de latão, o lado da bucha é o roscável
-                or "LATAO" in item.presentes & fonte.presentes):
+                or "LATAO" in item.presentes & fonte.presentes
+                # …e "25 MM X 3/4"" já diz: lado soldável em milímetro, roscável em polegada
+                or minhas < dela and item.medidas.da("polegada") and item.medidas.da("comprimento")):
             saida.append(Motivo("confere", grupo, " e ".join(sorted(minhas & dela))))
         else:
             saida.append(Motivo("contradiz", grupo,
                                 f"{grupo}: {dito} na fonte, {pedido} no item"))
     return saida
+
+
+# no PVC de água fria a cor segue a linha: soldável marrom, roscável branca
+_COR_DA_LINHA = {"MARRO": "soldável", "BRANC": "roscável"}
 
 
 def _cores(item: Perfil, fonte: Perfil) -> list[Motivo]:
@@ -191,7 +198,9 @@ def _cores(item: Perfil, fonte: Perfil) -> list[Motivo]:
         elif any(CORES[p] != cor for p in fonte.presentes if p in CORES) \
                 and not VARIAS_CORES.search(fonte.texto):
             saida.append(Motivo("contradiz", "cor", "a cor da fonte é outra"))
-        else:
+        elif not (fonte.opcoes.get("aplicação") == {"água fria"}
+                  and _COR_DA_LINHA.get(cor, "-") in fonte.opcoes.get("fixação", ())
+                  and vale_para("aplicação", item.cabeca)):
             saida.append(Motivo("falta", "cor", "a fonte não informa a cor pedida"))
     if not saida and _TRANSPARENTE.search(item.texto) and not _TRANSPARENTE.search(fonte.texto) \
             and any(p in CORES for p in fonte.presentes):

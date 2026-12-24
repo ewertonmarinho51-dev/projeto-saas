@@ -27,7 +27,7 @@ from dataclasses import dataclass, field
 from functools import lru_cache
 
 from . import dicionario
-from .normalizacao import Medidas, com_rotulos, medidas, normalizar, palavras, raiz
+from .normalizacao import Medidas, com_rotulos, medidas, normalizar, palavras, raiz, singular
 
 VAZIAS = frozenset("""
 DE DA DO DAS DOS PARA COM SEM EM NA NO NAS NOS POR OU E A O AS OS AO AOS UM UMA
@@ -66,6 +66,9 @@ EXCLUSIVOS: dict[str, dict[str, str]] = {
               "tripolar": r"\bTRIPOLAR|\b3 POLOS|\bTRIFASIC"},
     "classe": {"I": r"\b(?:CLASSE|TIPO|DPS):? ?(?:I|1)\b", "II": r"\b(?:CLASSE|TIPO|DPS):? ?(?:II|2)\b",
                "III": r"\b(?:CLASSE|TIPO|DPS):? ?(?:III|3)\b"},
+    "modelo do piso": {"retangular": r"\bRETANGULAR|\bTIJOL|\bPAVER|\bHOLANDE",
+                       "sextavado": r"\bSEXTAVAD|\bHEXAGON", "onda": r"\bONDA\b|\b16 FACES",
+                       "raquete": r"\bRAQUETE"},
     "padrão": {"DIN": r"\bDIN\b", "NEMA": r"\bNEMA\b"},
     "instalação": {"embutir": r"\bEMBUTI", "sobrepor": r"\bSOBREPO|\bEXTERN[OA]\b"},
     "conjunto": {"só o módulo": r"\b(?:APENAS|SO|SOMENTE) (?:O )?MODULO|\bSEM (?:PLACA|ESPELHO)",
@@ -94,7 +97,7 @@ _SO_PARA = {
     "aplicação": {"JOELHO", "CAP", "LUVA", "TUBO", "BUCHA", "ADAPTADOR", "TE", "CURVA", "TAMPAO",
                   "UNIAO", "COTOVELO"},
     "polos": {"DISJUNTOR", "DISPOSITIVO", "DPS"}, "classe": {"DISPOSITIVO", "DPS"},
-    "padrão": {"DISJUNTOR", "QUADRO"},
+    "padrão": {"DISJUNTOR", "QUADRO"}, "modelo do piso": {"PISO", "BLOQUETE", "BLOCO"},
     "instalação": {"QUADRO", "LUMINARIA", "INTERRUPTOR", "TOMADA"},
     "conjunto": {"INTERRUPTOR", "TOMADA"}, "acionamento": {"INTERRUPTOR"},
     "revestimento": {"MADERITE", "COMPENSADO", "MADEIRITE", "CHAPA"},
@@ -129,9 +132,13 @@ REVERSAS: dict[str, tuple[set[str], str]] = {
     "de demarcação": ({"FITA"}, r"\bDEMARCA|\bZEBRAD"), "isolante": ({"FITA"}, r"\bISOLANTE"),
     "silver tape": ({"FITA"}, r"\bSILVER TAPE"), "gomada": ({"FITA"}, r"\bGOMADA|\bKRAFT"),
     "refil": ({"PINCEL", "CANETA", "MARCADOR", "COLA", "BLOCO"}, r"\bREFIL|\bRECARGA\b(?! SIMPLES)"),
-    "de grande porte, de alicate, de tapeceiro ou cirúrgico": (
-        {"GRAMPEADOR"}, r"\b(?:[5-9]\d|[12]\d\d) ?(?:FOLHA|FL\b)|\bCAPACIDADE: ?(?:[5-9]\d|[12]\d\d)\b|"
-                        r"\bTAPECEIRO|\bCIRURGIC|\bALICATE|\bELETRIC"),
+    "de alicate, de tapeceiro, elétrico ou cirúrgico": (
+        {"GRAMPEADOR"}, r"\bTAPECEIRO|\bCIRURGIC|\bALICATE|\bELETRIC"),
+    "com flange": ({"ADAPTADOR"}, r"\bFLANGE"),
+    "de MDF ou aglomerado": ({"COMPENSADO", "MADERITE", "MADEIRITE"}, r"\bMDF\b|\bMDP\b|\bAGLOMERAD"),
+    "plastificado ou naval": ({"MADERITE", "MADEIRITE"}, r"\bPLASTIFICAD|\bNAVAL"),
+    "de grande porte": (
+        {"GRAMPEADOR"}, r"\b(?:[5-9]\d|[12]\d\d) ?(?:FOLHA|FL\b)|\bCAPACIDADE: ?(?:[5-9]\d|[12]\d\d)\b"),
     "para CD, retroprojetor ou de duas pontas": (
         {"PINCEL", "MARCADOR"}, r"\bPERMANENTE (?:PARA )?CD\b|\bRETROPROJETOR|\bULTRA ?FINA|\b2 PONTAS"),
     "de quadro branco": ({"PINCEL", "MARCADOR", "CANETA"}, r"\bQUADRO (?:BRANCO|MAGNETIC)"),
@@ -204,16 +211,16 @@ class Perfil:
     tipo: frozenset[str] = frozenset()      # palavras do campo TIPO
 
 
-def _nome(texto: str) -> tuple[str, bool]:
-    """(nome, "o que sobra é seção de especificação")."""
+def _nome(texto: str) -> tuple[str, str]:
+    """(nome, o que separa o resto: "especificacao", "campos" ou "")."""
     antes = re.split(r"\bESPECIFICAC(?:AO|OES)\b(?: TECNICAS?)?", texto, maxsplit=1)
     if len(antes) > 1 and len(antes[0].strip(" .:-,")) > 3:
-        return antes[0].strip(" .:-,_"), True
+        return antes[0].strip(" .:-,_"), "especificacao"
     campo = _NOMES_DE_CAMPO.search(texto)
     if campo and campo.start() > 2:
-        return texto[: campo.start()].strip(" ,;.-"), True
+        return texto[: campo.start()].strip(" ,;.-"), "campos"
     partes = re.split(r"[,;](?!\d)|:(?!\d)|\.\s", texto.strip(" .:-"), maxsplit=1)
-    return partes[0], False
+    return partes[0], ""
 
 
 def _cabecas(texto: str, significativas: list[str]) -> tuple[str, frozenset[str]]:
@@ -268,6 +275,8 @@ def _palavras_essenciais(nome: str, cabeca: str, conceitos: dict) -> tuple[str, 
     return tuple(saida)
 
 
+_COR_DECLARADA = re.compile(r"\bCOR\b ?:? ?((?!CONF|PADRA|NATURA|TRANSP|INCOLO|IMPRE|TINTA|DIVERS|VARIA)"
+                            r"[A-Z]{4,})")
 _ACOMPANHA = re.compile(r"[,;] ?COM ([A-Z][A-Z ]+?)(?= PARA\b| DE \d| ?[,;.(\d]|$)")
 _CURTAS = frozenset({"AA", "AAA", "AZ"})
 
@@ -342,6 +351,13 @@ def perfil(descricao: str) -> Perfil:
     cores = () if varias else tuple(dict.fromkeys(
         CORES[p] for p in do_nome if p in CORES and p != cabeca))
     essenciais = _palavras_essenciais(nome, cabeca, no_nome)
+    if separado != "especificacao" and not varias:
+        # "TECIDO CETIM, LARGURA 1,50 M, COR ROSÊ": a cor declarada define a compra
+        for p in map(singular, _COR_DECLARADA.findall(texto)):
+            if p in CORES:
+                cores = tuple(dict.fromkeys((*cores, CORES[p])))
+            elif p not in essenciais and p not in VAZIAS and p not in RUIDO:
+                essenciais += (p,)
     if not separado:
         # "ADAPTADOR PVC, ROSCÁVEL, COM FLANGES E ANEL": sem a palavra
         # ESPECIFICAÇÃO, a parte que acompanha o produto também o define
@@ -379,7 +395,7 @@ def perfil(descricao: str) -> Perfil:
         conceitos={**achados, **no_nome}, essenciais=essenciais, complementares=resto,
         cores=cores,
         opcoes={g: o for g, o in _opcoes(texto).items()},
-        medidas=medidas(_sem_ruido(nome) if separado else _sem_ruido(texto)), medidas_todas=todas,
+        medidas=medidas(_sem_ruido(nome) if separado == "especificacao" else _sem_ruido(texto)), medidas_todas=todas,
         contagens={k: frozenset(v) for k, v in contagens.items()},
         inicio=tuple(significativas[:7]),
         tipo=frozenset(palavras(tipo.group(1))) if tipo else frozenset())
