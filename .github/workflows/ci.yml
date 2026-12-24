@@ -442,6 +442,7 @@ jobs:
             PRICE_RESEARCH_ENABLED=1 REDIS_URL=redis://127.0.0.1:6379/0 GOVCONECT_FONTES_COLETA=indice \
             GOVCONECT_GOVERNANCA_ESCRITA=1 GOVCONECT_GOVBOT=1 GOVCONECT_WORDCRAFT_WORKSPACE=1 \
             GOVCONECT_PILHA_DESCARTAVEL=1 GOVCONECT_PILHA_SESSAO_LOTE_KEY="$PILHA_SERVIDOR" \
+            GOVCONECT_VERIFICACAO_KEY="$PILHA_SERVIDOR" GOVCONECT_URL_PUBLICA=http://localhost:3000 \
             OPENAI_API_KEY=motor-falso-do-ci OPENAI_MODEL=modelo-falso \
             OMNIROUTE_ENABLED=1 OMNIROUTE_BASE_URL=http://127.0.0.1:8099/v1 \
             nohup python -m uvicorn govconect_api.asgi:app --host 127.0.0.1 --port 8000 \
@@ -454,6 +455,7 @@ jobs:
           # pilha (`indice`, recusado em produção) — o caminho do piloto.
           APP_ENV=test SUPABASE_URL="$PILHA_URL" SUPABASE_KEY="$PILHA_ANON" PYTHONPATH=.:../.. \
             REDIS_URL=redis://127.0.0.1:6379/0 GOVCONECT_FONTES_COLETA=indice \
+            GOVCONECT_URL_PUBLICA=http://localhost:3000 \
             OPENAI_API_KEY=motor-falso-do-ci OPENAI_MODEL=modelo-falso \
             OMNIROUTE_ENABLED=1 OMNIROUTE_BASE_URL=http://127.0.0.1:8099/v1 \
             nohup python -m celery -A govconect_api.fila:celery worker --pool=solo \
@@ -670,6 +672,9 @@ jobs:
           espera /app/precos/123 next
           espera /auth/confirmar next
           espera /privacidade next
+          espera /verificar next
+          espera /verificar/7K3M-9QXA-2B4D-HV8E next
+          espera /verificar/7K3M-9QXA-2B4D-HV8E/arquivo next
           espera /_next/static/chunk.js next
           espera /logo-govconect.png next
           curl -fs -D - -o /dev/null http://127.0.0.1:18080/app | tr -d '\r' | grep -ix 'x-frame-options: DENY'

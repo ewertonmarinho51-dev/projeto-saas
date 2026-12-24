@@ -110,6 +110,8 @@ CONTAS = (
     ("a1_sessao", "A", "A1", "usuario", True),
     ("b1_sessao", "B", "B1", "usuario", True),
     ("a1_sessao_revogada", "A", "A1", "usuario", False),
+    # Só do E2E da verificação de relatórios (verificacao.spec.ts), idem.
+    ("verificador_a", "A", "A1", "usuario", True),
 )
 
 
@@ -208,6 +210,8 @@ def subir():
             c.execute(sql.SQL("grant authenticator to {}").format(sql.Identifier(login_rest)))
 
         p_auth, p_rest, p_gw = ar._available_port(), ar._available_port(), ar._available_port()
+        p_storage = ar._available_port()
+        servidor = homologacao_stack.cunhar_jwt("service_role", segredo, validade_s=3600)
         privada, publica = _chaves_es256()
         amb_auth = ar.auth_environment(
             database_url=ar._database_url(config_pg, database=banco, user=login_auth,
@@ -243,13 +247,21 @@ def subir():
         processos.append(subprocess.Popen(
             [sys.executable, str(RAIZ_REPO / "scripts/gateway_supabase.py"),
              "--porta", str(p_gw), "--destino", f"http://127.0.0.1:{p_rest}",
-             "--destino-auth", f"http://127.0.0.1:{p_auth}"],
+             "--destino-auth", f"http://127.0.0.1:{p_auth}",
+             "--destino-storage", f"http://127.0.0.1:{p_storage}"],
             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        # O Storage daqui é FALSO (em memória): só o contrato que a verificação
+        # de relatórios usa. O bucket real tem prova na migração.
+        processos.append(subprocess.Popen(
+            [sys.executable, str(RAIZ_API / "tests_rls/storage_falso.py"),
+             "--porta", str(p_storage)],
+            env={**os.environ, "STORAGE_FALSO_CHAVE": servidor},
+            stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL))
+        homologacao_stack._esperar_porta(p_storage, processo=processos[-1])
         homologacao_stack._esperar_porta(p_gw, processo=processos[-1])
 
         url = f"http://127.0.0.1:{p_gw}"
         anon = homologacao_stack.cunhar_jwt("anon", segredo, validade_s=3600)
-        servidor = homologacao_stack.cunhar_jwt("service_role", segredo, validade_s=3600)
         jwks = _http(f"{url}/auth/v1/.well-known/jwks.json")
         assert [k.get("kid") for k in jwks.get("keys", [])] == [privada["kid"]], \
             "GoTrue não publicou a chave ES256"
@@ -407,6 +419,42 @@ def ligar_flags_da_emissao(pilha: Pilha) -> None:
         for chave in FLAGS_DA_EMISSAO:
             c.execute("insert into public.config_app (chave, valor) values (%s, 'on') "
                       "on conflict (chave) do update set valor = 'on'", (chave,))
+
+
+def ligar_verificacao(pilha: Pilha, ligada: bool = True) -> None:
+    """À parte das outras: com ela ligada, a API sem a credencial de
+    verificação recusa emitir — e as provas antigas sobem sem a credencial."""
+    import psycopg
+
+    with psycopg.connect(pilha.dsn, autocommit=True) as c:
+        c.execute("insert into public.config_app (chave, valor) values "
+                  "('flag_relatorio_verificacao', %s) "
+                  "on conflict (chave) do update set valor = excluded.valor",
+                  ("on" if ligada else "off",))
+
+
+def semear_verificacao(pilha: Pilha, dono: str = "verificador_a") -> dict:
+    """Uma cotação por emitir pela tela e, noutra, duas emissões já
+    registradas com resultados diferentes: a primeira nasce substituída."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    ligar_verificacao(pilha)
+    conta = pilha.contas[dono]
+    emitir, historico = (semear_emissao(pilha, dono=dono, concluida=True) for _ in range(2))
+    codigos = ["7K3M9QXA2B4DHV8E", "7K3M9QXA2B4DHV8F"]
+    with psycopg.connect(pilha.dsn, autocommit=True) as c:
+        for n, codigo in enumerate(codigos):
+            c.execute(
+                "select * from public.relatorio_registrar(%s, %s, %s, now() - %s * interval "
+                "'1 minute', %s)",
+                (conta.tenant_id, historico, conta.auth_user_id, 30 - 20 * n, Jsonb([{
+                    "codigo": codigo, "tipo": "cotacao", "formato": "pdf",
+                    "nome_arquivo": f"ficticio-{n}.pdf", "mimetype": "application/pdf",
+                    "tamanho_bytes": 1000 + n, "hash_arquivo": f"{n + 1}" * 64,
+                    "hash_decisorio": "ab"[n] * 64}])))
+    return {"emitir": emitir, "historico": historico,
+            "substituido": codigos[0], "valido": codigos[1]}
 
 
 def semear_emissao(pilha: Pilha, dono: str = "a1", *, concluida: bool = False) -> str:
@@ -926,6 +974,7 @@ def principal() -> int:
                   "editor": semear_editor(pilha),
                   "elaboracao": semear_elaboracao(pilha),
                   "larguras": semear_larguras(pilha),
+                  "verificacao": semear_verificacao(pilha),
                   "indice_pncp": semear_indice_pncp(pilha),
                   "sinapi": semear_sinapi(pilha),
                   "sigtap": semear_sigtap(pilha),

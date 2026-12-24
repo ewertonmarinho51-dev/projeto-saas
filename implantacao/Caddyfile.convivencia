@@ -25,7 +25,7 @@ govconect.com, www.govconect.com {
 	# WordCraft. A ordem dos `handle` abaixo garante isso.
 	@estatico_streamlit path /app/static/*
 	# Site institucional do Next (PR #133): páginas públicas, mapa do site e robots.
-	@govconect path /entrar /entrar/* /app /app/* /auth/* /privacidade /solucoes /solucoes/* /como-funciona /sobre /contato /sitemap.xml /robots.txt /_next/* /favicon-32.png /logo-govconect.png /logo-govconect-96.png
+	@govconect path /entrar /entrar/* /app /app/* /auth/* /privacidade /solucoes /solucoes/* /como-funciona /sobre /contato /verificar /verificar/* /sitemap.xml /robots.txt /_next/* /favicon-32.png /logo-govconect.png /logo-govconect-96.png
 
 	handle @estatico_streamlit {
 		reverse_proxy app:8501 {

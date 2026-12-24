@@ -56,7 +56,7 @@ export class ErroDaApi extends Error {
   }
 }
 
-function baseDaApi(): string {
+export function baseDaApi(): string {
   const base = process.env.GOVCONECT_API_URL;
   if (!base) throw new ErroDaApi(503, "API_NAO_CONFIGURADA", "");
   return base.replace(/\/$/, "");
@@ -634,6 +634,28 @@ export type PreparoDaEmissao = {
   opcoes: OpcaoDeRelatorio[];
   total_referencias: number;
 };
+
+/** Emissão registrada de um relatório: o que a verificação externa confere. */
+export type RelatorioEmitido = {
+  id: string;
+  codigo: string;
+  situacao: "valido" | "substituido" | "revogado";
+  tipo: string;
+  formato: string;
+  numero: number;
+  versao: number;
+  emitido_em: string;
+  emitido_por: string;
+  nome: string;
+  tamanho: number;
+  sha256: string;
+  acesso_publico: boolean;
+  substituido_em: string | null;
+  revogado_em: string | null;
+  motivo_revogacao: string | null;
+};
+
+export type HistoricoDeEmissoes = { pode_gerir: boolean; itens: RelatorioEmitido[] };
 
 /**
  * Arquivo gerado, como veio da API (o corpo não é JSON). Quem chama repassa

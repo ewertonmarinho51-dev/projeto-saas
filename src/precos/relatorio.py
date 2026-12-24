@@ -1318,7 +1318,7 @@ def _linha_segura(celulas: list) -> list:
 
 
 def xlsx_analitico(pesquisa: dict, itens: list[dict],
-                   referencias: dict[str, list[dict]]) -> bytes:
+                   referencias: dict[str, list[dict]], *, selo=None) -> bytes:
     """
     A planilha da memória analítica: uma aba de itens e uma de
     referências, **incluindo as desconsideradas**.
@@ -1331,6 +1331,7 @@ def xlsx_analitico(pesquisa: dict, itens: list[dict],
     from openpyxl import Workbook
 
     from . import links as links_mod
+    from . import verificacao as verificacao_mod
     from .perfil import inciso_da_fonte
     from .relatorio_view import autoria_da_saida
 
@@ -1447,6 +1448,12 @@ def xlsx_analitico(pesquisa: dict, itens: list[dict],
              "média aritmética simples (regra de 15/10/2026)"
              if str(pesquisa.get("versao_regras") or "") == REGRAS_MEDIA_PADRAO
              else "regra anterior a 15/10/2026 (mediana em série dispersa)"),
+            # Só no arquivo selado: sem código, a ficha é a de sempre.
+            *(() if selo is None else (
+                ("Código de verificação", selo.legivel),
+                ("Verificar em", selo.url),
+                ("Emitido em (UTC)", selo.emitido_em.strftime("%d/%m/%Y %H:%M")),
+                ("Sobre a verificação", verificacao_mod.AVISO))),
     ):
         ficha.append([rotulo, str(valor if valor is not None else "")])
     ficha.column_dimensions["A"].width = 24

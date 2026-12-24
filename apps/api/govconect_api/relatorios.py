@@ -40,7 +40,7 @@ from fastapi import APIRouter, Body, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from src import db, governanca
-from src.precos import ciencia, emissao, relatorio
+from src.precos import ciencia, emissao, relatorio, verificacao
 from src.precos import repositorio as repo
 from src.precos.documento_cotacao import ErroDeRenderizacao
 from src.streamlit_opcional import sessao_da_requisicao
@@ -168,6 +168,11 @@ def _flags() -> tuple[bool, bool]:
             db.flag_ativa(governanca.FLAG_RELATORIO_VISUAL))
 
 
+def com_verificacao() -> bool:
+    """O relatório sai com código e registro externo? Ilegível: ErroBanco."""
+    return db.flag_ativa(governanca.FLAG_RELATORIO_VERIFICACAO)
+
+
 def opcoes(visual: bool, total_referencias: int) -> list[tuple[str, str, str]]:
     if not visual:
         return list(OPCOES_LEGADAS)
@@ -185,6 +190,10 @@ def _traduzir(exc: Exception) -> ErroApi:
 SEM_CIENCIA = ("A emissão pela nova interface exige a confirmação de alertas "
                "(ciência na emissão), que está desligada. Emita pelo aplicativo "
                "de sempre.")
+
+
+SEM_REGISTRO = ("A emissão está indisponível: o registro de autenticidade dos "
+                "relatórios não está configurado neste ambiente.")
 
 
 # ---------------------------------------------------------------------------
@@ -251,22 +260,34 @@ def processar_relatorio(*, job_id: str, token: str, tenant_id: str, auth_user_id
             ciencia_doc = ciencia.para_documento(evento, nome_do_ator)
             marca_cache: dict = {}
 
-            def gerar(f: str, t: str) -> tuple[bytes, str, str]:
+            def gerar(f: str, t: str, selo=None) -> tuple[bytes, str, str]:
                 if emissao.precisa_de_marca(formato=f, tipo=t) and "m" not in marca_cache:
                     marca_cache["m"] = emissao.marca_do_relatorio(pesquisa)
                 return emissao.renderizar(pesquisa, itens, referencias, formato=f, tipo=t,
-                                          ciencia_doc=ciencia_doc, marca=marca_cache.get("m"))
+                                          ciencia_doc=ciencia_doc, marca=marca_cache.get("m"),
+                                          **({"selo": selo} if selo is not None else {}))
 
-            if tipo == "pacote":
-                partes = emissao.partes_do_pacote(
-                    visual=visual,
-                    com_integral=com_integral and total <= emissao.LIMITE_DO_ANALITICO)
+            partes = emissao.partes_do_pacote(
+                visual=visual,
+                com_integral=com_integral and total <= emissao.LIMITE_DO_ANALITICO)
+            # O worker SELA; quem registra é a API, na entrega: a credencial
+            # não vem para cá (ADR-010/013).
+            entrega = verificacao.Entrega(
+                pesquisa_id=str(pesquisa["id"]), base_url=verificacao.url_publica(),
+                hash_decisorio=relatorio.identificador_da_versao(pesquisa, itens, referencias),
+            ) if com_verificacao() else None
+            if entrega is not None:
+                conteudo, nome = emissao.gerar_selado(
+                    entrega, gerar, formato=formato, tipo=tipo, partes=partes,
+                    nome_do_pacote=relatorio.nome_do_arquivo(pesquisa, "pacote", "zip"))
+            elif tipo == "pacote":
                 arquivos = [(n, c) for c, n, _ in (gerar(f, t) for f, t in partes)]
                 conteudo = emissao.zipar(arquivos)
                 nome = relatorio.nome_do_arquivo(pesquisa, "pacote", "zip")
             else:
                 conteudo, nome, _ = gerar(formato, tipo)
-            artefato = artefatos.montar(nome, conteudo)
+            artefato = artefatos.montar(nome, conteudo,
+                                        entrega.para_json() if entrega is not None else "")
             expira = deposito.guardar(job_id, artefato)
             dados, registrado = emissao.registrar(
                 pesquisa, itens, referencias,
@@ -298,6 +319,17 @@ def processar_relatorio(*, job_id: str, token: str, tenant_id: str, auth_user_id
     return "succeeded"
 
 
+def resposta_de_arquivo(conteudo: bytes, nome: str, mimetype: str, sha256: str) -> Response:
+    """Download com nome seguro, sem cache e sem adivinhação de tipo."""
+    codificado = urllib.parse.quote(nome, safe="")
+    ascii_ = re.sub(r"[^A-Za-z0-9._-]", "_", nome)[:150] or "relatorio"
+    return Response(content=conteudo, media_type=mimetype, headers={
+        "Content-Disposition": f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{codificado}",
+        "Cache-Control": "private, no-store",
+        "X-Content-Type-Options": "nosniff",
+        "X-Artefato-SHA256": sha256})
+
+
 # ---------------------------------------------------------------------------
 # Rotas
 # ---------------------------------------------------------------------------
@@ -309,6 +341,9 @@ def rotas() -> APIRouter:
         if rest is None:
             raise ErroApi(503, "AUTH_UNAVAILABLE", "Autenticação indisponível neste ambiente")
         return rest
+
+    def _servidor(request: Request) -> verificacao.ServidorDeVerificacao | None:
+        return getattr(request.app.state, "servidor_de_verificacao", None)
 
     def _pesquisa_visivel(rest: ClienteRest, eu: Identidade, pesquisa_id: uuid.UUID) -> dict:
         resposta = rest.requisitar(eu.token, "GET", TABELA_PESQUISAS, params={
@@ -337,6 +372,7 @@ def rotas() -> APIRouter:
         try:
             with _sessao(eu):
                 com_ciencia, visual = _flags()
+                sem_registro = com_verificacao() and _servidor(request) is None
                 pesquisa, itens, referencias = _carregar(str(pesquisa_id), eu.tenant_id)
                 total = emissao.total_de_referencias(referencias)
                 identificador = relatorio.identificador_da_versao(pesquisa, itens, referencias)
@@ -356,8 +392,8 @@ def rotas() -> APIRouter:
         carga = (registrada or {}).get("payload") or {}
         concluida = str(pesquisa.get("estado") or "") in ESTADOS_EMITIVEIS
         return PreparoDaEmissao(
-            disponivel=com_ciencia and concluida,
-            motivo=(SEM_CIENCIA if not com_ciencia else
+            disponivel=com_ciencia and concluida and not sem_registro,
+            motivo=(SEM_CIENCIA if not com_ciencia else SEM_REGISTRO if sem_registro else
                     "" if concluida else COTACAO_ABERTA),
             identificador=identificador, bloqueio=bloqueio,
             requer_ciencia=preparo.requer_ciencia, assinatura=preparo.assinatura,
@@ -440,10 +476,15 @@ def rotas() -> APIRouter:
         try:
             with _sessao(eu):
                 com_ciencia, visual = _flags()
+                sem_registro = com_verificacao() and _servidor(request) is None
         except (repo.SemSessao, db.ErroBanco) as exc:
             raise _traduzir(exc) from None
         if not com_ciencia:
             raise ErroApi(409, "EMISSION_UNAVAILABLE", SEM_CIENCIA)
+        if sem_registro:
+            # Recusa AGORA, e não depois de minutos de geração: arquivo com
+            # código sem registro nunca sai.
+            raise ErroApi(503, "VERIFICATION_UNAVAILABLE", SEM_REGISTRO)
         # O limite do analítico integral depende das referências; o worker
         # confere. Aqui, só o vocabulário do gerador ativo.
         if (pedido.tipo, pedido.formato) not in {(t, f) for t, f, _ in opcoes(visual, 0)}:
@@ -491,7 +532,9 @@ def rotas() -> APIRouter:
            responses={200: {"description": "O arquivo gerado",
                             "content": {m: {} for m in artefatos.MIME_POR_EXTENSAO.values()}},
                       404: {"description": "Inexistente, de outra pessoa ou sem arquivo"},
-                      410: {"description": "O arquivo expirou; gere de novo"}})
+                      409: {"description": "Registro de autenticidade recusado; gere de novo"},
+                      410: {"description": "O arquivo expirou; gere de novo"},
+                      503: {"description": "Arquivos ou registro indisponíveis"}})
     def baixar(job_id: uuid.UUID, request: Request,
                eu: Identidade = Depends(exigir_identidade)) -> Response:
         # O RLS da 0031 é quem diz que o job é seu (dono + município).
@@ -512,12 +555,25 @@ def rotas() -> APIRouter:
             raise ErroApi(503, "STORAGE_UNAVAILABLE", "Arquivos indisponíveis no momento") from None
         if artefato is None:
             raise ErroApi(410, "ARTIFACT_EXPIRED", "O arquivo expirou. Gere o relatório de novo.")
-        nome = urllib.parse.quote(artefato.nome, safe="")
-        ascii_ = re.sub(r"[^A-Za-z0-9._-]", "_", artefato.nome)[:150] or "relatorio"
-        return Response(content=artefato.conteudo, media_type=artefato.mimetype, headers={
-            "Content-Disposition": f"attachment; filename=\"{ascii_}\"; filename*=UTF-8''{nome}",
-            "Cache-Control": "private, no-store",
-            "X-Content-Type-Options": "nosniff",
-            "X-Artefato-SHA256": artefato.sha256})
+        if artefato.entrega:
+            # Arquivar e registrar ANTES de entregar. Baixar de novo repete o
+            # registro, que é idempotente.
+            servidor = _servidor(request)
+            try:
+                if servidor is None:
+                    raise verificacao.VerificacaoIndisponivel("sem credencial")
+                verificacao.registrar_entrega(
+                    servidor, verificacao.Entrega.de_json(artefato.entrega), artefato.conteudo,
+                    tenant_id=eu.tenant_id, emissor=eu.auth_user_id)
+            except verificacao.VerificacaoIndisponivel:
+                raise ErroApi(503, "VERIFICATION_UNAVAILABLE",
+                              "O registro de autenticidade não respondeu. Baixe de novo em "
+                              "instantes.") from None
+            except verificacao.RegistroRecusado:
+                raise ErroApi(409, "VERIFICATION_REFUSED",
+                              "O registro de autenticidade recusou este arquivo. Gere o "
+                              "relatório de novo.") from None
+        return resposta_de_arquivo(artefato.conteudo, artefato.nome, artefato.mimetype,
+                                   artefato.sha256)
 
     return r

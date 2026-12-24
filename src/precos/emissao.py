@@ -177,7 +177,8 @@ def conferir_cestas(pesquisa: dict, itens: list[dict],
 def renderizar(pesquisa: dict, itens: list[dict], referencias: dict, *,
                formato: str, tipo: str, ciencia_doc: dict | None,
                marca: dict | None = None,
-               branding_legado: dict | None = None) -> tuple[bytes, str, str]:
+               branding_legado: dict | None = None,
+               selo=None) -> tuple[bytes, str, str]:
     """
     Gera UM formato, já conferidos a cesta e a ciência. Devolve (bytes,
     nome do arquivo, mimetype).
@@ -185,11 +186,15 @@ def renderizar(pesquisa: dict, itens: list[dict], referencias: dict, *,
     `marca` é o timbrado resolvido pelo vínculo (padrão novo);
     `branding_legado`, o que o gerador antigo sempre usou — desligar a
     flag do relatório visual devolve exatamente o comportamento anterior.
+
+    `selo` (`verificacao.Selo`) imprime o código e o QR de verificação; sem
+    ele, o arquivo é o de sempre.
     """
     from .. import export
 
     if formato == "xlsx":
-        return (relatorio.xlsx_analitico(pesquisa, itens, referencias),
+        return (relatorio.xlsx_analitico(pesquisa, itens, referencias,
+                                         selo=selo),
                 relatorio.nome_do_arquivo(pesquisa, "memoria-analitica",
                                           "xlsx"),
                 MIME["xlsx"])
@@ -199,32 +204,48 @@ def renderizar(pesquisa: dict, itens: list[dict], referencias: dict, *,
         from . import relatorio_view
 
         vista = relatorio_view.projetar(pesquisa, itens, referencias,
-                                        branding=marca, ciencia=ciencia_doc)
+                                        branding=marca, ciencia=ciencia_doc,
+                                        emitido_em=selo and selo.emitido_em)
         if tipo == "analitico_integral":
-            return (dc.relatorio_analitico_pdf(vista),
+            return (dc.relatorio_analitico_pdf(vista, selo=selo),
                     relatorio.nome_do_arquivo(
                         pesquisa, "relatorio-analitico-integral", "pdf"),
                     MIME["pdf"])
-        docx = dc.relatorio_de_cotacao_docx(vista)
+        docx = dc.relatorio_de_cotacao_docx(vista, selo=selo)
         if formato == "docx":
             return (docx,
                     relatorio.nome_do_arquivo(pesquisa, "relatorio-cotacao",
                                               "docx"),
                     MIME["docx"])
-        return (dc.em_pdf(docx, marca, links=dc.links_da_vista(vista)),
+        return (dc.em_pdf(docx, marca, links={**dc.links_da_vista(vista),
+                                              **(selo.links() if selo else {})}),
                 relatorio.nome_do_arquivo(pesquisa, "relatorio-cotacao",
                                           "pdf"),
                 MIME["pdf"])
 
     if tipo == "resumido":
         markdown = relatorio.resumido(pesquisa, itens, referencias,
-                                      ciencia=ciencia_doc)
+                                      ciencia=ciencia_doc,
+                                      emitido_em=selo and selo.emitido_em)
         titulo = "Pesquisa de Preços — Quadro Resumido"
     else:
         markdown = relatorio.completo(pesquisa, itens, referencias,
-                                      ciencia=ciencia_doc)
+                                      ciencia=ciencia_doc,
+                                      emitido_em=selo and selo.emitido_em)
         titulo = "Relatório de Pesquisa de Preços"
 
+    if selo is not None:
+        from .documento_cotacao import em_pdf
+        from .verificacao import selar_docx
+
+        docx = selar_docx(export.gerar_docx(titulo, markdown, branding_legado),
+                          selo)
+        # Sem o conversor, `em_pdf` recusa: o gerador reserva não imprime o QR,
+        # e PDF registrado sem o próprio código não se verifica.
+        return ((docx if formato == "docx" else
+                 em_pdf(docx, branding_legado, links=selo.links())),
+                relatorio.nome_do_arquivo(pesquisa, tipo, formato),
+                MIME[formato])
     if formato == "docx":
         return (export.gerar_docx(titulo, markdown, branding_legado),
                 relatorio.nome_do_arquivo(pesquisa, tipo, "docx"),
@@ -256,6 +277,38 @@ def zipar(arquivos: list[tuple[str, bytes]]) -> bytes:
         for nome, conteudo in arquivos:
             zf.writestr(nome, conteudo)
     return buffer.getvalue()
+
+
+def gerar_selado(entrega, gerar, *, formato: str, tipo: str,
+                 partes: list[tuple[str, str]], nome_do_pacote: str
+                 ) -> tuple[bytes, str]:
+    """
+    O arquivo pedido, com o seu código, incluído em `entrega`
+    (`verificacao.Entrega`). `gerar(formato, tipo, selo)` devolve o mesmo que
+    `renderizar`. No pacote, cada parte leva o próprio código e o ZIP leva o
+    dele, escrito em `VERIFICACAO.txt`.
+    """
+    from . import verificacao
+
+    if tipo != "pacote":
+        selo = entrega.selo()
+        conteudo, nome, _ = gerar(formato, tipo, selo)
+        entrega.incluir(selo, tipo=tipo, formato=formato, conteudo=conteudo,
+                        nome=nome)
+        return conteudo, nome
+    arquivos = []
+    for f, t in partes:
+        selo = entrega.selo()
+        conteudo, nome, _ = gerar(f, t, selo)
+        entrega.incluir(selo, tipo=t, formato=f, conteudo=conteudo, nome=nome)
+        arquivos.append((nome, conteudo))
+    do_pacote = entrega.selo()
+    arquivos.append((verificacao.NOME_DO_COMPROVANTE,
+                     verificacao.comprovante(entrega, do_pacote)))
+    conteudo = zipar(arquivos)
+    entrega.incluir(do_pacote, tipo="pacote", formato="zip", conteudo=conteudo,
+                    nome=nome_do_pacote)
+    return conteudo, nome_do_pacote
 
 
 def registrar(pesquisa: dict, itens: list[dict], referencias: dict, *,

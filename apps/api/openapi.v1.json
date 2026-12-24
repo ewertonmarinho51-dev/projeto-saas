@@ -2423,6 +2423,24 @@
         "title": "EstatisticasDoItem",
         "type": "object"
       },
+      "EventoDoRelatorio": {
+        "properties": {
+          "quando": {
+            "title": "Quando",
+            "type": "string"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "quando",
+          "tipo"
+        ],
+        "title": "EventoDoRelatorio",
+        "type": "object"
+      },
       "Evidencias": {
         "properties": {
           "fatos": {
@@ -2870,6 +2888,27 @@
           "revisoes"
         ],
         "title": "Historico",
+        "type": "object"
+      },
+      "HistoricoDeEmissoes": {
+        "properties": {
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/RelatorioEmitido"
+            },
+            "title": "Itens",
+            "type": "array"
+          },
+          "pode_gerir": {
+            "title": "Pode Gerir",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "pode_gerir",
+          "itens"
+        ],
+        "title": "HistoricoDeEmissoes",
         "type": "object"
       },
       "IdentidadePorImagem": {
@@ -4343,6 +4382,20 @@
         "title": "PaginaDeProcessos",
         "type": "object"
       },
+      "PedidoDeAcesso": {
+        "additionalProperties": false,
+        "properties": {
+          "publico": {
+            "title": "Publico",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "publico"
+        ],
+        "title": "PedidoDeAcesso",
+        "type": "object"
+      },
       "PedidoDeAplicacao": {
         "additionalProperties": false,
         "properties": {
@@ -4593,6 +4646,22 @@
           }
         },
         "title": "PedidoDeRevisao",
+        "type": "object"
+      },
+      "PedidoDeRevogacao": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 500,
+            "minLength": 5,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "PedidoDeRevogacao",
         "type": "object"
       },
       "PedidoDeSessao": {
@@ -6229,6 +6298,120 @@
         "title": "RegistroOriginal",
         "type": "object"
       },
+      "RelatorioEmitido": {
+        "properties": {
+          "acesso_publico": {
+            "title": "Acesso Publico",
+            "type": "boolean"
+          },
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "emitido_em": {
+            "title": "Emitido Em",
+            "type": "string"
+          },
+          "emitido_por": {
+            "title": "Emitido Por",
+            "type": "string"
+          },
+          "formato": {
+            "title": "Formato",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "motivo_revogacao": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Motivo Revogacao"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "revogado_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogado Em"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "situacao": {
+            "enum": [
+              "valido",
+              "substituido",
+              "revogado"
+            ],
+            "title": "Situacao",
+            "type": "string"
+          },
+          "substituido_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substituido Em"
+          },
+          "tamanho": {
+            "title": "Tamanho",
+            "type": "integer"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          },
+          "versao": {
+            "title": "Versao",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "id",
+          "codigo",
+          "situacao",
+          "tipo",
+          "formato",
+          "numero",
+          "versao",
+          "emitido_em",
+          "emitido_por",
+          "nome",
+          "tamanho",
+          "sha256",
+          "acesso_publico",
+          "substituido_em",
+          "revogado_em",
+          "motivo_revogacao"
+        ],
+        "title": "RelatorioEmitido",
+        "type": "object"
+      },
       "RespostaDoGovBot": {
         "properties": {
           "acao": {
@@ -7251,6 +7434,103 @@
           "exibicao"
         ],
         "title": "Valor",
+        "type": "object"
+      },
+      "VerificacaoPublica": {
+        "properties": {
+          "codigo": {
+            "title": "Codigo",
+            "type": "string"
+          },
+          "download": {
+            "title": "Download",
+            "type": "boolean"
+          },
+          "emitido_em": {
+            "title": "Emitido Em",
+            "type": "string"
+          },
+          "formato": {
+            "title": "Formato",
+            "type": "string"
+          },
+          "identificador": {
+            "title": "Identificador",
+            "type": "string"
+          },
+          "numero": {
+            "title": "Numero",
+            "type": "integer"
+          },
+          "orgao": {
+            "title": "Orgao",
+            "type": "string"
+          },
+          "revogado_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Revogado Em"
+          },
+          "sha256": {
+            "title": "Sha256",
+            "type": "string"
+          },
+          "situacao": {
+            "enum": [
+              "valido",
+              "substituido",
+              "revogado"
+            ],
+            "title": "Situacao",
+            "type": "string"
+          },
+          "substituido_em": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Substituido Em"
+          },
+          "tamanho": {
+            "title": "Tamanho",
+            "type": "integer"
+          },
+          "tipo": {
+            "title": "Tipo",
+            "type": "string"
+          },
+          "versao": {
+            "title": "Versao",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "codigo",
+          "situacao",
+          "tipo",
+          "formato",
+          "numero",
+          "versao",
+          "emitido_em",
+          "orgao",
+          "sha256",
+          "identificador",
+          "tamanho",
+          "substituido_em",
+          "revogado_em",
+          "download"
+        ],
+        "title": "VerificacaoPublica",
         "type": "object"
       },
       "Versao": {
@@ -10126,6 +10406,9 @@
           "404": {
             "description": "Inexistente, de outra pessoa ou sem arquivo"
           },
+          "409": {
+            "description": "Registro de autenticidade recusado; gere de novo"
+          },
           "410": {
             "description": "O arquivo expirou; gere de novo"
           },
@@ -10138,6 +10421,9 @@
               }
             },
             "description": "Validation Error"
+          },
+          "503": {
+            "description": "Arquivos ou registro indisponíveis"
           }
         },
         "summary": "Baixar",
@@ -12172,6 +12458,56 @@
         ]
       }
     },
+    "/api/v1/precos/pesquisas/{pesquisa_id}/relatorios-emitidos": {
+      "get": {
+        "operationId": "listar_api_v1_precos_pesquisas__pesquisa_id__relatorios_emitidos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pesquisa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pesquisa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HistoricoDeEmissoes"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Inexistente ou fora do seu acesso"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Banco indisponível"
+          }
+        },
+        "summary": "Listar",
+        "tags": [
+          "v1",
+          "precos"
+        ]
+      }
+    },
     "/api/v1/precos/pesquisas/{pesquisa_id}/revisao": {
       "post": {
         "description": "Revisão lógica (§44): a mesma pesquisa, nova versão editável, com itens e referências\ncopiados no banco (RPC `revisar_pesquisa_preco`, numa transação só).",
@@ -12797,6 +13133,244 @@
           }
         },
         "summary": "Consultar",
+        "tags": [
+          "v1",
+          "precos"
+        ]
+      }
+    },
+    "/api/v1/precos/relatorios-emitidos/{relatorio_id}/acesso": {
+      "post": {
+        "operationId": "definir_acesso_api_v1_precos_relatorios_emitidos__relatorio_id__acesso_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relatorio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Relatorio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoDeAcesso"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelatorioEmitido"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Só o dono da pesquisa ou o administrador"
+          },
+          "404": {
+            "description": "Inexistente ou fora do seu acesso"
+          },
+          "409": {
+            "description": "Relatório revogado"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Banco indisponível"
+          }
+        },
+        "summary": "Definir Acesso",
+        "tags": [
+          "v1",
+          "precos"
+        ]
+      }
+    },
+    "/api/v1/precos/relatorios-emitidos/{relatorio_id}/arquivo": {
+      "get": {
+        "operationId": "baixar_original_api_v1_precos_relatorios_emitidos__relatorio_id__arquivo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relatorio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Relatorio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {},
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {},
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {},
+              "application/zip": {}
+            },
+            "description": "O arquivo original"
+          },
+          "404": {
+            "description": "Inexistente ou fora do seu acesso"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Arquivo original indisponível"
+          }
+        },
+        "summary": "Baixar Original",
+        "tags": [
+          "v1",
+          "precos"
+        ]
+      }
+    },
+    "/api/v1/precos/relatorios-emitidos/{relatorio_id}/eventos": {
+      "get": {
+        "operationId": "eventos_api_v1_precos_relatorios_emitidos__relatorio_id__eventos_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relatorio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Relatorio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/EventoDoRelatorio"
+                  },
+                  "title": "Response Eventos Api V1 Precos Relatorios Emitidos  Relatorio Id  Eventos Get",
+                  "type": "array"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Inexistente ou fora do seu acesso"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Banco indisponível"
+          }
+        },
+        "summary": "Eventos",
+        "tags": [
+          "v1",
+          "precos"
+        ]
+      }
+    },
+    "/api/v1/precos/relatorios-emitidos/{relatorio_id}/revogacao": {
+      "post": {
+        "operationId": "revogar_api_v1_precos_relatorios_emitidos__relatorio_id__revogacao_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "relatorio_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Relatorio Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PedidoDeRevogacao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RelatorioEmitido"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Só o dono da pesquisa ou o administrador"
+          },
+          "404": {
+            "description": "Inexistente ou fora do seu acesso"
+          },
+          "409": {
+            "description": "Já revogado"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "503": {
+            "description": "Banco indisponível"
+          }
+        },
+        "summary": "Revogar",
         "tags": [
           "v1",
           "precos"
@@ -14242,6 +14816,110 @@
         "summary": "Pronto",
         "tags": [
           "saude"
+        ]
+      }
+    },
+    "/publico/v1/verificacao/{codigo}": {
+      "get": {
+        "operationId": "consultar_publico_v1_verificacao__codigo__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "codigo",
+            "required": true,
+            "schema": {
+              "title": "Codigo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VerificacaoPublica"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "404": {
+            "description": "Código inexistente ou malformado (mesma resposta)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Consultas demais"
+          },
+          "503": {
+            "description": "Não foi possível consultar — não significa inexistente"
+          }
+        },
+        "summary": "Consultar",
+        "tags": [
+          "publico"
+        ]
+      }
+    },
+    "/publico/v1/verificacao/{codigo}/arquivo": {
+      "get": {
+        "operationId": "baixar_publico_v1_verificacao__codigo__arquivo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "codigo",
+            "required": true,
+            "schema": {
+              "title": "Codigo",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {}
+              },
+              "application/pdf": {},
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {},
+              "application/vnd.openxmlformats-officedocument.wordprocessingml.document": {},
+              "application/zip": {}
+            },
+            "description": "O arquivo original"
+          },
+          "404": {
+            "description": "Código inexistente ou malformado (mesma resposta)"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          },
+          "429": {
+            "description": "Consultas demais"
+          },
+          "503": {
+            "description": "Não foi possível consultar — não significa inexistente"
+          }
+        },
+        "summary": "Baixar",
+        "tags": [
+          "publico"
         ]
       }
     }

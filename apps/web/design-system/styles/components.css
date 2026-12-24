@@ -275,7 +275,7 @@
 .gc-alert{display:flex;align-items:flex-start;gap:12px;padding:12px 16px;border:1px solid;border-radius:var(--gc-radius-md);font:var(--type-body)}
 .gc-alert>.gc-icon{font-size:20px;margin-top:0}
 .gc-alert__body{flex:1;display:grid;gap:2px;min-width:0}
-.gc-alert__title{font-weight:600;color:var(--text-primary)}
+.gc-alert__title,.gc-pubsec__body .gc-alert__title{font-weight:600;color:var(--text-primary)}
 .gc-alert__desc{color:var(--text-primary);opacity:.86}
 .gc-alert__actions{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
 .gc-alert--info{background:var(--info-bg);border-color:var(--info-border)}.gc-alert--info>.gc-icon{color:var(--info-fg)}
