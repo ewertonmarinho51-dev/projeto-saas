@@ -1,0 +1,182 @@
+{
+ "itens": 44,
+ "pares_rotulados": 526,
+ "medidas": [
+  {
+   "sistema": "hoje",
+   "lote": "expediente",
+   "aceitos": 121,
+   "amostra": 51,
+   "certos": 34,
+   "falsos_positivos": 15,
+   "duvida": 2,
+   "precisao": 0.694,
+   "precisao_ic95": [
+    0.555,
+    0.805
+   ],
+   "cobertura_dos_bons": 0.345,
+   "bons_recuperados_no_pool": 0.885,
+   "itens_com_3": 5,
+   "itens_com_3_sem_erro": 3
+  },
+  {
+   "sistema": "hoje",
+   "lote": "construcao",
+   "aceitos": 241,
+   "amostra": 183,
+   "certos": 41,
+   "falsos_positivos": 122,
+   "duvida": 20,
+   "precisao": 0.252,
+   "precisao_ic95": [
+    0.191,
+    0.323
+   ],
+   "cobertura_dos_bons": 0.359,
+   "bons_recuperados_no_pool": 0.888,
+   "itens_com_3": 17,
+   "itens_com_3_sem_erro": 2
+  },
+  {
+   "sistema": "hoje",
+   "lote": "total",
+   "aceitos": 362,
+   "amostra": 234,
+   "certos": 75,
+   "falsos_positivos": 137,
+   "duvida": 22,
+   "precisao": 0.354,
+   "precisao_ic95": [
+    0.293,
+    0.42
+   ],
+   "cobertura_dos_bons": 0.35,
+   "bons_recuperados_no_pool": 0.886,
+   "itens_com_3": 22,
+   "itens_com_3_sem_erro": 5
+  },
+  {
+   "sistema": "hoje_provado",
+   "lote": "expediente",
+   "aceitos": 104,
+   "amostra": 37,
+   "certos": 24,
+   "falsos_positivos": 11,
+   "duvida": 2,
+   "precisao": 0.686,
+   "precisao_ic95": [
+    0.52,
+    0.814
+   ],
+   "cobertura_dos_bons": 0.295,
+   "bons_recuperados_no_pool": 0.885,
+   "itens_com_3": 4,
+   "itens_com_3_sem_erro": 2
+  },
+  {
+   "sistema": "hoje_provado",
+   "lote": "construcao",
+   "aceitos": 177,
+   "amostra": 139,
+   "certos": 31,
+   "falsos_positivos": 103,
+   "duvida": 5,
+   "precisao": 0.231,
+   "precisao_ic95": [
+    0.168,
+    0.31
+   ],
+   "cobertura_dos_bons": 0.248,
+   "bons_recuperados_no_pool": 0.888,
+   "itens_com_3": 13,
+   "itens_com_3_sem_erro": 1
+  },
+  {
+   "sistema": "hoje_provado",
+   "lote": "total",
+   "aceitos": 281,
+   "amostra": 176,
+   "certos": 55,
+   "falsos_positivos": 114,
+   "duvida": 7,
+   "precisao": 0.325,
+   "precisao_ic95": [
+    0.259,
+    0.399
+   ],
+   "cobertura_dos_bons": 0.278,
+   "bons_recuperados_no_pool": 0.886,
+   "itens_com_3": 17,
+   "itens_com_3_sem_erro": 3
+  },
+  {
+   "sistema": "novo",
+   "lote": "expediente",
+   "aceitos": 155,
+   "amostra": 96,
+   "certos": 55,
+   "falsos_positivos": 34,
+   "duvida": 7,
+   "precisao": 0.618,
+   "precisao_ic95": [
+    0.514,
+    0.712
+   ],
+   "cobertura_dos_bons": 0.352,
+   "bons_recuperados_no_pool": 0.751,
+   "itens_com_3": 11,
+   "itens_com_3_sem_erro": 4
+  },
+  {
+   "sistema": "novo",
+   "lote": "construcao",
+   "aceitos": 70,
+   "amostra": 67,
+   "certos": 55,
+   "falsos_positivos": 9,
+   "duvida": 3,
+   "precisao": 0.859,
+   "precisao_ic95": [
+    0.754,
+    0.924
+   ],
+   "cobertura_dos_bons": 0.435,
+   "bons_recuperados_no_pool": 0.554,
+   "itens_com_3": 9,
+   "itens_com_3_sem_erro": 6
+  },
+  {
+   "sistema": "novo",
+   "lote": "total",
+   "aceitos": 225,
+   "amostra": 163,
+   "certos": 110,
+   "falsos_positivos": 43,
+   "duvida": 10,
+   "precisao": 0.719,
+   "precisao_ic95": [
+    0.643,
+    0.784
+   ],
+   "cobertura_dos_bons": 0.382,
+   "bons_recuperados_no_pool": 0.678,
+   "itens_com_3": 20,
+   "itens_com_3_sem_erro": 10
+  }
+ ],
+ "tempo_por_item_s": {
+  "recuperar_hoje": {
+   "mediana": 0.087,
+   "p95": 0.129
+  },
+  "classificar_hoje": {
+   "mediana": 0.031,
+   "p95": 0.072
+  },
+  "novo_inteiro": {
+   "mediana": 0.08,
+   "p95": 0.164
+  }
+ }
+}
