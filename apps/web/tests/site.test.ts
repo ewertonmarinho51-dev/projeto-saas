@@ -47,6 +47,7 @@ describe("site público", () => {
       ["/como-funciona", "Como Funciona"],
       ["/sobre", "Sobre a Gov Conect"],
       ["/contato", "Contato"],
+      ["/verificar", "Verificar Relatório"],
       ["/privacidade", "Privacidade"],
     ]);
     expect(new Map(PAGINAS.map((pagina) => [pagina.caminho, pagina.titulo]))).toEqual(esperados);

@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ColetaDaPesquisa } from "@/components/coleta";
 import { PainelDeEmissao, ProgressoDoRelatorio } from "@/components/emissao";
 import { AplicarAoProcesso } from "@/components/aplicar-processo";
+import { RelatoriosEmitidos } from "@/components/relatorios-emitidos";
 import { DestinatarioDaPesquisa } from "@/components/destinatario";
 import { etapasDaPesquisa, SECAO } from "@/components/etapas-da-pesquisa";
 import { FechamentoDaPesquisa, GestaoDaPesquisa, NovaRevisao, NovoItem } from "@/components/gestao-cotacao";
@@ -36,6 +37,7 @@ import {
   chamarApi,
   ErroDaApi,
   precosHabilitado,
+  type HistoricoDeEmissoes,
   type Job,
   type OrgaoDoMunicipio,
   type PesquisaDePrecos,
@@ -106,7 +108,7 @@ export default async function Pesquisa({
   // Aplicar ao processo: a prévia só faz sentido com a pesquisa concluída
   // (ou já aplicada, para dizer isso). Erro na prévia não derruba a página.
   // A emissão também não derruba: sem preparo, a seção diz que não deu.
-  const [previa, preparo, orgaos] = await Promise.all([
+  const [previa, preparo, orgaos, emitidos] = await Promise.all([
     p.estado === "completed" || p.estado === "applied"
       ? chamarApi<PreviaDaAplicacao>(`/precos/pesquisas/${id}/aplicacao`).then((r) => r.dados).catch(() => null)
       : null,
@@ -116,6 +118,9 @@ export default async function Pesquisa({
     p.itens.length > 0
       ? chamarApi<OrgaoDoMunicipio[]>("/precos/orgaos-destinatarios").then((r) => r.dados).catch(() => [])
       : [],
+    // O histórico cobre a cotação inteira: na revisão aberta, ele mostra o
+    // que já saiu pelas versões anteriores.
+    chamarApi<HistoricoDeEmissoes>(`/precos/pesquisas/${id}/relatorios-emitidos`).then((r) => r.dados).catch(() => null),
   ]);
 
   const aviso =
@@ -405,6 +410,14 @@ export default async function Pesquisa({
             )}
           </div>
         </section>
+      )}
+
+      {emitidos === null ? (
+        <Alert variant="neutral" compact>
+          O histórico de relatórios emitidos não pôde ser lido agora. Recarregue a página em instantes.
+        </Alert>
+      ) : (
+        emitidos.itens.length > 0 && <RelatoriosEmitidos pesquisa={p.id} historico={emitidos} />
       )}
 
       {(p.estado === "completed" || p.estado === "applied") && (

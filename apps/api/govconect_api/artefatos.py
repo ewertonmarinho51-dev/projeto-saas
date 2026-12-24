@@ -49,13 +49,16 @@ class Artefato:
     mimetype: str
     sha256: str
     conteudo: bytes
+    # `verificacao.Entrega` em JSON quando o arquivo leva código: quem entrega
+    # registra ANTES. Vazio: arquivo sem código, entrega de sempre.
+    entrega: str = ""
 
     @property
     def tamanho(self) -> int:
         return len(self.conteudo)
 
 
-def montar(nome: str, conteudo: bytes) -> Artefato:
+def montar(nome: str, conteudo: bytes, entrega: str = "") -> Artefato:
     """O artefato com mimetype decidido pela EXTENSÃO, de uma lista fechada."""
     extensao = nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
     if extensao not in MIME_POR_EXTENSAO:
@@ -63,7 +66,8 @@ def montar(nome: str, conteudo: bytes) -> Artefato:
     if len(conteudo) > LIMITE_BYTES:
         raise ArtefatoGrandeDemais(len(conteudo))
     return Artefato(nome=nome, mimetype=MIME_POR_EXTENSAO[extensao],
-                    sha256=hashlib.sha256(conteudo).hexdigest(), conteudo=conteudo)
+                    sha256=hashlib.sha256(conteudo).hexdigest(), conteudo=conteudo,
+                    entrega=entrega)
 
 
 class Deposito(Protocol):
@@ -88,7 +92,7 @@ class DepositoRedis:
     def guardar(self, job_id: str, artefato: Artefato) -> float:
         meta, dados = _chave(job_id)
         corpo = json.dumps({"nome": artefato.nome, "mimetype": artefato.mimetype,
-                            "sha256": artefato.sha256})
+                            "sha256": artefato.sha256, "entrega": artefato.entrega})
         with self._r.pipeline(transaction=True) as p:
             p.set(dados, artefato.conteudo, ex=self._validade)
             p.set(meta, corpo, ex=self._validade)
@@ -104,7 +108,7 @@ class DepositoRedis:
         if hashlib.sha256(conteudo).hexdigest() != m["sha256"]:
             return None          # par incompleto ou corrompido: não entrega
         return Artefato(nome=m["nome"], mimetype=m["mimetype"], sha256=m["sha256"],
-                        conteudo=conteudo)
+                        conteudo=conteudo, entrega=m.get("entrega") or "")
 
 
 class DepositoMemoria:

@@ -12,7 +12,7 @@ export const dynamic = "force-dynamic";
  */
 export default function robots(): MetadataRoute.Robots {
   return {
-    rules: [{ userAgent: "*", allow: "/", disallow: ["/app", "/app/", "/auth/", "/entrar/recuperar", "/design-system"] }],
+    rules: [{ userAgent: "*", allow: "/", disallow: ["/app", "/app/", "/auth/", "/entrar/recuperar", "/verificar/", "/design-system"] }],
     sitemap: `${SITE_URL}/sitemap.xml`,
     host: SITE_URL,
   };

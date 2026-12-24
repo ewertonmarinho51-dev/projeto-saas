@@ -22,7 +22,7 @@ from . import (analise_documental, artefatos, base_conhecimento, cadastro_instit
                documentos_nativos, elaboracao, erros, formulario, govbot, governanca_central, instituicao,
                precos, precos_escrita, precos_estatisticas, precos_gestao, precos_referencias, precos_cmed, precos_sicro, precos_sigtap,
                processos, relatorios,
-               usuarios_admin)
+               usuarios_admin, verificacao_relatorios)
 from .admin_auth import AdminDoAuth
 from .observabilidade import METRICAS
 from .camadas import CamadaDeRequisicao
@@ -31,6 +31,7 @@ from .limites import Limitador, aplicar_limite
 from .seguranca import Identidade, VerificadorDeToken, exigir_identidade
 from .supabase_rest import ClienteRest
 from .verificador import VerificadorSupabase
+from src.precos import verificacao
 from src.streamlit_opcional import configurar_supabase
 
 VERSAO_API = "0.3.0"
@@ -134,6 +135,7 @@ def _rotas_v1() -> APIRouter:
     rotas.include_router(precos_cmed.rotas())
     rotas.include_router(coleta.rotas())
     rotas.include_router(relatorios.rotas())
+    rotas.include_router(verificacao_relatorios.rotas())
     rotas.include_router(govbot.rotas())
     rotas.include_router(documentos_nativos.rotas())
     rotas.include_router(elaboracao.rotas())
@@ -160,7 +162,9 @@ def criar_app(config: Configuracao | None = None,
               rest: ClienteRest | None = None,
               fila: "coleta.Fila | None" = None,
               deposito: "artefatos.Deposito | None" = None,
-              admin_auth: "AdminDoAuth | None" = None) -> FastAPI:
+              admin_auth: "AdminDoAuth | None" = None,
+              servidor_de_verificacao: "verificacao.ServidorDeVerificacao | None" = None
+              ) -> FastAPI:
     config = config or carregar()
     if config.autenticacao_configurada:
         # O domínio (`db.cliente_do_usuario`) usa a MESMA URL e chave
@@ -207,6 +211,14 @@ def criar_app(config: Configuracao | None = None,
         app.state.admin_sessao_lote = AdminDoAuth(
             config.supabase_url, config.sessao_lote_chave,
             legado_de_teste=config.ambiente == "test")
+    if (servidor_de_verificacao is None and config.verificacao_chave
+            and config.supabase_url):
+        # ADR-013: a credencial só existe dentro deste cliente.
+        servidor_de_verificacao = verificacao.ServidorDeVerificacao(
+            config.supabase_url, config.verificacao_chave)
+    app.state.servidor_de_verificacao = servidor_de_verificacao
+    app.state.limitador_publico = Limitador(verificacao_relatorios.POR_CLIENTE)
+    app.state.limitador_publico_total = Limitador(verificacao_relatorios.TOTAL)
     # WordCraft Workspace: pontes dos editores abertos (1 worker) e o motor,
     # carregado na primeira abertura (testes injetam o seu).
     app.state.sessoes_documentais = documentos_nativos.Sessoes()
@@ -216,6 +228,7 @@ def criar_app(config: Configuracao | None = None,
 
     app.include_router(_rotas_de_saude(config))
     app.include_router(_rotas_v1())
+    app.include_router(verificacao_relatorios.rotas_publicas())
 
     if config.origens_cors:
         app.add_middleware(

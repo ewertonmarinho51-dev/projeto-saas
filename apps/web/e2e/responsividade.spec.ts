@@ -45,6 +45,7 @@ const PUBLICAS = [
   ["solucoes-precos", "/solucoes/pesquisa-de-precos"],
   ["como-funciona", "/como-funciona"],
   ["contato", "/contato"],
+  ["verificar", "/verificar"],
   ["privacidade", "/privacidade"],
   ["entrar", "/entrar"],
   ["recuperar", "/entrar/recuperar"],

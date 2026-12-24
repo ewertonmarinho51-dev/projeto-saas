@@ -15,6 +15,7 @@ const PAGINAS = [
   "/como-funciona",
   "/sobre",
   "/contato",
+  "/verificar",
   "/privacidade",
 ];
 const TODAS_AS_PUBLICAS = ["/", "/entrar", ...PAGINAS.slice(1)];
@@ -27,6 +28,7 @@ const TITULOS = new Map([
   ["/como-funciona", "Como Funciona"],
   ["/sobre", "Sobre a Gov Conect"],
   ["/contato", "Contato"],
+  ["/verificar", "Verificar Relatório"],
   ["/privacidade", "Privacidade"],
 ]);
 // Origem canônica: a do ambiente do web (GOVCONECT_SITE_URL; em produção

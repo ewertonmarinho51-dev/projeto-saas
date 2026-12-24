@@ -18,6 +18,8 @@ import uuid
 from dataclasses import dataclass, field
 from urllib.parse import urlsplit
 
+from src.precos import verificacao
+
 AMBIENTES = ("development", "test", "staging", "production")
 AMBIENTES_PROTEGIDOS = ("staging", "production")
 
@@ -89,6 +91,13 @@ class Configuracao:
     # ADR-012: chave da Admin API do Auth usada SÓ para abrir a sessão
     # própria do lote. Em produção é a mesma `auth_admin_chave`.
     sessao_lote_chave: str = field(default="", repr=False)
+    # ADR-013: credencial que só registra e consulta a emissão de relatórios
+    # (três RPCs e um bucket privado). Vazia = com a flag ligada, a emissão é
+    # recusada e a consulta pública responde 503 — nunca "inexistente".
+    verificacao_chave: str = field(default="", repr=False)
+    # O endereço impresso no QR. Errado, todo relatório emitido aponta para o
+    # lugar errado para sempre: por isso é conferido na subida.
+    url_publica: str = verificacao.URL_PADRAO
 
     @property
     def jwt_emissor(self) -> str:
@@ -265,6 +274,22 @@ def carregar(ambiente: dict[str, str] | None = None) -> Configuracao:
         raise ConfiguracaoInvalida(
             "GOVCONECT_DOCUMENTOS_ESCRITA_KEY precisa ser uma chave sb_secret_.")
 
+    # ADR-013. Uma chave, um uso, como as outras duas.
+    da_verificacao = _ler(env, "GOVCONECT_VERIFICACAO_KEY")
+    if da_verificacao and not (nome_ambiente == "test"
+                               and _papel_de_chave_jwt(da_verificacao) == "service_role"):
+        if not da_verificacao.startswith("sb_secret_"):
+            raise ConfiguracaoInvalida("GOVCONECT_VERIFICACAO_KEY precisa ser uma chave sb_secret_.")
+        if da_verificacao in (admin, documental):
+            raise ConfiguracaoInvalida(
+                "GOVCONECT_VERIFICACAO_KEY não pode repetir outra credencial de servidor.")
+    try:
+        url_publica = verificacao.url_publica(env)
+    except ValueError as exc:
+        raise ConfiguracaoInvalida(str(exc)) from None
+    if protegido and not url_publica.startswith("https://"):
+        raise ConfiguracaoInvalida("GOVCONECT_URL_PUBLICA exige https em staging e produção.")
+
     try:
         paralelo = int(_ler(env, "GOVCONECT_COLETA_PARALELO") or COLETA_PARALELO_PADRAO)
     except ValueError:
@@ -296,4 +321,5 @@ def carregar(ambiente: dict[str, str] | None = None) -> Configuracao:
                         in _VERDADEIRO,
                         wordcraft_contas=frozenset(contas),
                         documentos_escrita_chave=documental, coleta_paralelo=paralelo,
-                        sessao_lote_chave=sessao_lote)
+                        sessao_lote_chave=sessao_lote,
+                        verificacao_chave=da_verificacao, url_publica=url_publica)
