@@ -1,0 +1,367 @@
+{
+"E12": {
+"hoje": [
+"CANETA ESFEROGRÁFICA COR TINTA",
+"CANETA ESFEROGRÁFICA"
+],
+"novo": [
+"CANETA ESFEROGRÁFICA",
+"CANETA ESFEROGRÁFICA COR TINTA"
+]
+},
+"E13": {
+"hoje": [
+"CAPA ENCADERNAÇÃO",
+"CAPA"
+],
+"novo": [
+"CAPA ENCADERNAÇÃO",
+"CAPA"
+]
+},
+"E14": {
+"hoje": [
+"CLIPE",
+"CLIPE PARA ANEURISMA"
+],
+"novo": [
+"CLIPE"
+]
+},
+"E22": {
+"hoje": [
+"CORDÃO VEDAÇÃO"
+],
+"novo": []
+},
+"E26": {
+"hoje": [
+"ENVELOPE",
+"ENVELOPE PARA CONVITE"
+],
+"novo": [
+"ENVELOPE"
+]
+},
+"E27": {
+"hoje": [
+"ENVELOPE",
+"ENVELOPE PARA CONVITE"
+],
+"novo": [
+"ENVELOPE"
+]
+},
+"E3": {
+"hoje": [
+"BARBANTE ALGODÃO",
+"BARBANTE"
+],
+"novo": [
+"BARBANTE",
+"BARBANTE ALGODÃO"
+]
+},
+"E33": {
+"hoje": [
+"ETIQUETA ADESIVA",
+"ETIQUETA ADESIVA ETIQUETA ADESIVA"
+],
+"novo": [
+"ETIQUETA ADESIVA ETIQUETA ADESIVA"
+]
+},
+"E35": {
+"hoje": [
+"EXTRATOR GRAMPO"
+],
+"novo": [
+"EXTRATOR GRAMPO"
+]
+},
+"E47": {
+"hoje": [
+"GRAMPEADOR CAPACIDADE",
+"GRAMPEADOR"
+],
+"novo": [
+"GRAMPEADOR",
+"GRAMPEADOR CAPACIDADE"
+]
+},
+"E48": {
+"hoje": [
+"GRAMPEADOR",
+"GRAMPEADOR CAPACIDADE"
+],
+"novo": [
+"GRAMPEADOR"
+]
+},
+"E50": {
+"hoje": [
+"GRAMPO",
+"GRAMPO FIXAÇÃO"
+],
+"novo": [
+"GRAMPO"
+]
+},
+"E57": {
+"hoje": [],
+"novo": [
+"CANETA MARCA-TEXTO"
+]
+},
+"E7": {
+"hoje": [
+"BOBINA PAPEL IMPRESSORA",
+"BOBINA PAPEL SENHA"
+],
+"novo": [
+"BOBINA PAPEL IMPRESSORA"
+]
+},
+"E85": {
+"hoje": [
+"PINCEL PINTURA PREDIAL MATERIAL CERDAS",
+"PINCEL PINTURA PREDIAL"
+],
+"novo": [
+"PINCEL"
+]
+},
+"E87": {
+"hoje": [
+"PINCEL PINTURA PREDIAL MATERIAL CERDAS",
+"PINCEL PINTURA PREDIAL"
+],
+"novo": [
+"PINCEL"
+]
+},
+"E88": {
+"hoje": [
+"PINCEL PINTURA PREDIAL MATERIAL CERDAS",
+"PINCEL PINTURA PREDIAL"
+],
+"novo": [
+"PINCEL"
+]
+},
+"C103": {
+"hoje": [],
+"novo": []
+},
+"C107": {
+"hoje": [
+"CIMENTO PORTLAND",
+"CIMENTO ODONTOLÓGICO"
+],
+"novo": [
+"CIMENTO PORTLAND"
+]
+},
+"C123": {
+"hoje": [],
+"novo": []
+},
+"C131": {
+"hoje": [
+"DISCO CORTE DIÂMETRO",
+"DISCO CORTE"
+],
+"novo": [
+"UNIDADE DISCO"
+]
+},
+"C139": {
+"hoje": [
+"DISJUNTOR ALTA TENSÃO",
+"DISJUNTOR BAIXA TENSÃO"
+],
+"novo": []
+},
+"C15": {
+"hoje": [
+"ADITIVO",
+"ADITIVO RADIADOR"
+],
+"novo": [
+"ADITIVO"
+]
+},
+"C207": {
+"hoje": [
+"JOELHO PVC"
+],
+"novo": [
+"JOELHO PVC"
+]
+},
+"C211": {
+"hoje": [
+"JOELHO PVC"
+],
+"novo": [
+"JOELHO PVC"
+]
+},
+"C215": {
+"hoje": [
+"JOELHO PVC"
+],
+"novo": [
+"JOELHO PVC"
+]
+},
+"C223": {
+"hoje": [
+"JOELHO PVC"
+],
+"novo": [
+"JOELHO PVC"
+]
+},
+"C227": {
+"hoje": [
+"JOELHO PVC"
+],
+"novo": [
+"JOELHO PVC"
+]
+},
+"C23": {
+"hoje": [
+"ARGAMASSA",
+"ARGAMASSA REFRATARIA"
+],
+"novo": [
+"ARGAMASSA"
+]
+},
+"C231": {
+"hoje": [
+"JOELHO PVC"
+],
+"novo": [
+"JOELHO PVC"
+]
+},
+"C239": {
+"hoje": [
+"JOELHO PVC"
+],
+"novo": [
+"JOELHO PVC"
+]
+},
+"C243": {
+"hoje": [
+"LÂMPADA LED",
+"LÂMPADA LED TENSÃO NOMINAL"
+],
+"novo": [
+"LÂMPADA LED"
+]
+},
+"C247": {
+"hoje": [
+"LÂMPADA LED",
+"LÂMPADA LED TENSÃO NOMINAL"
+],
+"novo": [
+"LÂMPADA LED"
+]
+},
+"C259": {
+"hoje": [
+"LONA PLÁSTICA",
+"LONA PLÁSTICA ESPESSURA"
+],
+"novo": [
+"LONA PLÁSTICA",
+"LONA"
+]
+},
+"C31": {
+"hoje": [],
+"novo": []
+},
+"C335": {
+"hoje": [
+"QUADRO DISTRIBUIÇÃO",
+"QUADRO"
+],
+"novo": [
+"QUADRO DISTRIBUIÇÃO",
+"QUADRO"
+]
+},
+"C339": {
+"hoje": [
+"QUADRO DISTRIBUIÇÃO",
+"QUADRO"
+],
+"novo": [
+"QUADRO DISTRIBUIÇÃO",
+"QUADRO"
+]
+},
+"C351": {
+"hoje": [],
+"novo": []
+},
+"C359": {
+"hoje": [
+"TELHA",
+"TELHA ACABAMENTO SUPERFICIAL"
+],
+"novo": [
+"TELHA"
+]
+},
+"C363": {
+"hoje": [
+"TINTA BASE ÁGUA",
+"TINTA"
+],
+"novo": [
+"TINTA"
+]
+},
+"C43": {
+"hoje": [
+"BUCHA PARAFUSO",
+"BUCHA"
+],
+"novo": [
+"BUCHA PARAFUSO",
+"BUCHA"
+]
+},
+"C47": {
+"hoje": [
+"BUCHA INSTALAÇÃO PREDIAL ÁGUA FRIA",
+"BUCHA REDUÇÃO"
+],
+"novo": [
+"BUCHA REDUÇÃO",
+"BUCHA"
+]
+},
+"C55": {
+"hoje": [
+"BUCHA INSTALAÇÃO PREDIAL ÁGUA FRIA",
+"BUCHA REDUÇÃO"
+],
+"novo": [
+"BUCHA REDUÇÃO",
+"BUCHA"
+]
+},
+"C91": {
+"hoje": [],
+"novo": []
+}
+}

@@ -112,6 +112,7 @@ CASOS = [
     ("INTERRUPTOR PARALELO 10A, 250V (APENAS MODULO)", "INTERRUPTOR PARALELO + TOMADA 2P+T 10A, 250V", REJEITADO),
     ("SACO DE LIXO 50 LITROS", "SACO DE LIXO 50 LITROS HOSPITALAR INFECTANTE", REJEITADO),
     ("GRAMPEADOR DE METAL PARA 240 FOLHAS", "GRAMPEADOR DE METAL TIPO ALICATE 240 FOLHAS", REJEITADO),
+    ("PINCEL PARA QUADRO BRANCO AZUL", "PINCEL PARA QUADRO BRANCO AZUL, REFIL", REJEITADO),
     ("ADAPTADOR PVC SOLDAVEL CURTO 25MM X 3/4", "ADAPTADOR PVC SOLDAVEL CURTO COM FLANGE 25MM X 3/4", REJEITADO),
 ]
 
@@ -168,7 +169,7 @@ def test_grupo_errado_fica_suspeito_e_o_certo_confiavel():
 def test_votacao_exige_maioria():
     nome = {"a": ("9", "PASTA ARQUIVO"), "b": ("8", "PASTA EVENTOS")}.get
     assert grupos.por_votacao(["a", "a"], nome) is None
-    assert grupos.por_votacao(["a", "a", "b", "b"], nome) is None
+    assert grupos.por_votacao(["a", "a", "a", "b", "b", "b"], nome) is None
     assert grupos.por_votacao(["a", "a", "a", "b", None], nome).codigo == "9"
 
 
