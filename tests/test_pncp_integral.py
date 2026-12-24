@@ -831,12 +831,16 @@ def test_plano_do_dia_cria_o_dia_novo_e_a_atualizacao_sem_duplicar():
     fila = pi.FilaEmMemoria()
     s = pi.Servico(fila=fila, lote=None, armazem=None, campanha="c",
                    fontes_da_pista=("comprasgov_lote",))
-    assert s.planejar(hoje) == 2 + 2 * len(pi.MODALIDADES)
+    # publicação de ontem e a lista de alteradas dos últimos 30 dias: dia em
+    # que o serviço ficou parado é reposto
+    assert s.planejar(hoje) == 2 + (1 + pi.DIAS_DE_ATUALIZACAO) * len(pi.MODALIDADES)
     assert s.planejar(hoje) == 0                                  # uma vez por dia
     s._planejado_em = None
     assert s.planejar(hoje) == 0                                  # e idempotente
     particoes = {t["particao"] for t in fila.tarefas}
-    assert {"2026-11-13", "2026-11-12", "6:2026-11-13", "u:6:2026-11-13"} <= particoes
+    assert {"2026-11-13", "2026-11-12", "6:2026-11-13", "u:6:2026-11-13",
+            "u:6:2026-10-15"} <= particoes
+    assert "6:2026-11-12" not in particoes and "u:6:2026-10-14" not in particoes
     assert all(t["faixa"] == "urgente" and t["prioridade"] < 0 for t in fila.tarefas)
 
 
