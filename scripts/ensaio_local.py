@@ -261,6 +261,9 @@ SEQUENCIA_EM_ENSAIO = (
     # A 0067 tira o GIN sem leitor de `precos_pncp_resultados` e confere que
     # a coluna e a busca enxuta (0056) continuam — por isso vem depois dela.
     "0067_precos_pncp_sem_indice_de_texto_morto.sql",
+    # Cotação externa: depende da 0021 e confere que `anon` só executa duas
+    # funções dela.
+    "0068_cotacao_externa.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 
