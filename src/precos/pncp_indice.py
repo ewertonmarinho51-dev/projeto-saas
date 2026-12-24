@@ -35,6 +35,7 @@ from __future__ import annotations
 
 import contextvars
 import json
+import re
 import time
 import urllib.error
 import urllib.parse
@@ -137,17 +138,151 @@ def termos_da_consulta(consulta: Consulta, maximo: int = 12) -> list[str]:
     return termos[:maximo]
 
 
+# ---------------------------------------------------------------------------
+# Medida do item (flag `precos_busca_por_medida`)
+# ---------------------------------------------------------------------------
+# Medido no índice de produção em 22/12/2026 (50 linhas por consulta; conta
+# as que trazem a medida do item): envelope 260MMX360MM 7 → 50; fita
+# adesiva 12X40 1 → 36; bloco 38X50 16 → 40; colchete Nº 10, grampo 24/10,
+# espiral 33MM, fita métrica 150CM: 50 de 50 com nome + medida.
+_UNIDADE = r"(?:MM|CM|M|GR|G|KG|ML|L)"
+_NUMERO = r"\d+(?:[.,]\d+)?"
+_COMPOSTA = re.compile(
+    rf"(?<![\w/.,])({_NUMERO})\s*{_UNIDADE}?\s*[X×]\s*({_NUMERO})\s*{_UNIDADE}?"
+    rf"(?:\s*[X×]\s*({_NUMERO})\s*{_UNIDADE}?)?(?![\w/])")
+_SIMPLES = re.compile(rf"(?<![\w/.,])({_NUMERO})(\s*)({_UNIDADE})(?![\w/])")
+# "Nº" sai do NFKD como "No" (o ordinal vira "o" minúsculo depois do upper)
+_NUMERACAO = re.compile(r"(?<![A-Za-z0-9])N\s*[Oo°]?\s*\.?\s*(\d+)(?![\w/])")
+_FRACAO = re.compile(r"(?<![\w/])(\d+/\d+)(?![\w/])")
+_COM_UNIDADE = re.compile(rf"^({_NUMERO}){_UNIDADE}$")
+PALAVRAS_DO_NOME = 3
+
+
+def _titulo(descricao: str) -> str:
+    """O que vem antes de "ESPECIFICAÇÃO": nome e medida, sem o caderno."""
+    from .compras_gov import _sem_acento
+
+    texto = _sem_acento(descricao)
+    return texto.split("ESPECIFICA", 1)[0]
+
+
+def _num(valor: str) -> str:
+    return valor.replace(",", ".")
+
+
+def medidas(texto: str) -> list[tuple[str, str]]:
+    """
+    (termo para o índice, número para o casamento) de cada medida.
+
+    Composta ("260MMX360MM", "12 X 40") vira os números soltos — o índice
+    guarda "260 x 360" como dois lexemas; colada à unidade ("33MM") fica
+    como está, que é como o índice a guarda; "Nº 10" vira "10"; fração
+    ("24/10") fica inteira.
+    """
+    from .compras_gov import _sem_acento
+
+    resto = _sem_acento(texto)
+    achadas: list[tuple[str, str]] = []
+    for m in _COMPOSTA.finditer(resto):
+        achadas.extend((_num(n), _num(n)) for n in m.groups() if n)
+    resto = _COMPOSTA.sub(" ", resto)
+    for m in _SIMPLES.finditer(resto):
+        numero = _num(m.group(1))
+        termo = numero if m.group(2) else f"{numero}{m.group(3)}".lower()
+        achadas.append((termo, numero))
+    resto = _SIMPLES.sub(" ", resto)
+    for m in _NUMERACAO.finditer(resto):
+        achadas.append((m.group(1), m.group(1)))
+    for m in _FRACAO.finditer(resto):
+        achadas.append((m.group(1), m.group(1)))
+    vistas: list[tuple[str, str]] = []
+    for par in achadas:
+        if par not in vistas:
+            vistas.append(par)
+    return vistas
+
+
+def grupo_da_medida(descricao: str) -> list[str]:
+    """
+    O nome do item (as primeiras palavras do título) e a medida dele.
+
+    Vazio quando o título não tem medida ou não tem nome: sem medida, o
+    grupo seria a descrição de novo; sem nome, uma busca por número solto.
+    """
+    termos_medida = [t for t, _ in medidas(_titulo(descricao))]
+    nome = _nome(descricao)
+    if not nome or not termos_medida:
+        return []
+    return nome + [t for t in termos_medida if t not in nome]
+
+
+def chaves_de_casamento(texto: str) -> set[str]:
+    """
+    Palavras do registro para o filtro grosseiro, com a medida normalizada:
+    "33MM", "33 MM" e "260 X 360" casam com o termo "33mm"/"260" da busca.
+    """
+    from .compras_gov import _tokens
+
+    chaves = {_chave(t) for t in _tokens(texto)}
+    return chaves | {_sem_zero(numero) for _, numero in medidas(texto)}
+
+
+def _sem_zero(numero: str) -> str:
+    """"02" e "2" são a mesma numeração no casamento."""
+    return str(int(numero)) if numero.isdigit() else numero
+
+
+def _chave(termo: str) -> str:
+    termo = termo.upper()
+    m = _COM_UNIDADE.match(termo)
+    return _sem_zero(_num(m.group(1)) if m else termo)
+
+
+def termos_da_retentativa(termos: list[str], descricao: str,
+                          quantos: int) -> list[str]:
+    """
+    Menos palavras quando o banco esgota o tempo — o NOME do item primeiro.
+
+    As 6 mais longas de "FITA ADESIVA 12X40. ESPECIFICAÇÃO: transparente,
+    resistente, plástico uniforme..." eram "transparente resistente
+    plástico uniforme adesiva adesivo": sem "fita", 0 de 50 linhas com a
+    medida (medido em produção, 22/12/2026).
+    """
+    nome = [t for t in _nome(descricao) if t in termos]
+    medida = [t for t in termos if t not in nome and any(c.isdigit() for c in t)]
+    resto = [t for t in termos if t not in nome and t not in medida]
+    return (nome + medida + resto)[:quantos]
+
+
+def _nome(descricao: str) -> list[str]:
+    from .compras_gov import _tokens
+
+    nome: list[str] = []
+    for palavra in _titulo(descricao).replace(",", " ").replace(";", " ").split():
+        palavra = palavra.strip(".:")
+        if palavra.isalpha() and palavra in _tokens(palavra) and \
+                palavra.lower() not in nome:
+            nome.append(palavra.lower())
+        if len(nome) == PALAVRAS_DO_NOME:
+            break
+    return nome
+
+
 # Grupos consultados por item: a descrição e até 4 variantes. Cada grupo é
 # uma chamada à RPC (o índice é local, sem rede externa).
 MAX_GRUPOS = 5
 
 
-def grupos_da_consulta(consulta: Consulta, maximo: int = 12) -> list[list[str]]:
+def grupos_da_consulta(consulta: Consulta, maximo: int = 12, *,
+                       por_medida: bool = False) -> list[list[str]]:
     """
     Uma lista de palavras POR VARIANTE — descrição primeiro, depois cada
     termo alternativo. A lista achatada (`termos_da_consulta`) juntava tudo
     e cortava em 12 palavras ordenadas por tamanho: uma descrição longa
     ocupava as 12 vagas e o sinônimo nunca chegava ao índice.
+
+    `por_medida`: logo depois da descrição entra o grupo curto do nome e
+    da medida (`grupo_da_medida`), quando o título tem medida.
     """
     from .compras_gov import _tokens
 
@@ -161,6 +296,10 @@ def grupos_da_consulta(consulta: Consulta, maximo: int = 12) -> list[list[str]]:
         palavras = palavras[:maximo]
         if palavras and palavras not in grupos:
             grupos.append(palavras)
+    if por_medida:
+        curto = grupo_da_medida(consulta.descricao)
+        if curto and curto not in grupos:
+            grupos.insert(1 if grupos else 0, curto)
     return grupos[:MAX_GRUPOS]
 
 
@@ -915,18 +1054,26 @@ class PNCPIndice(FontePesquisaPreco):
     fonte = pncp.FONTE_PNCP
     capacidades = frozenset({Capacidade.PRECO, Capacidade.EVIDENCIA})
 
-    def __init__(self, buscar: Buscador, buscar_novos: Callable | None = None) -> None:
+    def __init__(self, buscar: Buscador, buscar_novos: Callable | None = None,
+                 *, por_medida: bool = False) -> None:
         from .fontes import com_memoria
 
         # a fase seguinte da expansão não repete a consulta da anterior
         self._buscar = com_memoria(buscar)
         self._buscar_novos = buscar_novos
+        self._por_medida = por_medida
 
-    def pesquisar(self, consulta: Consulta) -> ResultadoBusca:
+    def _casa(self, termos: list[str], descricao: str) -> bool:
+        """Metade dos termos no registro — com a medida normalizada se a flag."""
         from .compras_gov import _casa, _tokens
 
+        if not self._por_medida:
+            return _casa({t.upper() for t in termos}, _tokens(descricao))
+        return _casa({_chave(t) for t in termos}, chaves_de_casamento(descricao))
+
+    def pesquisar(self, consulta: Consulta) -> ResultadoBusca:
         resultado = ResultadoBusca(fonte=self.fonte)
-        grupos = grupos_da_consulta(consulta)
+        grupos = grupos_da_consulta(consulta, por_medida=self._por_medida)
         if not grupos:
             return resultado.registrar(
                 "PNCP: descrição sem termo pesquisável no índice")
@@ -948,7 +1095,9 @@ class PNCPIndice(FontePesquisaPreco):
                     # do banco; com as 6 palavras mais longas a mesma busca
                     # volta em < 1 s (medido em produção nos 5 itens que
                     # ainda falhavam). Uma tentativa só, e fica registrado.
-                    termos = termos[:TERMOS_NA_RETENTATIVA]
+                    termos = (termos_da_retentativa(
+                        termos, consulta.descricao, TERMOS_NA_RETENTATIVA)
+                        if self._por_medida else termos[:TERMOS_NA_RETENTATIVA])
                     try:
                         resultado.chamadas += 1
                         linhas = self._buscar(termos, uf=consulta.uf,
@@ -969,13 +1118,12 @@ class PNCPIndice(FontePesquisaPreco):
             if not isinstance(linhas, list):
                 return resultado.falhar("o índice do PNCP devolveu resposta "
                                         "inesperada")
-            procurados = {t.upper() for t in termos}
             for linha in linhas:
                 if not isinstance(linha, dict) or linha.get("vigente") is False:
                     continue
                 chave = str(linha.get("id_externo") or id(linha))
                 vistas.setdefault(chave, linha)
-                if _casa(procurados, _tokens(str(linha.get("descricao") or ""))):
+                if self._casa(termos, str(linha.get("descricao") or "")):
                     casou.add(chave)
         self._somar_novos(consulta, grupos, vistas, casou, resultado)
         recusadas = 0
@@ -1001,8 +1149,6 @@ class PNCPIndice(FontePesquisaPreco):
         busca. Falha aqui não derruba a fonte (as linhas de sempre já
         vieram): fica registrada e o item volta na próxima rodada.
         """
-        from .compras_gov import _casa, _tokens
-
         desde = NOVOS_DESDE.get()
         if desde is None or self._buscar_novos is None:
             return
@@ -1020,7 +1166,6 @@ class PNCPIndice(FontePesquisaPreco):
                 return
             if not isinstance(linhas, list):
                 return
-            procurados = {t.upper() for t in termos}
             for linha in linhas:
                 if not isinstance(linha, dict) or linha.get("vigente") is False:
                     continue
@@ -1028,7 +1173,7 @@ class PNCPIndice(FontePesquisaPreco):
                 if chave not in vistas:
                     somadas += 1
                 vistas.setdefault(chave, linha)
-                if _casa(procurados, _tokens(str(linha.get("descricao") or ""))):
+                if self._casa(termos, str(linha.get("descricao") or "")):
                     casou.add(chave)
         if somadas:
             resultado.registrar(

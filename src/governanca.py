@@ -408,6 +408,14 @@ FLAG_MOTOR_SOMBRA = "precos_motor_sombra"
 # flag ilegível = desligada (cesta reprovada vai inteira para revisão).
 FLAG_CESTA_COERENTE = "precos_cesta_coerente"
 
+# Busca pela medida (22/12/2026): o índice do PNCP recebia "260MMX360MM"
+# como palavra única e perdia "Nº 10" e "24/10" — trazia envelope de todo
+# tamanho e a barreira de atributo recusava quase tudo. Com a flag, a fonte
+# consulta também um grupo curto: o nome do item e a medida
+# (`pncp_indice.grupo_da_medida`). Nasce DESLIGADA; flag ilegível =
+# desligada (só os grupos de antes).
+FLAG_BUSCA_POR_MEDIDA = "precos_busca_por_medida"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag
