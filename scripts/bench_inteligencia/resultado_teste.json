@@ -167,16 +167,16 @@
  ],
  "tempo_por_item_s": {
   "recuperar_hoje": {
-   "mediana": 0.078,
-   "p95": 0.113
+   "mediana": 0.081,
+   "p95": 0.133
   },
   "classificar_hoje": {
-   "mediana": 0.026,
-   "p95": 0.059
+   "mediana": 0.027,
+   "p95": 0.065
   },
   "novo_inteiro": {
-   "mediana": 0.088,
-   "p95": 0.148
+   "mediana": 0.087,
+   "p95": 0.15
   }
  }
 }
