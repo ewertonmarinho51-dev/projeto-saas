@@ -256,7 +256,7 @@ def test_historico_sem_a_migracao_e_vazio_e_outro_erro_nao(emissor, corpo, statu
     assert status != 200 or r.json()["itens"] == []
 
 
-@pytest.mark.parametrize("pg,status", [("42501", 403), ("55000", 409), ("22023", 422), ("", 503)])
+@pytest.mark.parametrize("pg,status", [("42501", 403), ("PT409", 409), ("22023", 422), ("", 503)])
 def test_recusas_do_banco_viram_resposta_clara(emissor, pg, status):
     banco = PostgrestFalso()
     banco.responder("GET", "relatorios_emitidos", 200, [REGISTRO])

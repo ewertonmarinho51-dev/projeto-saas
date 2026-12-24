@@ -363,7 +363,8 @@ begin
     raise exception 'relatório não encontrado ou fora do escopo' using errcode = '42501';
   end if;
   if v.estado = 'revogado' then
-    raise exception 'relatório já revogado' using errcode = '55000';
+    -- PT409: o PostgREST responde 409; 55000 sairia como 500.
+    raise exception 'relatório já revogado' using errcode = 'PT409';
   end if;
   if length(v_motivo) not between 5 and 500 then
     raise exception 'motivo entre 5 e 500 caracteres' using errcode = '22023';
@@ -393,7 +394,7 @@ begin
     raise exception 'acesso não informado' using errcode = '22023';
   end if;
   if v.estado = 'revogado' then
-    raise exception 'relatório revogado não tem acesso público' using errcode = '55000';
+    raise exception 'relatório revogado não tem acesso público' using errcode = 'PT409';
   end if;
   if v.acesso_publico = p_publico then return; end if;
   update public.relatorios_emitidos set acesso_publico = p_publico where id = v.id;

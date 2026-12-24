@@ -303,9 +303,9 @@ def test_so_quem_escreve_revoga_e_revogado_e_final(banco, cenario, pesquisa):
     executar(banco, cenario["jwt_dono"], "select public.relatorio_definir_acesso(%s,true)", (rid,))
     assert executar(banco, cenario["jwt_dono"], revoga, (rid, "erro no quantitativo"))[0] is None
     assert linha(banco, a["codigo"])[1::3] == ("revogado", False)
-    assert executar(banco, cenario["jwt_admin"], revoga, (rid, "de novo não"))[0] == "55000"
+    assert executar(banco, cenario["jwt_admin"], revoga, (rid, "de novo não"))[0] == "PT409"
     assert executar(banco, cenario["jwt_dono"],
-                    "select public.relatorio_definir_acesso(%s,true)", (rid,))[0] == "55000"
+                    "select public.relatorio_definir_acesso(%s,true)", (rid,))[0] == "PT409"
     # emissão nova não mexe na revogada
     registrar(banco, cenario, pesquisa, [arquivo("outro")])
     assert linha(banco, a["codigo"])[1] == "revogado"

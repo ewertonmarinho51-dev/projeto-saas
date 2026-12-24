@@ -491,3 +491,56 @@ de sessões do usuário no Auth enquanto o lote roda.
 conferida), `apps/api/tests_rls/test_rls_sessao_lote.py` (GoTrue e PostgREST
 reais: sessão da própria conta, renovação, "Sair" não derruba, troca de senha
 derruba, fim encerra), `apps/web/e2e/cotacao-sem-navegador.spec.ts`.
+
+## ADR-013 — Verificação externa dos relatórios de preços (exceção estreita à ADR-002)
+
+**Contexto.** O relatório de preços sai do sistema em PDF, DOCX, XLSX ou ZIP e
+circula no processo. Quem o recebe (controle interno, fornecedor, tribunal)
+não tinha como saber se o arquivo é o emitido, se há versão mais nova ou se o
+órgão o invalidou. O registro da 0029 é gravado com o token do usuário e serve
+ao controle interno; não prova nada para fora.
+
+**Decisão.**
+1. Cada arquivo emitido leva um código próprio de 16 caracteres (80 bits,
+   sorteado) e um QR Code para `<site>/verificar/<código>`. Pacote: um código
+   por parte e um para o ZIP, impresso no comprovante que vai dentro dele.
+2. O registro (`relatorios_emitidos`) nasce de uma RPC que só a credencial de
+   servidor executa. Usuário autenticado lê o da própria pesquisa, revoga e
+   libera; não cria nem altera. Senão, qualquer conta forjaria um "válido".
+3. **O registro acontece na ENTREGA, e a entrega depende dele.** O worker sela
+   e deixa o arquivo no Redis, sem credencial (ADR-010); a API, ao servir o
+   download, arquiva o original no bucket privado, registra, e só então
+   responde. Falhou: 503 e nenhum arquivo. No Streamlit, o mesmo antes de
+   mostrar o botão.
+4. Credencial própria (`GOVCONECT_VERIFICACAO_KEY`, `sb_secret_`, diferente
+   das outras), presa em `ServidorDeVerificacao`: três RPCs e um bucket. O
+   worker a descarta ao subir. Com a flag ligada e sem ela, a emissão é
+   recusada antes de gerar.
+5. Consulta pública em `/publico/v1/verificacao/*`, chamada só pelo servidor do
+   site. Responde situação, órgão, tipo, datas e hashes. Não responde objeto,
+   valores, nome da pesquisa, responsável, motivo da revogação nem o código da
+   emissão mais nova. Código malformado e inexistente têm a mesma resposta;
+   falha de consulta é 503, nunca "inexistente". Limite por visitante e total.
+6. Emissão com resultado diferente (`hash_decisorio`) na mesma cotação ou em
+   revisão dela substitui as anteriores. Mesmo resultado em outro formato não.
+   Revogação é definitiva e pede motivo.
+7. Arquivo original para o público: fechado por padrão, liberado por
+   emissão pelo dono da pesquisa ou administrador, encerrado na revogação.
+8. A conferência do arquivo é no navegador (SHA-256 com `crypto.subtle`); o
+   arquivo não é enviado.
+
+**O que isto não é.** Não é assinatura digital ICP-Brasil nem certificação
+jurídica; documento e página dizem isso. O QR pode ser copiado para outro
+arquivo: só a conferência do arquivo prova o conteúdo, e a página avisa.
+
+**Riscos aceitos.** O hash prova o arquivo, não a pessoa: DOCX e XLSX abertos e
+salvos de novo deixam de conferir. Quem tem a credencial de servidor pode
+registrar emissão falsa. O limite de consultas é em memória e vale para um
+processo de API (ADR-007). Registro e original não têm prazo de descarte
+definido: é decisão do órgão.
+
+**Provas.** `tests/test_migracao_relatorios_verificacao.py`,
+`tests/test_verificacao_relatorios.py`,
+`apps/api/tests/test_verificacao_relatorios.py`,
+`apps/api/tests_rls/test_rls_verificacao.py` (Storage falso),
+`apps/web/tests/verificacao.test.ts`, `apps/web/e2e/verificacao.spec.ts`.

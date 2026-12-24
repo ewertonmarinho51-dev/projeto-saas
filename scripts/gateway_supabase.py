@@ -34,6 +34,8 @@ Devolver 200 vazio seria pior: o app acharia que autenticou.
 
 `--destino-auth http://127.0.0.1:<porta>` habilita somente o encaminhamento
 para um GoTrue REAL local. Sem essa opção o mesmo 501 continua valendo.
+`--destino-storage` faz o mesmo com `/storage/v1`; quem responde lá hoje é o
+`apps/api/tests_rls/storage_falso.py`, e o laudo tem de dizer que é falso.
 """
 
 from __future__ import annotations
@@ -47,6 +49,7 @@ from urllib.parse import urlsplit
 
 PREFIXO_REST = "/rest/v1"
 PREFIXO_AUTH = "/auth/v1"
+PREFIXO_STORAGE = "/storage/v1"
 
 # Cabeçalhos que o cliente HTTP local recalcula sozinho. Repassá-los
 # corrompe a requisição (Host errado, Content-Length em conflito com o
@@ -55,6 +58,7 @@ NAO_REPASSAR = {"host", "content-length", "connection", "accept-encoding"}
 
 DESTINO = "http://127.0.0.1:3000"
 DESTINO_AUTH: str | None = None
+DESTINO_STORAGE: str | None = None
 MAX_BODY = 24 * 1024 * 1024
 
 
@@ -102,7 +106,10 @@ class Adaptador(http.server.BaseHTTPRequestHandler):
             caminho = caminho[len(PREFIXO_AUTH):] or "/"
         elif _prefixo(caminho, PREFIXO_REST):
             caminho = caminho[len(PREFIXO_REST):] or "/"
-        elif caminho.startswith("/storage/v1") or caminho.startswith(
+        elif DESTINO_STORAGE is not None and _prefixo(caminho, PREFIXO_STORAGE):
+            destino = DESTINO_STORAGE
+            caminho = caminho[len(PREFIXO_STORAGE):] or "/"
+        elif caminho.startswith(PREFIXO_STORAGE) or caminho.startswith(
                 "/functions/v1"):
             self._responder(501, b'{"erro":"servico ausente na homologacao"}')
             return
@@ -178,15 +185,18 @@ class Servidor(socketserver.ThreadingTCPServer):
 
 
 def principal(argv: list[str] | None = None) -> int:
-    global DESTINO, DESTINO_AUTH
+    global DESTINO, DESTINO_AUTH, DESTINO_STORAGE
 
     analisador = argparse.ArgumentParser(description=__doc__)
     analisador.add_argument("--porta", type=int, default=3001)
     analisador.add_argument("--destino", default=DESTINO)
     analisador.add_argument("--destino-auth", default=None)
+    analisador.add_argument("--destino-storage", default=None)
     argumentos = analisador.parse_args(argv)
     DESTINO = destino_loopback(argumentos.destino)
     DESTINO_AUTH = destino_loopback(argumentos.destino_auth) if argumentos.destino_auth is not None else None
+    DESTINO_STORAGE = (destino_loopback(argumentos.destino_storage)
+                       if argumentos.destino_storage is not None else None)
 
     with Servidor(("127.0.0.1", argumentos.porta), Adaptador) as servidor:
         print(f"adaptador em http://127.0.0.1:{argumentos.porta} "

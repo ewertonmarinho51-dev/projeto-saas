@@ -43,7 +43,7 @@ const SEM_RESULTADO = {
     titulo: "Código não encontrado",
     variante: "error",
     texto:
-      "Nenhum relatório foi registrado com este código. Confira os 16 caracteres impressos no documento. Se estiverem certos, o documento não foi emitido pelo Gov Conect.",
+      "Nenhum relatório foi registrado com este código. Confira os 16 caracteres impressos no documento. Se estiverem certos, não há registro desta emissão: procure o órgão antes de usar o documento.",
   },
   indisponivel: {
     titulo: "Verificação indisponível",
@@ -87,7 +87,8 @@ export default async function Resultado({ params }: { params: Promise<{ codigo: 
       header={cabecalho("/verificar")}
       footer={RODAPE}
       parent={{ label: "Verificar relatório", href: "/verificar" }}
-      title={TIPO_DE_RELATORIO[r.tipo] ?? "Relatório da pesquisa de preços"}
+      eyebrow="Pesquisa de preços"
+      title={TIPO_DE_RELATORIO[r.tipo] ?? "Relatório"}
       lead={r.orgao}
     >
       <PublicSection title="Situação" narrow>

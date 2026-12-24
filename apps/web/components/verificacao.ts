@@ -1,13 +1,14 @@
 /** Rótulos e formatos da verificação de relatórios, comuns ao site e ao app. */
 import type { BadgeVariant, IconName } from "@/design-system";
 
+/** Os mesmos nomes dos botões de emissão. */
 export const TIPO_DE_RELATORIO: Record<string, string> = {
-  cotacao: "Relatório resumido da pesquisa de preços",
-  resumido: "Relatório resumido da pesquisa de preços",
-  completo: "Relatório completo da pesquisa de preços",
-  analitico: "Memória analítica da pesquisa de preços",
-  analitico_integral: "Relatório analítico integral da pesquisa de preços",
-  pacote: "Pacote de relatórios da pesquisa de preços",
+  cotacao: "Relatório de Cotação",
+  resumido: "Quadro resumido",
+  completo: "Relatório completo",
+  analitico: "Memória analítica",
+  analitico_integral: "Relatório Analítico Integral",
+  pacote: "Pacote completo",
 };
 
 export const SITUACAO: Record<string, { rotulo: string; variante: BadgeVariant; icone: IconName }> = {

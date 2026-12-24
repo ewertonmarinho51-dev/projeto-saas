@@ -1,7 +1,7 @@
 """
 O selo de verificação nos relatórios de preços e a entrega registrada.
 
-Documentos fictícios de ponta a ponta no domínio: código, QR LIDO da imagem
+Documentos fictícios de ponta a ponta no domínio: código, matriz do QR conferida na imagem
 impressa no PDF, hash do arquivo final, ordem arquivar → registrar → entregar.
 """
 

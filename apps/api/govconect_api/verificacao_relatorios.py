@@ -236,7 +236,7 @@ def rotas() -> APIRouter:
             if resposta.codigo_pg == "42501":
                 raise ErroApi(403, "FORBIDDEN", "Só quem criou a pesquisa (ou o administrador) "
                                                 "pode fazer isto.")
-            if resposta.codigo_pg == "55000":
+            if resposta.codigo_pg == "PT409":
                 raise ErroApi(409, "REPORT_REVOKED", "Este relatório já foi revogado.")
             if resposta.codigo_pg == "22023":
                 raise ErroApi(422, "VALIDATION_ERROR", "Informe um motivo de 5 a 500 caracteres.")
