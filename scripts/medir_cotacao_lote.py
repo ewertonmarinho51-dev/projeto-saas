@@ -62,26 +62,72 @@ def _chave(fonte_id: str, consulta) -> str:
 class FonteGravada:
     """Envolve uma fonte real: responde do recorte ou consulta e grava."""
 
-    def __init__(self, real, recorte: Recorte, offline: bool):
+    def __init__(self, real, recorte: Recorte, offline: bool, completar: bool = False):
         self.real, self.recorte, self.offline = real, recorte, offline
+        self.completar = completar
+        self.consultas: list[dict] = []
         self.fonte = real.fonte
         self.chamadas = 0
 
     def pesquisar(self, consulta):
         chave = _chave(self.fonte.id, consulta)
-        if chave in self.recorte.dados:
+        t0 = time.monotonic()
+        gravada = self.recorte.dados.get(chave)
+        if gravada is not None and not (self.completar and gravada.houve_falha):
             self.recorte.do_recorte += 1
-            return self.recorte.dados[chave]
+            return self._medida(gravada, t0, "recorte")
         if self.offline:
             from src.precos.fontes import ResultadoBusca
-            return ResultadoBusca(fonte=self.fonte, referencias=[],
-                                  erro="fora do recorte (modo offline)")
+            r = ResultadoBusca(fonte=self.fonte)
+            r.falhar("fora do recorte (modo offline)")
+            return self._medida(r, t0, "ausente")
         self.chamadas += 1
         self.recorte.da_rede += 1
         resultado = self.real.pesquisar(consulta)
-        if not getattr(resultado, "erro", ""):
-            self.recorte.dados[chave] = resultado      # falha não vira recorte
+        # a falha entra MARCADA: a repetição offline a reproduz e
+        # `--completar` volta a perguntar só por ela
+        if not (resultado.houve_falha and gravada is not None):
+            self.recorte.dados[chave] = resultado
+        return self._medida(resultado, t0, "rede")
+
+    def _medida(self, resultado, t0: float, origem: str):
+        self.consultas.append({"fonte": self.fonte.id, "origem": origem,
+                               "s": round(time.monotonic() - t0, 2),
+                               "refs": len(resultado.referencias),
+                               "falha": (resultado.falha or "")[:160]})
         return resultado
+
+
+_GRUPOS = (
+    ("produto diferente", ("produto diferente do item", "[barreira por atributo] ")),
+    ("atributo não provado", ("atributo essencial não informado",)),
+    ("embalagem", ("embalagem com", "quantas unidades vêm na embalagem", "[apresentação")),
+    ("unidade sem conversão", ("unidade", "conversão", "sem preço")),
+    ("abaixo do piso de semelhança", ("abaixo do piso",)),
+    ("similar sem prova", ("disponível para inclusão manual, com o comparativo",)),
+    ("preço atípico ou inválido", ("triagem", "desconsiderada", "atípic")),
+    ("CV", ("coeficiente de variação", "CV de 25%")),
+)
+
+
+def _grupo(motivos: list[str]) -> str:
+    texto = " | ".join(motivos)
+    return next((g for g, marcas in _GRUPOS if any(m in texto for m in marcas)), "outro")
+
+
+def _balanco(escolha) -> dict:
+    """Quantas referências cada regra tirou, antes do corte de gravação."""
+    fora: dict[str, int] = {}
+    vistas = set()
+    for r in [*escolha.descartadas, *escolha.retidas, *escolha.em_revisao_cv]:
+        if id(r) in vistas:
+            continue
+        vistas.add(id(r))
+        g = _grupo([str(m) for m in r.motivos])
+        fora[g] = fora.get(g, 0) + 1
+    validas = len(escolha.selecionadas) + len(escolha.excedentes) + len(escolha.em_revisao_cv)
+    return {"tecnicamente_validas": validas,
+            "descartadas": dict(sorted(fora.items(), key=lambda p: -p[1]))}
 
 
 def main() -> int:
@@ -93,6 +139,8 @@ def main() -> int:
                     help="itens por passo, ao mesmo tempo (o mesmo do worker)")
     ap.add_argument("--ligar", nargs="*", default=[],
                     help="flags a mais, além do teto e do saneamento (ex.: precos_cesta_coerente)")
+    ap.add_argument("--completar", action="store_true",
+                    help="volta à rede só pelas consultas que o recorte guarda como falha")
     ap.add_argument("--offline", action="store_true",
                     help="só o recorte: consulta ausente vira falha da fonte")
     args = ap.parse_args()
@@ -102,6 +150,7 @@ def main() -> int:
     from src import db
     from src.precos import cotacoes, estatistica
     from src.precos import repositorio as repo
+    from src.precos.cesta import NA_CESTA
     from src.precos.compras_gov import ComprasGovAdapter
     from src.precos.pncp_nacional import PNCPNacional
     from tests.conftest import ClientePrecosFalso, TabelaPrecosFalsa
@@ -131,8 +180,34 @@ def main() -> int:
     cotacoes.hoje_da_execucao = lambda: datetime.fromisoformat(lote["data_corte"]).date()
 
     recorte = Recorte(Path(args.recorte))
-    fontes = [FonteGravada(ComprasGovAdapter(), recorte, args.offline),
-              FonteGravada(PNCPNacional(), recorte, args.offline)]
+    fontes = [FonteGravada(ComprasGovAdapter(), recorte, args.offline, args.completar),
+              FonteGravada(PNCPNacional(), recorte, args.offline, args.completar)]
+    # a cesta de cada item, com o motivo de TODAS as referências (o banco só
+    # guarda uma amostra) e o tempo da seleção
+    escolhas: dict[str, dict] = {}
+    _selecionar = estatistica.selecionar_cesta
+    _barrar = estatistica.aplicar_barreira_cv
+    _ultima = threading.local()
+
+    def _selecionar_medido(*a, **k):
+        t0 = time.monotonic()
+        _ultima.cesta = _selecionar(*a, **k)
+        _ultima.s = time.monotonic() - t0
+        return _ultima.cesta
+
+    def _barrar_medido(cesta, *a, **k):
+        t0 = time.monotonic()
+        saida = _barrar(cesta, *a, **k)
+        _ultima.cv_s = time.monotonic() - t0
+        escolhas[threading.get_ident()] = {
+            **_balanco(cesta), "selecao_s": round(_ultima.s, 3),
+            "coerencia_cv_s": round(_ultima.cv_s, 3)}
+        return saida
+
+    estatistica.selecionar_cesta = _selecionar_medido
+    estatistica.aplicar_barreira_cv = _barrar_medido
+    if args.paralelo > 1:
+        ap.error("a medição por item é sequencial: use --paralelo 1")
     ctx = cotacoes.Contexto(auth_user_id="00000000-0000-4000-8000-000000000001",
                             secretaria_id=None)
     c = cotacoes.criar_cotacao(ctx, {"nome": lote["nome"], "data_base": lote["data_corte"],
@@ -149,6 +224,9 @@ def main() -> int:
     tentados: set[str] = set()
     while True:
         t0 = time.monotonic()
+        escolhas.clear()
+        for f in fontes:
+            f.consultas.clear()
         resultados, restantes = cotacoes.pesquisar_em_lote(
             ctx, cid, modo="automatico", tamanho=max(1, args.paralelo), item_ids=ids,
             ja_tentados=tentados, fontes=fontes,
@@ -156,7 +234,7 @@ def main() -> int:
         for r in resultados:
             item = repo.obter_item(r.item_id)
             refs = repo.listar_referencias(r.item_id)
-            cesta = [l for l in refs if l["status"] == "selected"]
+            cesta = [l for l in refs if l["status"] in NA_CESTA]
             pronto = cotacoes.proposta_apta(item) and r.desfecho == "pronto_para_revisao"
             if pronto and primeira is None:
                 primeira = round(time.monotonic() - inicio, 1)
@@ -167,16 +245,27 @@ def main() -> int:
                 "pronto": pronto, "preco": item.get("preco_estimado"),
                 "na_cesta": len(cesta), "elegiveis": r.elegiveis, "brutas": r.brutas,
                 "cv": barreira.get("cv_exibicao"), "segundos": round(time.monotonic() - t0, 1),
+                "unicas": r.unicas,
+                **(next(iter(escolhas.values()), None) or {
+                    "tecnicamente_validas": 0, "descartadas": {},
+                    "selecao_s": 0, "coerencia_cv_s": 0}),
+                "coleta_s": r.coleta_s, "total_s": round(r.duracao_s, 2),
+                "consultas": [c for f in fontes for c in f.consultas],
+                "falhas_por_fonte": {k: 1 for k, v in (r.desfechos or {}).items()
+                                     if v == "failure"},
+                "embalagem": getattr(r, "embalagem", None) or {},
+                "extras": r.motivos_extras,
                 "ocorrencias": [str(o)[:160] for o in (r.ocorrencias or [])][:6],
                 "cesta": [{"fonte": l["fonte_id"], "id": l["id_externo"],
-                           "descricao": l["descricao_original"][:120],
+                           "descricao": " ".join(l["descricao_original"].split())[:600],
                            "unidade": l["unidade_original"],
                            "valor": l["valor_unitario_normalizado"],
                            "link": l.get("referencia_externa") or ""} for l in cesta],
                 "fora": [{"descricao": l["descricao_original"][:90], "status": l["status"],
+                          "grupo": _grupo([str(m) for m in l.get("motivos") or []]),
                           "valor": l["valor_unitario_normalizado"],
                           "motivo": (l.get("motivos") or [""])[0][:160]}
-                         for l in refs if l["status"] != "selected"][:12],
+                         for l in refs if l["status"] not in NA_CESTA][:12],
             })
         if restantes == 0 or not resultados:
             break
@@ -195,8 +284,12 @@ def main() -> int:
         "prontos": prontos, "taxa": round(prontos / max(1, len(lote["itens"])), 3),
         "desfechos": desfechos, "primeira_proposta_s": primeira,
         "paralelo": args.paralelo, "flags": sorted(ligadas),
-        "falhas_de_fonte": sum(1 for l in linhas for o in l["ocorrencias"]
-                               if "HTTP" in o or "não respondeu" in o),
+        "falhas_de_fonte": {f.fonte.id: sum(1 for l in linhas for c in l["consultas"]
+                                           if c["falha"] and c["fonte"] == f.fonte.id)
+                            for f in fontes},
+        "itens_com_falha": sum(1 for l in linhas if any(c["falha"] for c in l["consultas"])),
+        "tempos": {k: round(sum(l[k] for l in linhas), 1) for k in
+                   ("coleta_s", "selecao_s", "coerencia_cv_s", "total_s")},
         "http_429": sum(1 for l in linhas for o in l["ocorrencias"] if "429" in o),
         "duracao_s": round(time.monotonic() - inicio, 1),
         "chamadas_rede": {f.fonte.id: f.chamadas for f in fontes},
