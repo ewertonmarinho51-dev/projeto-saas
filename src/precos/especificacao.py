@@ -477,7 +477,9 @@ def _numero(item: str, nome: str, ref: str) -> Achado | None:
 # ---------------------------------------------------------------------------
 # Contagem que define o produto: folhas, divisórias, envelopes, matérias
 # ---------------------------------------------------------------------------
-_N = r"(?<![\d.,/])(\d{1,4})(?:\s*/\s*(\d{1,4}))?\s*(?:\([^)]{1,25}\)\s*)?"
+# "P/100 FOLHAS", "C/100 ENVS": a barra depois de LETRA é abreviação; depois
+# de número é fração ou alternativa ("45/50"), que o segundo grupo já lê
+_N = r"(?:(?<![\d.,/])|(?<=[A-Z]/))(\d{1,4})(?:\s*/\s*(\d{1,4}))?\s*(?:\([^)]{1,25}\)\s*)?"
 _CONTAGENS = {
     "folhas": (_N + r"(?:FOLHAS?|FLS?|FL)(?![A-Z])",
                r"(?:QUANTIDADE FOLHAS|CAPACIDADE(?: PERFURACAO)?)\s*:?\s*(\d{1,4})(?:/(\d{1,4}))?"),
@@ -505,6 +507,11 @@ _POR_EXTENSO = re.compile(
     rf"\b({'|'.join(_EXTENSO)})(?=\s+(?:FIOS|MATERIAS|DIVISORIAS|DIVISOES|BOLSOS))")
 
 
+def le_folhas(nome: str) -> bool:
+    """`_contagem` consegue ler a quantidade de folhas neste nome de item?"""
+    return bool(re.search(_CONTAGENS["folhas"][0], _DE_EMBALAGEM.sub(" ", nome)))
+
+
 def _contagem(item: str, nome: str, ref: str) -> Achado | None:
     if singular(_cabeca(nome)) in ("PAPEL", "BLOCO", "RESMA"):
         return None
@@ -512,9 +519,12 @@ def _contagem(item: str, nome: str, ref: str) -> Achado | None:
     ref = _POR_EXTENSO.sub(lambda m: _EXTENSO[m.group(1)], ref)
     ref = _FAIXA_DE_FOLHAS.sub(lambda m: m.group(1) or m.group(2), ref)
     ref = re.sub(r"\bCAPACIDADE\s*:?\s*ATE\s+(?=\d)", "CAPACIDADE: ", ref)
+    conferidos: set[int] = set()
     for rotulo, (livre, campo) in _CONTAGENS.items():
         pedidos = {int(n) for par in re.findall(livre, limpo) for n in par if n}
-        if not pedidos:
+        # "100 FOLHAS" também casa em "envelopes": já conferido, não se pede de
+        # novo com outro nome (o perfurador "capacidade: 100" caía aqui)
+        if not pedidos - conferidos:
             continue
         da_ref = {int(n) for padrao in (livre, campo) if padrao
                   for par in re.findall(padrao, ref) for n in par if n}
@@ -526,6 +536,7 @@ def _contagem(item: str, nome: str, ref: str) -> Achado | None:
             return (CONTRADIZ, rotulo,
                     f"{'/'.join(str(n) for n in sorted(da_ref))} {rotulo} na fonte; "
                     f"o item pede {pedido}")
+        conferidos |= pedidos
     return None
 
 

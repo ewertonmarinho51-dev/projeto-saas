@@ -90,10 +90,17 @@ _FOLHA_E_ATRIBUTO = frozenset({
 
 
 def _folha_e_atributo(pedido: str) -> bool:
+    """Só dispensa a conferência daqui quando a de lá acontece: a contagem
+    lê o NOME do item. Capacidade escrita só na especificação continua
+    conferida aqui, como sempre foi (24/12/2026: perfurador de 20 folhas
+    concorria ao item de 100). No espiral quem define é o diâmetro, e o
+    pacote tem conferência própria (`estatistica._barreira_de_conteudo`)."""
     from . import especificacao
 
-    return especificacao.singular(especificacao._cabeca(
-        especificacao.nome_do_item(_norm(pedido)))) in _FOLHA_E_ATRIBUTO
+    nome = especificacao.nome_do_item(_norm(pedido))
+    produto = especificacao.singular(especificacao._cabeca(nome))
+    return produto in _FOLHA_E_ATRIBUTO and (
+        produto == "ESPIRAL" or especificacao.le_folhas(nome))
 
 
 def conteudo_do_texto(texto: str | None, *, folhas: bool = True) -> Conteudo | None:

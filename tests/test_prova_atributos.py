@@ -67,6 +67,45 @@ def test_folhas_do_produto_nao_sao_conteudo_da_embalagem(pedido):
                                 capacidade=None, politica=None) is None
 
 
+# Medido em 24/12/2026: sem a flag, `apresentacao` deixou de conferir folhas
+# nestes produtos, e a barreira não lia "P/100 FOLHAS" (barra antes do
+# número). Perfurador de 20 folhas
+# concorria ao item de 100 e puxava a mediana para R$ 30.
+@pytest.mark.parametrize("item", [
+    "PERFURADOR DE PAPEL 2 FUROS P/100 FOLHAS ESPECIFICAÇÃO: FERRO FUNDIDO",
+    "PERFURADOR DE PAPEL 2 FUROS C/100 FLS",
+])
+@pytest.mark.parametrize("ref, esperado", [
+    ("PERFURADOR DE PAPEL MÉDIO: 2 FUROS, EM FERRO FUNDIDO, 20 FOLHAS", "contradiz"),
+    ("Perfurador Papel material: metal, capacidade perfuração: 22, quantidade furos: 2", "contradiz"),
+    ("Perfurador de papel P/20 folhas", "contradiz"),
+    ("Perfurador de papel de metal", "ausente"),
+    ("Perfurador Papel material: ferro fundido, capacidade perfuração: 100", None),
+    ("Perfurador de papel P/100 folhas", None),
+])
+def test_capacidade_em_folhas_e_conferida_sem_a_flag(item, ref, esperado):
+    achado = atributos.conflito(item, ref)
+    assert (achado and (achado.tipo, achado.atributo)) == (esperado and (esperado, "folhas"))
+
+
+@pytest.mark.parametrize("item, fonte", [
+    # a capacidade só está na especificação: a contagem lê o nome, então a
+    # conferência da apresentação não pode ser dispensada
+    ("PERFURADOR DE PAPEL ESPECIFICAÇÃO: METÁLICO, PARA 100 FOLHAS",
+     "PERFURADOR DE PAPEL PARA 20 FOLHAS"),
+    ("LIVRO ATA ESPECIFICAÇÃO: CAPA DURA, COM 200 FOLHAS", "LIVRO ATA COM 50 FOLHAS"),
+])
+def test_folhas_so_na_especificacao_continuam_conferidas(item, fonte):
+    d = apresentacao.avaliar(pedido=item, descricao_fonte=fonte, capacidade=None, politica=None)
+    assert d is not None and d.decisao == apresentacao.REVISAO
+
+
+def test_folhas_do_espiral_na_especificacao_nao_viram_conteudo_do_pacote():
+    assert apresentacao.avaliar(
+        pedido=ESPIRAL + " ESPECIFICAÇÃO: PARA 85 FOLHAS",
+        descricao_fonte="ESPIRAL PARA ENCADERNAÇÃO 14MM", capacidade=None, politica=None) is None
+
+
 def test_papel_em_pacote_continua_exigindo_o_conteudo():
     d = apresentacao.avaliar(pedido="PAPEL SULFITE A4 PACOTE COM 500 FOLHAS",
                              descricao_fonte="PAPEL A4", capacidade=None, politica=None)
