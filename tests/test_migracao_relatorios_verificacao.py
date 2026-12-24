@@ -213,7 +213,9 @@ def test_revisao_da_cotacao_continua_a_numeracao_e_substitui(banco, cenario, pes
 def test_emissoes_simultaneas_nao_repetem_numero(banco, cenario, pesquisa):
     import psycopg
 
-    dsn = banco.info.dsn
+    # `info.dsn` omite a senha de propósito: sem ela, só passa onde o banco
+    # não a exige.
+    dsn = psycopg.conninfo.make_conninfo(banco.info.dsn, password=banco.info.password or None)
     erros = []
 
     def emitir():
