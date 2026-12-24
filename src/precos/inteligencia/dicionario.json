@@ -1,0 +1,1317 @@
+{
+ "versao": "2026-12-24.1",
+ "fonte": "scripts/bench_inteligencia (recorte do índice do PNCP, 01/03 a 22/12/2026) e scripts/bench_indice",
+ "entradas": [
+  {
+   "id": "colchete",
+   "categoria": "expediente",
+   "formas": [
+    "COLCHETE BAILARINA",
+    "COLCHETE LATONADO",
+    "COLCHETE FIXACAO"
+   ],
+   "nota": "colchete de fixar processos; o de PRESSÃO é aviamento de roupa e não entra",
+   "evidencias": {
+    "COLCHETE LATONADO": {
+     "linhas": 33,
+     "trechos": [
+      "COLCHETE BAILARINA LATONADO N.06,144 UNIDADES",
+      "COLCHETE BAILARINA LATONADO Nº 15 CX C/ 72 UND.",
+      "Colchete latonado, n 08, metal, tipo bailarina, caixa contendo 72 Unidades"
+     ]
+    },
+    "COLCHETE FIXACAO": {
+     "linhas": 10,
+     "trechos": [
+      "COLCHETE FIXAÇAO, MATERIAL CHAPA AÇO, TRATAMENTO SUPERFICIAL LATONADO, REFERÊNCIA NO 12, TIPO BAILARINA",
+      "COLCHETE FIXAÇÃO, MATERIAL AÇO, TRATAMENTO SUPERFICIAL LATONADO, TAMANHO Nº 10 \"BAILARINA\" CX C/ 72 UNID",
+      "COLCHETE FIXAÇÃO, MATERIAL: CHAPA AÇO , TRATAMENTO SUPERFICIAL: LATONADO , REFERÊNCIA: Nº 12 , TIPO: BAILARINA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "bloco_autoadesivo",
+   "categoria": "expediente",
+   "formas": [
+    "BLOCO AUTOADESIVO",
+    "BLOCO POST-IT",
+    "BLOCO RECADO AUTOADESIVO",
+    "ANOTE E COLE"
+   ],
+   "nota": "",
+   "evidencias": {
+    "BLOCO POST-IT": {
+     "linhas": 34,
+     "trechos": [
+      "Bloco autoadesivo, post-it 76x76 colorido, com 450 folhas;",
+      "Bloco autoadesivo tipo Post-it, 76x76mm - pacotes com 400 folhas",
+      "BLOCO ADESIVO (POST-IT), MEDINDO 38 MM X 50 MM, AUTOADESIVO, PARA ANOTAÇÕES."
+     ]
+    },
+    "BLOCO RECADO AUTOADESIVO": {
+     "linhas": 66,
+     "trechos": [
+      "BLOCO PARA RECADOS AUTOADESIVO - NAS",
+      "LOTE 01 - BLOCO DE PAPEL AUTOADESIVO PARA RECADOS,",
+      "BLOCO AUTOADESIVO PARA RECADOS - MEDIDAS: 76 X 76 MM;"
+     ]
+    },
+    "ANOTE E COLE": {
+     "linhas": 6,
+     "trechos": [
+      "ANOTE E COLE AUTOADESIVO (BLOCO ADESIVO) CORES NEON PCT C/ 4 BLOCOS DE 100 FOLHAS CADA 38X51MM",
+      "ANOTE E COLE, AUTOADESIVO. BLOCO COM 5 CORES NEON (20 FOLHAS DE CADA COR - 100 FOLHAS AO TOTAL) 76X102 MM",
+      "bloco de recados anote e cole (recados autoadesivos) com 100 folhas, cor amarela, dimensões: 76 mm x 102 mm"
+     ]
+    }
+   }
+  },
+  {
+   "id": "marca_texto",
+   "categoria": "expediente",
+   "formas": [
+    "MARCA TEXTO",
+    "CANETA MARCA TEXTO",
+    "DESTACA TEXTO",
+    "MARCADOR TEXTO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "CANETA MARCA TEXTO": {
+     "linhas": 95,
+     "trechos": [
+      "Caneta Marca-Texto",
+      "caneta marca-texto",
+      "CANETA MARCA TEXTO - AMARELA"
+     ]
+    },
+    "DESTACA TEXTO": {
+     "linhas": 1,
+     "trechos": [
+      "Caneta Marca-Texto material: plástico, tipo ponta: chanfrada, cor: fluorescente / diversas Caneta tipo destaca texto, material plástico, tipo ponta 01 a 04 mm f"
+     ]
+    },
+    "MARCADOR TEXTO": {
+     "linhas": 2,
+     "trechos": [
+      "caneta marca-texto material: plastico, tipo ponta: chanfrada, cor: fluorescente / diversas pincel marcador de texto, cor azul, ponta chanfrada, validade de 18 m",
+      "Caneta Marca-Texto características adicionais: traço 4 mm, cor: fluorescente amarela, material: plástico, tipo ponta: chanfrada CANETA MARCADOR DE TEXTO AMARELA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "pincel_quadro_branco",
+   "categoria": "expediente",
+   "formas": [
+    "PINCEL QUADRO BRANCO",
+    "MARCADOR QUADRO BRANCO",
+    "CANETA QUADRO BRANCO",
+    "PINCEL QUADRO MAGNETICO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "MARCADOR QUADRO BRANCO": {
+     "linhas": 39,
+     "trechos": [
+      "PINCEL MARCADOR DE QUADRO BRANCO-",
+      "PINCEL MARCADOR P/ QUADRO BRANCO - COR AZUL",
+      "Tinta para pincel marcador de quadro branco 500 ml"
+     ]
+    },
+    "CANETA QUADRO BRANCO": {
+     "linhas": 4,
+     "trechos": [
+      "CANETA/PINCEL MARCADOR PARA QUADRO BRANCO, COR PRETO.",
+      "Caneta, marcador (pincel) para quadro branco, não recarregável, tinta de cor preta.",
+      "Caneta, marcador (pincel) para quadro branco, não recarregável, tinta de cor verde."
+     ]
+    },
+    "PINCEL QUADRO MAGNETICO": {
+     "linhas": 66,
+     "trechos": [
+      "Pincel Quadro Branco / Magnético",
+      "Pincel quadro branco , magnético",
+      "pincel quadro branco , magnetico"
+     ]
+    }
+   }
+  },
+  {
+   "id": "pincel_atomico",
+   "categoria": "expediente",
+   "formas": [
+    "PINCEL ATOMICO",
+    "CANETAO",
+    "MARCADOR PERMANENTE"
+   ],
+   "nota": "",
+   "evidencias": {
+    "CANETAO": {
+     "linhas": 1,
+     "trechos": [
+      "Canetão/pincel atômico marcador na cor vermelha"
+     ]
+    },
+    "MARCADOR PERMANENTE": {
+     "linhas": 13,
+     "trechos": [
+      "Caneta marcador permanente/pincel atômico, COR AZUL, traço fino 2mm",
+      "Caneta marcador permanente/pincel atômico, COR PRETA, traço fino 2mm, ponta chanfrada.",
+      "Caneta marcador permanente/pincel atômico, COR AZUL, traço grosso 5mm, ponta chanfrada."
+     ]
+    }
+   }
+  },
+  {
+   "id": "pouch",
+   "categoria": "expediente",
+   "formas": [
+    "POUCH PLASTIFICACAO",
+    "PLASTICO PLASTIFICACAO",
+    "POLASEAL PLASTIFICACAO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PLASTICO PLASTIFICACAO": {
+     "linhas": 20,
+     "trechos": [
+      "PLASTICO PARA PLASTIFICACAO POLASEAL POUCH FILM A4",
+      "PLASTICO PLASTIFICACAO POUCH FILM A3 303X426MM 125 MICRAS",
+      "PLASTICO PLASTIFICACAO POUCH FILM A4 205X307MM 125 MICRAS"
+     ]
+    },
+    "POLASEAL PLASTIFICACAO": {
+     "linhas": 8,
+     "trechos": [
+      "PLASTICO PARA PLASTIFICACAO POLASEAL POUCH FILM A4",
+      "LAMINA POUCH FILM - PLASTICO PARA PLASTIFICAÇÃO POLASEAL 220*307*0,05MM, PACOTE COM 100UNID",
+      "Polaseal A4 200 unidades Plástico para Plastificação similar/equivalente Pouch Film 0,05 – 125 micras"
+     ]
+    }
+   }
+  },
+  {
+   "id": "contact",
+   "categoria": "expediente",
+   "formas": [
+    "PAPEL CONTACT",
+    "PAPEL AUTOADESIVO PLASTICO",
+    "PLASTICO AUTOADESIVO",
+    "PLASTICO ADESIVO CONTACT"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PAPEL AUTOADESIVO PLASTICO": {
+     "linhas": 45,
+     "trechos": [
+      "PAPEL AUTO-ADESIVO, MATERIAL: PLÁSTICO , TIPO: CONTACT , COR: INCOLOR , LARGURA: 450 MM, ACABAMENTO SUPERFICIAL: BRILHANTE",
+      "Papel Auto-Adesivo características adicionais: tipo/contact, comprimento: 25, cor: transparente, largura: 40, material: plástico",
+      "Papel Auto-Adesivo material: plástico, cor: transparente, comprimento: 25, largura: 40, características adicionais: tipo/contact"
+     ]
+    },
+    "PLASTICO AUTOADESIVO": {
+     "linhas": 45,
+     "trechos": [
+      "PAPEL AUTO-ADESIVO, MATERIAL: PLÁSTICO , TIPO: CONTACT , COR: INCOLOR , LARGURA: 450 MM, ACABAMENTO SUPERFICIAL: BRILHANTE",
+      "Papel Auto-Adesivo características adicionais: tipo/contact, comprimento: 25, cor: transparente, largura: 40, material: plástico",
+      "Papel Auto-Adesivo material: plástico, cor: transparente, comprimento: 25, largura: 40, características adicionais: tipo/contact"
+     ]
+    },
+    "PLASTICO ADESIVO CONTACT": {
+     "linhas": 10,
+     "trechos": [
+      "Papel plastico adesivo contact cristal transparente 45cm x 2m.",
+      "PAPEL CONTACT PLASTICO ADESIVO TIPO CRISTAL TRANSPARENTE LARG 45CM COMP 10M",
+      "PAPEL PLASTICO ADESIVO TRANSPARENTE - PAPEL PLÁSTICO ADESIVO TRANSPARENTE - TIPO CONTACT ROLO COM 25 METROS."
+     ]
+    }
+   }
+  },
+  {
+   "id": "prendedor_papel",
+   "categoria": "expediente",
+   "formas": [
+    "PRENDEDOR GRAMPOMOL",
+    "GRAMPOMOL PAPEL"
+   ],
+   "nota": "grampomol é o prendedor de mola; não se confunde com o binder",
+   "evidencias": {
+    "GRAMPOMOL PAPEL": {
+     "linhas": 17,
+     "trechos": [
+      "PRENDEDOR DE PAPEL - EM ACO, GRAMPOMOL 41MM",
+      "PRENDEDOR DE PAPEL - EM ACO, GRAMPOMOL 51MM",
+      "Prendedor de papel tipo grampomol 25mm, (caixa com 12 unidades)."
+     ]
+    }
+   }
+  },
+  {
+   "id": "binder",
+   "categoria": "expediente",
+   "formas": [
+    "PRENDEDOR BINDER",
+    "CLIPS BINDER",
+    "PRENDEDOR PAPEL BINDER"
+   ],
+   "nota": "",
+   "evidencias": {
+    "CLIPS BINDER": {
+     "linhas": 4,
+     "trechos": [
+      "PRENDEDOR BINDER CLIPS 32 MM",
+      "PRENDEDOR DE PAPEL EM METAL BINDER CLIPS 51MM, CAIXA COM 12 UNIDADES",
+      "Binder clips 19 mm - prendedor de papel tipo binder clip 19 mm. Caixa com 40 unid."
+     ]
+    },
+    "PRENDEDOR PAPEL BINDER": {
+     "linhas": 25,
+     "trechos": [
+      "PRENDEDOR DE PAPEL BINDER 32mm",
+      "PRENDEDOR DE PAPEL TIPO BINDER Nº41 – 12X1",
+      "Prendedor de papel 32mm (tipo binder clip)"
+     ]
+    }
+   }
+  },
+  {
+   "id": "eva",
+   "categoria": "expediente",
+   "formas": [
+    "EVA",
+    "PAPEL EMBORRACHADO EVA",
+    "ETILENO VINIL ACETATO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PAPEL EMBORRACHADO EVA": {
+     "linhas": 29,
+     "trechos": [
+      "Papel Emborrachado material: borracha eva, largura: 1,20, espessura: 2, cor: azul",
+      "Papel Emborrachado material: borracha eva, largura: 1,20, espessura: 2, cor: rosa",
+      "papel emborrachado cor: azul, espessura: 2, largura: 1,20, material: borracha eva"
+     ]
+    },
+    "ETILENO VINIL ACETATO": {
+     "linhas": 6,
+     "trechos": [
+      "Etileno-Vinil-Acetato - tamanho: de 40 cm x 48 cm, com espessuras de 2 mm - EVA - cor ROSA",
+      "Etileno-Vinil-Acetato - tamanho: de 40 cm x 48 cm, com espessuras de 2 mm - EVA - cor AZUL CLARO",
+      "Etileno-Vinil-Acetato - tamanho: de 40 cm x 48 cm, com espessuras de 2 mm - EVA - cor PINK com GLITTER"
+     ]
+    }
+   }
+  },
+  {
+   "id": "sulfite",
+   "categoria": "expediente",
+   "formas": [
+    "PAPEL SULFITE",
+    "PAPEL IMPRESSAO SULFITE",
+    "PAPEL APERGAMINHADO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PAPEL IMPRESSAO SULFITE": {
+     "linhas": 50,
+     "trechos": [
+      "especificacao: impressao 1x0, papel sulfite branco, 90g, tamanho 240mm x 340mm",
+      "especificacao: impressao 1x0, papel sulfite branco, 90g, tamanho 420mm x 297mm.",
+      "IMPRESSÃO PERSONALIZADA EM PAPEL SULFITE 75G PRETO E BRANCO IMPRESSÃO PERSONALIZADA E XEROX"
+     ]
+    },
+    "PAPEL APERGAMINHADO": {
+     "linhas": 25,
+     "trechos": [
+      "Papel Para Impressão Formatado tipo: sulfite/apergaminhado/ofício, tamanho (c x l): 297 x 210, gramatura: 75, cor: branco",
+      "papel para impressao formatado tipo: sulfite/apergaminhado/oficio, tamanho (c x l): 297 x 210, gramatura: 75, cor: branco",
+      "papel para impressao formatado tipo: sulfite/apergaminhado/oficio, tamanho (c x l): 297 x 210, gramatura: 90, cor: branco"
+     ]
+    }
+   }
+  },
+  {
+   "id": "papel_madeira",
+   "categoria": "expediente",
+   "formas": [
+    "PAPEL MADEIRA",
+    "PAPEL MADEIRA KRAFT"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PAPEL MADEIRA KRAFT": {
+     "linhas": 4,
+     "trechos": [
+      "PAPEL MADEIRA KRAFT 80G 120CMX150M",
+      "PAPEL KRAFT A4 MADEIRA 180G OFF PAPER 50 FOLHAS",
+      "PAPEL MADEIRA TIPO KRAFT PARDO MATERIAL: EM CELULOSE, GRAMATURA: 80G/M2, DIMENSÕES: 60CM X 130M; ROLO MEDINDO 130 METROS."
+     ]
+    }
+   }
+  },
+  {
+   "id": "pasta_az",
+   "categoria": "expediente",
+   "formas": [
+    "PASTA AZ",
+    "PASTA REGISTRADORA"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PASTA REGISTRADORA": {
+     "linhas": 23,
+     "trechos": [
+      "PASTA AZ LOMBO ESTREIO REGISTRADORA OFÍCIO PRETA CORES DIVERSAS",
+      "Pasta Arquivo material: pvc, tipo: registradora az, largura: 285, altura: 350, lombada: 50",
+      "PASTA REGISTRADORA AZ OFÍCIO LOMBO LARGO - DIMENSÕES: 34,5 CM X 28,5 CM X 8 CM - CAIXA 20X1"
+     ]
+    }
+   }
+  },
+  {
+   "id": "pilha_aaa",
+   "categoria": "expediente",
+   "formas": [
+    "PILHA AAA",
+    "PILHA PALITO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PILHA PALITO": {
+     "linhas": 47,
+     "trechos": [
+      "PILHA PALITO (AAA)",
+      "Pilha tamanho: palito, tipo: comum, modelo: aaa",
+      "pilha tamanho: palito, tipo: comum, modelo: aaa"
+     ]
+    }
+   }
+  },
+  {
+   "id": "pilha_aa",
+   "categoria": "expediente",
+   "formas": [
+    "PILHA AA",
+    "PILHA PEQUENA"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PILHA PEQUENA": {
+     "linhas": 77,
+     "trechos": [
+      "PILHA PEQUENA TIPO AA",
+      "PILHA ALCALINA PEQUENA AA",
+      "Pilha alcalina 1 5 V AA pequena"
+     ]
+    }
+   }
+  },
+  {
+   "id": "massa_modelar",
+   "categoria": "expediente",
+   "formas": [
+    "MASSA MODELAR",
+    "MASSINHA MODELAR"
+   ],
+   "nota": "",
+   "evidencias": {
+    "MASSINHA MODELAR": {
+     "linhas": 5,
+     "trechos": [
+      "17620-MASSA DE MODELAR 12 CORES - 180G SOFT INFANTIL ESCOLAR MASSINHA ATOXICA",
+      "MASSINHA DE MODELAR 12 CORES NÃO TÓXICA - Massa De Modelar; Estojo Com 12 Unidades Em Cores Variadas, Com 90g, Super Macia, Não Esfarela, Não Gruda, Não Mancha ",
+      "Massinha - massa de modelar 12 Cores. Composta por água, carboidrato de cereais e cloreto de sódio. É lavável, facilitando a limpeza após uso. Segura e não tóxi"
+     ]
+    }
+   }
+  },
+  {
+   "id": "perfurador",
+   "categoria": "expediente",
+   "formas": [
+    "PERFURADOR PAPEL",
+    "FURADOR PAPEL"
+   ],
+   "nota": "",
+   "evidencias": {
+    "FURADOR PAPEL": {
+     "linhas": 11,
+     "trechos": [
+      "PERFURADOR FURADOR DE PAPEL EM METAL",
+      "PERFURADOR/FURADOR ARTESANAL PARA PAPEL E EVA – 25MM",
+      "Alicate furador perfurador de 1 furo papel escritorio"
+     ]
+    }
+   }
+  },
+  {
+   "id": "envelope_ouro",
+   "categoria": "expediente",
+   "formas": [
+    "ENVELOPE OURO",
+    "ENVELOPE AMARELO",
+    "ENVELOPE KRAFT OURO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "ENVELOPE AMARELO": {
+     "linhas": 19,
+     "trechos": [
+      "ENVELOPE A4 AMARELO OURO, 229X324MM.",
+      "ENVELOPE DE PAPEL AMARELO OURO MEDINDO 24X34CM",
+      "ENVELOPE KRAFT MEDIO SEM TIMBRE 176X250MM amarelo ouro"
+     ]
+    },
+    "ENVELOPE KRAFT OURO": {
+     "linhas": 82,
+     "trechos": [
+      "ENVELOPE KRAFT OURO 200X280 CAIXA/100",
+      "ENVELOPE SACO KRAFT OURO (TAMANHO A5)",
+      "ENVELOPE N36 MATERIAL PAPEL KRAFT OURO."
+     ]
+    }
+   }
+  },
+  {
+   "id": "elastico_latex",
+   "categoria": "expediente",
+   "formas": [
+    "ELASTICO LATEX",
+    "ATILHO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "ATILHO": {
+     "linhas": 1,
+     "trechos": [
+      "Elástico de látex (atilho) n 18. Unidade de Medida: Pacote de 100g Especificações Técnicas: Composição: Confeccionado em látex (borracha natural) de alta pureza"
+     ]
+    }
+   }
+  },
+  {
+   "id": "papel_parana",
+   "categoria": "expediente",
+   "formas": [
+    "PAPEL PARANA",
+    "PAPELAO PARANA"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PAPELAO PARANA": {
+     "linhas": 26,
+     "trechos": [
+      "Papel Paraná (estilo papelão).",
+      "PAPEL PAPELÃO PARANÁ 1,9 HOLLER A3 42X29,7",
+      "PAPEL PARANA PAPELAO N 80, 100X80 640 G AMARELO"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cola_branca",
+   "categoria": "expediente",
+   "formas": [
+    "COLA BRANCA",
+    "COLA PVA"
+   ],
+   "nota": "",
+   "evidencias": {
+    "COLA PVA": {
+     "linhas": 33,
+     "trechos": [
+      "COLA PVA - KG <p>COLA BRANCA BASE PVA</p>",
+      "LOTE VIII – TINTAS, SOLVENTES E IMPERMEABILIZANTES - COLA BRANCA PVA 1 KG",
+      "COLA BRANCA A BASE DE POLI ACETATO DE VINILA (PVA) EM DISPERSÃO AQUOSA. EMBALAGEM DE 01 LITRO."
+     ]
+    }
+   }
+  },
+  {
+   "id": "caderno_espiral",
+   "categoria": "expediente",
+   "formas": [
+    "CADERNO ESPIRAL",
+    "CADERNO ARAME"
+   ],
+   "nota": "",
+   "evidencias": {
+    "CADERNO ARAME": {
+     "linhas": 3,
+     "trechos": [
+      "(3526984) - CADERNO - TIPO ESPIRAL,ESPIRAL EM ARAME GALVANIZADO,MEDINDO 222,50X275,00MM,CAPA DURA,COM 250G/M2,FOLHA PAUTADA,COM 100 FOLHAS,DE 56G/M2",
+      "CADERNO - TIPO UNIVERSITARIO,ESPIRAL EM ARAME REVESTIDO EM NYLON,MEDINDO 200,00X275,00MM,CAPA DURA,COM 750G/M2,FOLHA PAUTADA,COM 240 FOLHAS,DE 56G/M2, CAPA DISC",
+      "Caderno de desenho espiral arame galvanizado com 48 folhas Caderno de desenho espiral – 48 folhas, formato aproximado A4, folhas brancas, lisas e sem pauta, cap"
+     ]
+    }
+   }
+  },
+  {
+   "id": "corretivo",
+   "categoria": "expediente",
+   "formas": [
+    "CORRETIVO LIQUIDO",
+    "CORRETIVO BASE AGUA"
+   ],
+   "nota": "",
+   "evidencias": {
+    "CORRETIVO BASE AGUA": {
+     "linhas": 12,
+     "trechos": [
+      "corretivo liquido material: base d'agua - secagem rapida, apresentacao: frasco, volume: 18",
+      "corretivo liquido material: base d'agua - secagem rapida, caracteristicas adicionais: atoxico, lavavel, inodoro",
+      "Corretivo Líquido material: base d'água - secagem rápida, apresentação: frasco, aplicação: papel comum, volume: 18"
+     ]
+    }
+   }
+  },
+  {
+   "id": "protocolo",
+   "categoria": "expediente",
+   "formas": [
+    "LIVRO PROTOCOLO",
+    "LIVRO PROTOCOLO CORRESPONDENCIA"
+   ],
+   "nota": "",
+   "evidencias": {
+    "LIVRO PROTOCOLO CORRESPONDENCIA": {
+     "linhas": 36,
+     "trechos": [
+      "LIVRO PROTOCOLO DE CORRESPONDENCIA",
+      "LIVRO DE PROTOCOLO DE CORRESPONDÊNCIA",
+      "LIVRO PROTOCOLO CORRESPONDENCIA CAPA DURA 100FLS"
+     ]
+    }
+   }
+  },
+  {
+   "id": "quadro_aviso",
+   "categoria": "expediente",
+   "formas": [
+    "QUADRO AVISO",
+    "QUADRO MURAL"
+   ],
+   "nota": "",
+   "evidencias": {
+    "QUADRO MURAL": {
+     "linhas": 4,
+     "trechos": [
+      "QUADRO EM CORTIÇA - MURAL DE AVISO 60X90",
+      "Percevejo. Especificação: preguinho de cabeça chata, material em aço niquelado, ideal para fixar papel em quadro de aviso/ mural/ (quadro de cortiça), caixa con",
+      "QUADRO DE AVISOS, ESPECIFICAÇÕES: QUADRO DE AVISO 90X60 FELTRO MURAL CARDBOARD (ESPESSURA 6MM); REVESTIDO NUM LADO COM FELTRO ACRÍLICO E DO OUTRO LADO COM CORTI"
+     ]
+    }
+   }
+  },
+  {
+   "id": "intertravado",
+   "categoria": "construcao",
+   "formas": [
+    "PISO INTERTRAVADO",
+    "BLOQUETE",
+    "BLOCO INTERTRAVADO",
+    "PAVER"
+   ],
+   "nota": "",
+   "evidencias": {
+    "BLOQUETE": {
+     "linhas": 134,
+     "trechos": [
+      "BLOQUETE/PISO INTERTRAVADO .",
+      "BLOQUETE/PISO INTERTRAVADO DE CONCRETO",
+      "BLOQUETE/PISO INTERTRAVADO DE CONCRETO:"
+     ]
+    },
+    "BLOCO INTERTRAVADO": {
+     "linhas": 10,
+     "trechos": [
+      "PISO INTERTRAVADO, BLOCO RETANGULAR DE 20X10 CM, ESPESSURA DE 6CM, TÁTIL E DIRECIONAL, COR VERMELHO.",
+      "EXECUÇÃO DE PAVIMENTO EM PISO INTERTRAVADO, COM BLOCO DE CONCRETO PERMEÁVEL (DRENANTE) RETANGULAR DE 20 X 10 CM, ESPESSURA 8 CM. AF_10/2022 (MANUTENÇÃO EM PRÉDI",
+      "PISO INTERTRAVADO (MODELO: SEXTAVADO|DIMENSÕES:(25X25)CM|ESPESSURA: 6CM|RESISTÊNCIA MÍNIMA(FCK): 35MPA|MATERIAL: CONCRETO|PESO DO BLOCO*:7,6KG|PESO POR ÁREA*: 1"
+     ]
+    },
+    "PAVER": {
+     "linhas": 77,
+     "trechos": [
+      "PISO INTERTRAVADO DE CONCRETO (PAVER) TÁTIL DIRECIONAL 20X20X4CM",
+      "PISO INTERTRAVADO DE CONCRETO (PAVER) TÁTIL ALERTA 20X20X4CM - NATURAL",
+      "piso intertravado de concreto (paver) tatil alerta 20x20x4cm - natural"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cap",
+   "categoria": "construcao",
+   "formas": [
+    "CAP PVC",
+    "TAMPAO PVC"
+   ],
+   "nota": "",
+   "evidencias": {
+    "TAMPAO PVC": {
+     "linhas": 14,
+     "trechos": [
+      "Cód. 320471 - Tampão conexão Cap em PVC soldável 50 mm.",
+      "Cód. 352648 - Tampão conexão Cap em PVC soldável 40 mm.",
+      "Tampão (Cap) PVC para Esgoto 75mm ou 3 Tampão (Cap) PVC para Esgoto 75mm ou 3"
+     ]
+    }
+   }
+  },
+  {
+   "id": "joelho",
+   "categoria": "construcao",
+   "formas": [
+    "JOELHO PVC",
+    "COTOVELO PVC"
+   ],
+   "nota": "",
+   "evidencias": {
+    "COTOVELO PVC": {
+     "linhas": 2,
+     "trechos": [
+      "joelho cotovelo, pvc, 25 mm x 3/4 , embalagem 1.0 unidade",
+      "COTOVELO 45 GRAUS PVC SOLDAVEL 50MM MARRON Especificação: Joelho 45º soldável DN 50mm linha marrom"
+     ]
+    }
+   }
+  },
+  {
+   "id": "eletroduto",
+   "categoria": "construcao",
+   "formas": [
+    "ELETRODUTO",
+    "CONDUITE"
+   ],
+   "nota": "",
+   "evidencias": {
+    "CONDUITE": {
+     "linhas": 6,
+     "trechos": [
+      "ELETRODUTO (CONDUÍTE) PVC RÍGIDO ROSCÁVEL 3/4",
+      "Conduite Flexivel / Eletroduto Metalico Flexivel tipo: flexível, material: fita de aço galvanizado, diâmetro nominal: 1/2, revestimento: pvc",
+      "conduite flexivel / eletroduto metalico flexivel caracteristicas adicionais: extrudado nao propagante de chama, diametro nominal: 1 1/2, material: fita de aco, "
+     ]
+    }
+   }
+  },
+  {
+   "id": "dps",
+   "categoria": "construcao",
+   "formas": [
+    "DISPOSITIVO DPS",
+    "DISPOSITIVO PROTECAO SURTO",
+    "PROTETOR SURTO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "DISPOSITIVO PROTECAO SURTO": {
+     "linhas": 27,
+     "trechos": [
+      "DISPOSITIVO DE PROTEÇÃO CONTRA SURTOS (DPS)",
+      "DISPOSITIVO PROTECAO CONTRA SURTO (DPS) REF.03990L",
+      "Dispositivo de Proteção contra Surtos (DPS) Classe II"
+     ]
+    },
+    "PROTETOR SURTO": {
+     "linhas": 1,
+     "trechos": [
+      "DPS (Dispositivos de Proteção contra Surtos) 20KA/275V. Protetor contra raios e contra Surtos elétricos, classe II, para aplicação em quadros de distribuição de"
+     ]
+    }
+   }
+  },
+  {
+   "id": "vergalhao",
+   "categoria": "construcao",
+   "formas": [
+    "VERGALHAO ACO",
+    "ACO CA-50"
+   ],
+   "nota": "",
+   "evidencias": {
+    "ACO CA-50": {
+     "linhas": 2,
+     "trechos": [
+      "vergalhao material: aco, bitola: 8, comprimento: 12, tipo: ca-50",
+      "Vergalhão material: aço carbono, bitola: 1/2, comprimento: 6, características adicionais: quadrado Barra de Vergalhão nervurado de aço, bitola 1/2\" CA-50 12,5 m"
+     ]
+    }
+   }
+  },
+  {
+   "id": "facao",
+   "categoria": "construcao",
+   "formas": [
+    "FACAO TERCADO",
+    "TERCADO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "TERCADO": {
+     "linhas": 13,
+     "trechos": [
+      "Facão Terçado 17 Pol. Cabo de Madeira",
+      "FACÃO TERÇADO 17 POL. COM CABO DE MADEIRA 58 CM",
+      "FACAO TIPO TERCADO 17 POL CABO MADEIRA (COD. CCC)"
+     ]
+    }
+   }
+  },
+  {
+   "id": "maderite",
+   "categoria": "construcao",
+   "formas": [
+    "MADERITE",
+    "COMPENSADO MADERITE",
+    "MADEIRITE"
+   ],
+   "nota": "",
+   "evidencias": {
+    "COMPENSADO MADERITE": {
+     "linhas": 10,
+     "trechos": [
+      "COMPENSADO MADERITE 2,20 X 1,10M",
+      "Compensado maderite 210 x 110 x 15mm",
+      "MADERITE COMPENSADO RESINADO 8MM, 2,20X1,10M"
+     ]
+    },
+    "MADEIRITE": {
+     "linhas": 1,
+     "trechos": [
+      "CHAPA DE MADERITE chapa de madeirite 05mm CHAPA DE MADERITE chapa de madeirite 05mm - tamanho padrão de 1 10m x 2 20m"
+     ]
+    }
+   }
+  },
+  {
+   "id": "tinta_asfaltica",
+   "categoria": "construcao",
+   "formas": [
+    "TINTA ASFALTICA",
+    "TINTA ASFALTICA IMPERMEABILIZANTE"
+   ],
+   "nota": "",
+   "evidencias": {
+    "TINTA ASFALTICA IMPERMEABILIZANTE": {
+     "linhas": 23,
+     "trechos": [
+      "TINTA ASFÁLTICA IMPERMEABILIZANTE",
+      "TINTA ASFALTICA IMPERMEABILIZANTE 18L",
+      "TINTA ASFÁLTICA IMPERMEABILIZANTE 18L"
+     ]
+    }
+   }
+  },
+  {
+   "id": "protetor_auditivo",
+   "categoria": "construcao",
+   "formas": [
+    "PROTETOR AUDITIVO",
+    "PROTETOR AURICULAR"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PROTETOR AURICULAR": {
+     "linhas": 3,
+     "trechos": [
+      "protetor auricular de espuma com cordao especificacao: protetor auditivo tipo insercao moldavel de espuma de poliuretano no formato conico, com cordao. atenuaca",
+      "PROTETOR AURICULAR CONCHA: Protetor auditivo do tipo concha, constituído por duas conchas em plástico (abafadores), apresentando almofadas de espuma em suas lat",
+      "Protetor auditivo circum-auricular, constituído por conchas de material plástico, moldado anatomicamente. Concha revestida internamente de espuma e material plá"
+     ]
+    }
+   }
+  },
+  {
+   "id": "protetor_concha",
+   "categoria": "construcao",
+   "formas": [
+    "PROTETOR AUDITIVO CONCHA",
+    "ABAFADOR CONCHA"
+   ],
+   "nota": "",
+   "evidencias": {
+    "ABAFADOR CONCHA": {
+     "linhas": 4,
+     "trechos": [
+      "protetor auditivo abafador tipo concha 21db c.a.",
+      "protetor auditivo tipo concha com abafador de ruidos, atenuacao acima de 22 db-",
+      "PROTETOR AURICULAR CONCHA: Protetor auditivo do tipo concha, constituído por duas conchas em plástico (abafadores), apresentando almofadas de espuma em suas lat"
+     ]
+    }
+   }
+  },
+  {
+   "id": "dois_tempos",
+   "categoria": "construcao",
+   "formas": [
+    "OLEO DOIS TEMPOS",
+    "OLEO MOTOR DOIS TEMPOS"
+   ],
+   "nota": "",
+   "evidencias": {
+    "OLEO MOTOR DOIS TEMPOS": {
+     "linhas": 5,
+     "trechos": [
+      "ÓLEO LUBRIFICANTE MINERAL PARA MOTORES 2T(dois tempos) desempenho: API TC / JASO FD, índice de viscosidade: ~105–116 Densidade (20 °C): ~0,869–0,878 g/ml, frasc",
+      "Óleo Lubrificante. características adicionais: alta performance, origem: sintético, tipo: 2t, uso: motor gasolina 2 tempos Óleo 2T, dois tempos, para roçadeira ",
+      "ÓLEO LUBRIFICANTE COM COMPONENTE SINTÉTICO PARA MOTORES DOIS TEMPOS A GASOLINA. RECOMENDADO PARA MOTOCICLETAS YAMAHA E HONDA E MOTOSSERRAS STIHL, HUSQVARNA E AG"
+     ]
+    }
+   }
+  },
+  {
+   "id": "piso_tatil",
+   "categoria": "construcao",
+   "formas": [
+    "PISO TATIL",
+    "PISO PODOTATIL"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PISO PODOTATIL": {
+     "linhas": 4,
+     "trechos": [
+      "PISO TATIL / PODOTATIL, LADRILHO HIDRAULICO DE CONCRETO, MEDINDO 33CM X 33CM, PADRAO TATIL ALERTA OU DIRECIONAL, COR CINZA, NBR 16537",
+      "PISO - Piso Tátil / Podotatil, Ladrilho Hidráulico/Concreto, *40 X 40* CM, E = 2,5* CM, Padrão Tátil Alerta ou Direcional, cor natural",
+      "PISO TATIL /PODOTATIL, LADRILHO HIDRAULICO/CONCRETO, *25 X 25* CM, E= *2,5* CM, PADRAO TATIL ALERTA OU DIRECIONAL, COR AMARELA OU VERMELHA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "prumo_face",
+   "categoria": "construcao",
+   "formas": [
+    "PRUMO FACE",
+    "PRUMO PAREDE"
+   ],
+   "nota": "",
+   "evidencias": {
+    "PRUMO PAREDE": {
+     "linhas": 3,
+     "trechos": [
+      "Ferramentas diversas, prumo de face parede, em aço de 500g.",
+      "PRUMO DE FACE PARA PEDREIRO 500G. PRUMO DE PAREDE 500G, CORPO MACIÇO DE AÇO SAE 1020, COM CORDÃO DE NYLON DE 2M, E TACO DE MADEIRA DE LEI TRATADA. DIMENSÕES APR",
+      "PRUMO DE FACE PARA PEDREIRO 400 GRAMAS. PRUMO DE FACE (PAREDE), INDICADO PARA ALINHAMENTO VERTICAL DE ALVENARIAS E ESTRUTURAS. PESO NOMINAL DO CORPO DE NO MÍNIM"
+     ]
+    }
+   }
+  },
+  {
+   "id": "linha_pedreiro",
+   "categoria": "construcao",
+   "formas": [
+    "LINHA PEDREIRO",
+    "LINHA NYLON PEDREIRO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "LINHA NYLON PEDREIRO": {
+     "linhas": 11,
+     "trechos": [
+      "LINHA DE NYLON P/ PEDREIRO 100MTS",
+      "LINHA DE NYLON P/ PEDREIRO Nº 100 C/ 100M",
+      "LINHA DE NYLON PARA PEDREIRO - ROLO DE 100M"
+     ]
+    }
+   }
+  },
+  {
+   "id": "lampada_bulbo",
+   "categoria": "construcao",
+   "formas": [
+    "LAMPADA LED BULBO",
+    "LAMPADA BULBO E27"
+   ],
+   "nota": "",
+   "evidencias": {
+    "LAMPADA BULBO E27": {
+     "linhas": 21,
+     "trechos": [
+      "lampada bulbo de led 40w especificacao: : lampada bulbo de led e-27 40w bivolt",
+      "Lâmpada Led tensão nominal: bivolt, potência nominal: 5, tipo base: e-27, tipo bulbo: leitoso DE ACORDO COM O TR.",
+      "Lâmpada Led tensão nominal: bivolt, potência nominal: 30, tipo base: e-27, cor: branca, fluxo luminoso: 1200, tipo bulbo: par-38"
+     ]
+    }
+   }
+  },
+  {
+   "id": "cabo_flexivel",
+   "categoria": "construcao",
+   "formas": [
+    "CABO FLEXIVEL",
+    "CABO ELETRICO FLEXIVEL"
+   ],
+   "nota": "",
+   "evidencias": {
+    "CABO ELETRICO FLEXIVEL": {
+     "linhas": 117,
+     "trechos": [
+      "Cabo elétrico flexível",
+      "cabo eletrico flexivel",
+      "Cabo elétrico SL Flexível Antichama 2,5mm x 100m"
+     ]
+    }
+   }
+  }
+ ],
+ "atributos": [
+  {
+   "id": "transparente",
+   "categoria": "geral",
+   "formas": [
+    "TRANSPARENTE",
+    "INCOLOR",
+    "CRISTAL"
+   ],
+   "nota": "",
+   "evidencias": {
+    "INCOLOR": {
+     "linhas": 98,
+     "trechos": [
+      "ED-51158 - VIDRO TEMPERADO TRANSPARENTE INCOLOR",
+      "Prato fundo de vidro temperado, transparente e incolor.",
+      "Vidro Temperado espessura: 6, cor: incolor, transmitância: transparente, diâmetro: 150"
+     ]
+    },
+    "CRISTAL": {
+     "linhas": 64,
+     "trechos": [
+      "MANGUEIRA CRISTAL LISA PVC TRANSPARENTE 12\" X 2 MM",
+      "MANGUEIRA CRISTAL, LISA, PVC TRANSPARENTE, 3/4 X 2MM.",
+      "MANGUEIRA CRISTAL, LISA, PVC TRANSPARENTE, 1/2\" X 2 MM"
+     ]
+    }
+   }
+  },
+  {
+   "id": "paralelo",
+   "categoria": "construcao",
+   "formas": [
+    "INTERRUPTOR PARALELO",
+    "INTERRUPTOR THREE WAY"
+   ],
+   "nota": "",
+   "evidencias": {
+    "INTERRUPTOR THREE WAY": {
+     "linhas": 13,
+     "trechos": [
+      "Interruptor tipo: paralelo_(three-way), características adicionais: módulo INTERRUPTOR SIMPLES 10A, 250V (APENAS MODULO)",
+      "Interruptor tipo: paralelo_(three-way), características adicionais: módulo INTERRUPTOR PARALELO 10A, 250V (APENAS MODULO)",
+      "interruptor, tipo paralelo_(three-way), quantidade secoes 2 un, aplicacaocaixa 4 x 2 pol, tipo acionamento tecla simples vertical, acabamento com placae parafus"
+     ]
+    }
+   }
+  },
+  {
+   "id": "deposito",
+   "categoria": "expediente",
+   "formas": [
+    "APONTADOR DEPOSITO",
+    "APONTADOR COLETOR"
+   ],
+   "nota": "",
+   "evidencias": {
+    "APONTADOR COLETOR": {
+     "linhas": 2,
+     "trechos": [
+      "Apontador para lápis 01 (um furo), em plástico com depósito coletor transparente, medindo aproximadamente 5,5 cm X 2,1 cm, em cores diversas, composto por lâmin",
+      "APONTADOR DE LAPIS ESCOLAR. Apontador com um furo e deposito vertical lamina de aco carbono confeccionado em resinas termoplasticas deposito coletor em material"
+     ]
+    }
+   }
+  },
+  {
+   "id": "monopolar",
+   "categoria": "construcao",
+   "formas": [
+    "MONOPOLAR",
+    "1 POLO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "1 POLO": {
+     "linhas": 2,
+     "trechos": [
+      "DPS MONOPOLAR 275V 40KA - CLASSE II, PARA INSTALAÇÃO EM QUADROS DIN, 1 POLO NEUTRO",
+      "DISJUNTOR MONOFÁSICO PADRÃO DIN 40A CURVA C - termomagnético monopolar (1 polo), capacidade de interrupção mínima de 3 kA a 4,5 kA, corrente nominal de 40A, ten"
+     ]
+    }
+   }
+  }
+ ],
+ "especies": [
+  {
+   "id": "plastico_pvc",
+   "categoria": "geral",
+   "formas": [
+    "PLASTICO",
+    "PVC"
+   ],
+   "nota": "PVC é plástico; plástico não é necessariamente PVC",
+   "evidencias": {
+    "PVC": {
+     "linhas": 105,
+     "trechos": [
+      "tubo plastico material: pvc, diametro: 50, comprimento: 6, aplicacao: esgoto",
+      "Tubo Plástico material: pvc, diâmetro: 100, comprimento: 6, aplicação: esgoto",
+      "tubo plastico tubo plastico, material:pvc, diametro:40 mm, comprimento:6 m, aplicacao:esgoto"
+     ]
+    }
+   }
+  },
+  {
+   "id": "plastico_pp",
+   "categoria": "geral",
+   "formas": [
+    "PLASTICO",
+    "POLIPROPILENO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "POLIPROPILENO": {
+     "linhas": 84,
+     "trechos": [
+      "FITILHO DE PLÁSTICO POLIPROPILENO, EM ROLO 1000 KG.",
+      "CAIXA ORGANIZADOR 20 LITROS - COM TAMPA LEITOSA, EM PLASTICO POLIPROPILENO .",
+      "FITILHO - BARBANTE PLÁSTICO POLIPROPILENO RESISTENTE ROLO COM 250M. CORES VARIADAS."
+     ]
+    }
+   }
+  },
+  {
+   "id": "plastico_pe",
+   "categoria": "geral",
+   "formas": [
+    "PLASTICO",
+    "POLIETILENO"
+   ],
+   "nota": "",
+   "evidencias": {
+    "POLIETILENO": {
+     "linhas": 103,
+     "trechos": [
+      "bastao plastico, material polietileno, diametro 25 mm, comprimento 1 m",
+      "Saco Plástico Lixo material: polietileno, capacidade: 40, cor: preta, aplicação: coleta de lixo",
+      "Saco Plástico Lixo material: polietileno, capacidade: 60, cor: preta, aplicação: coleta de lixo"
+     ]
+    }
+   }
+  },
+  {
+   "id": "zincado",
+   "categoria": "geral",
+   "formas": [
+    "GALVANIZADO",
+    "ZINCADO"
+   ],
+   "nota": "galvanizar é revestir de zinco",
+   "evidencias": {
+    "ZINCADO": {
+     "linhas": 10,
+     "trechos": [
+      "Porta-Cadeado material: aço, tratamento superficial: zincado, comprimento: 63,5 PORTA CADEADO 2.1/2\" AÇO GALVANIZADO",
+      "MÃO FRANCESA 40 CM, aço carbono, acabamento zincado (galvanizado), suporta até 15kg por peça. Acompanha buchas e parafusos",
+      "Telha material: aço galvanizado, tipo: trapezoidal, comprimento: 6, largura: 1.040, acabamento superficial: zincado, cor: cinza, espessura: 0,50"
+     ]
+    }
+   }
+  }
+ ],
+ "armadilhas": [
+  {
+   "id": "arm_selador",
+   "categoria": "construcao",
+   "formas": [
+    "SELADOR",
+    "FUNDO PREPARADOR"
+   ],
+   "nota": "rubrica de catálogo que junta dois produtos: selador fecha poro, fundo preparador aglutina base solta",
+   "evidencias": {
+    "FUNDO PREPARADOR": {
+     "linhas": 16,
+     "trechos": [
+      "Selador / Fundo Preparador",
+      "selador / fundo preparador, aplicacao superficie alvenaria, cor branca,acabamento fosco, metodo aplicacao rolo, pincel, pistola ou boneca",
+      "Selador / Fundo Preparador aplicação: superfície madeira, cor: branca, acabamento: fosco, método aplicação: rolo, pincel, pistola ou boneca"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_impermeabilizante",
+   "categoria": "construcao",
+   "formas": [
+    "TINTA ASFALTICA",
+    "IMPERMEABILIZANTE"
+   ],
+   "nota": "impermeabilizante é a função; há acrílico, polimérico e cristalizante",
+   "evidencias": {
+    "IMPERMEABILIZANTE": {
+     "linhas": 23,
+     "trechos": [
+      "TINTA ASFÁLTICA IMPERMEABILIZANTE",
+      "TINTA ASFALTICA IMPERMEABILIZANTE 18L",
+      "TINTA ASFÁLTICA IMPERMEABILIZANTE 18L"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_fio_cabo",
+   "categoria": "construcao",
+   "formas": [
+    "FIO",
+    "CABO"
+   ],
+   "nota": "canaleta 'para fios e cabos' não faz do fio rígido um cabo flexível",
+   "evidencias": {
+    "CABO": {
+     "linhas": 72,
+     "trechos": [
+      "escova material: aco carbono, material cabo: plastico, quantidade fios aco: 4 fileiras, aplicacao: limpeza geral",
+      "CANALETA, para instalacao de fios e cabos, formato quadrado, fabricado em PVC, 80mm x 80mm x 2 metros, na cor branco.",
+      "protetor de cabo tipo: passa cabo, material: polietileno, diametro: 900, aplicacao: protecao de fios e cabos eletricos"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_fita_zebrada",
+   "categoria": "expediente",
+   "formas": [
+    "FITA ZEBRADA",
+    "FITA SINALIZACAO"
+   ],
+   "nota": "há fita de sinalização refletiva e adesiva de solo",
+   "evidencias": {
+    "FITA SINALIZACAO": {
+     "linhas": 30,
+     "trechos": [
+      "FITA SINALIZAÇÃO ZEBRADA",
+      "FITA ZEBRADA DE SINALIZAÇÃO",
+      "FITA ZEBRADA PARA SINALIZACAO 150M"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_cartao_cartolina",
+   "categoria": "expediente",
+   "formas": [
+    "PAPEL CARTAO",
+    "CARTOLINA"
+   ],
+   "nota": "citados juntos como superfícies em que a cola pega; gramaturas e acabamentos diferentes",
+   "evidencias": {
+    "CARTOLINA": {
+     "linhas": 38,
+     "trechos": [
+      "Cola gliter lavavel a base de resina de P.V. A para aplicacao em papel papel cartao e cartolina pote com 23g. cores variadas",
+      "Tinta Guache aplicação: pintura a pincel em papel/cartão e cartolina, composição: resina vinícula/água/pigmento/cargas e conservante, cor: azul",
+      "Tinta Guache composição: resina vinícula/água/pigmento/cargas e conservante, cor: azul, aplicação: pintura a pincel em papel/cartão e cartolina"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_estilete_lamina",
+   "categoria": "expediente",
+   "formas": [
+    "ESTILETE",
+    "LAMINA"
+   ],
+   "nota": "a lâmina é peça de reposição do estilete",
+   "evidencias": {
+    "LAMINA": {
+     "linhas": 166,
+     "trechos": [
+      "Lâmina estilete",
+      "LÂMINA PARA ESTILETE 18MM",
+      "ESTILETE COM LÂMINA DE 9MM"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_pistola_cola",
+   "categoria": "expediente",
+   "formas": [
+    "PISTOLA",
+    "COLA QUENTE"
+   ],
+   "nota": "a cola é o consumível da pistola",
+   "evidencias": {
+    "COLA QUENTE": {
+     "linhas": 134,
+     "trechos": [
+      "PISTOLA DE COLA QUENTE",
+      "PISTOLA COLA QUENTE GRANDE.",
+      "PISTOLA COLA QUENTE PEQUENA"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_disjuntor_quadro",
+   "categoria": "construcao",
+   "formas": [
+    "QUADRO DISTRIBUICAO",
+    "DISJUNTOR"
+   ],
+   "nota": "o quadro abriga o disjuntor",
+   "evidencias": {
+    "DISJUNTOR": {
+     "linhas": 86,
+     "trechos": [
+      "QUADRO DISTRIBUIÇÃO EMBUTIR PVC, BARRAMENTO 100 A, 12 DISJUNTORES DIN",
+      "Quadro de distribuição de embutir p/ 34 disjuntores DIN c/ barramentos",
+      "QUADRO DISTRIBUIÇÃO EMBUTIR 6/8 DISJUNTOR, PVC, SEM BARRAMENTO (ELÉTRICA)"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_pilha_bateria",
+   "categoria": "expediente",
+   "formas": [
+    "PILHA",
+    "BATERIA"
+   ],
+   "nota": "nome de categoria; 9 V não é AA",
+   "evidencias": {
+    "BATERIA": {
+     "linhas": 55,
+     "trechos": [
+      "PILHA BATERIA ALCALINA 9v",
+      "Pilha bateria 9V alcalina",
+      "bateria 72 amperes pilha 3v"
+     ]
+    }
+   }
+  },
+  {
+   "id": "arm_fitilho_barbante",
+   "categoria": "expediente",
+   "formas": [
+    "BARBANTE",
+    "FITILHO"
+   ],
+   "nota": "barbante de algodão e fitilho plástico são materiais diferentes",
+   "evidencias": {
+    "FITILHO": {
+     "linhas": 8,
+     "trechos": [
+      "BARBANTE FITILHO ROLO 250M COM 1KG",
+      "Barbante nylon (Fitilho) - rolo com 50m",
+      "Barbante de plastico p/ amarracao - Fitilho, c/600m"
+     ]
+    }
+   }
+  }
+ ]
+}

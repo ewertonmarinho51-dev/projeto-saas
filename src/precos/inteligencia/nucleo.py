@@ -1,0 +1,291 @@
+"""
+O núcleo do produto e a separação entre atributo essencial e complementar.
+
+`perfil(texto)` lê uma descrição nos dois formatos que existem na base:
+
+* livre: "CABO FLEXÍVEL 2,5 MM ESPECIFICAÇÃO: …";
+* catálogo: "CONEXÃO HIDRÁULICA MATERIAL: PVC, TIPO: JOELHO 90 GRAUS…", em
+  que o produto pode estar no campo TIPO de um grupo guarda-chuva.
+
+O que é essencial:
+
+* o núcleo (a palavra que nomeia o produto);
+* as palavras do NOME — antes de "ESPECIFICAÇÃO" ou da primeira vírgula —
+  que não são ruído comercial;
+* as medidas, numerações, códigos e contagens do nome; sem o marcador
+  "ESPECIFICAÇÃO", as da descrição inteira ("CAP PVC, SOLDÁVEL, 20MM");
+* onde quer que apareça, a opção de um grupo cujas opções se excluem
+  (soldável × roscável, água fria × esgoto).
+
+O resto é complementar: conta na pontuação e pode pedir revisão, nunca aprova.
+"""
+
+from __future__ import annotations
+
+import re
+from dataclasses import dataclass, field
+from functools import lru_cache
+
+from . import dicionario
+from .normalizacao import Medidas, medidas, normalizar, palavras, raiz
+
+VAZIAS = frozenset("""
+DE DA DO DAS DOS PARA COM SEM EM NA NO NAS NOS POR OU E A O AS OS AO AOS UM UMA
+TIPO COR CORES MATERIAL MODELO MARCA REF REFERENCIA ESPECIFICACAO ESPECIFICACOES
+DESCRICAO CARACTERISTICA ADICIONAL LOTE ITEM UNICO UNIDADE CATMAT CODIGO COD SINAPI
+AQUISICAO FORNECIMENTO NOVO NOVA CONFORME SENDO CADA QUE SEU SUA N X DN DE MM CM M
+KG G ML L A V W PRODUTO COTA RESERVADA PRINCIPAL EXCLUSIVA ME EPP AMPLA CONCORRENCIA
+""".split())
+# adjetivo comercial, embalagem e finalidade óbvia: não distinguem o produto
+RUIDO = frozenset("""
+GRANDE PEQUENO PEQUENA MEDIO MEDIA COMUM PADRAO NORMAL ESPECIAL PROFISSIONAL UNIVERSAL
+QUALIDADE BOA ALTA PRIMEIRA PACOTE CAIXA ROLO RESMA FRASCO EMBALAGEM CARTELA BALDE SACO
+CARRETEL VARA PECA FOLHA TAMANHO MEDINDO MEDIDA DIMENSAO FORMATO CAPACIDADE CONTENDO
+APROXIMADAMENTE APROXIMADO APROX MINIMO MINIMA MAXIMO MAXIMA LARGURA COMPRIMENTO
+ALTURA DIAMETRO ESPESSURA GRAMATURA BITOLA SECAO NOMINAL DIVERSA DIVERSO VARIADA
+VARIADO SORTIDA SORTIDO COLORIDO COLORIDA ESCRITORIO USO SIMILAR SUPERIOR EQUIVALENTE
+METRO LITRO GRAMA QUILO CENTIMETRO MILIMETRO GRAU POLEGADA MAT PONTA FIO FURO
+CATEGORIA LINHA ATE ENTRE CERCA JOGO PAR ENV ENVELOPE FLS DIV GR GRS KIT INCLUI
+OFICIO PREDIAL REDE NBR ABNT SERIE BASE TENSAO CORRENTE CORPO FABRICADO CONFECCIONADO
+CHAPA PLACA REGUA MODELO APENAS MODULO SECAGEM RAPIDA IEC TRILHO CONTRA PEGA
+""".split())
+CORES = {"BRANCO": "BRANC", "BRANCA": "BRANC", "PRETO": "PRET", "PRETA": "PRET",
+         "AZUL": "AZU", "VERMELHO": "VERMELH", "VERMELHA": "VERMELH", "VERDE": "VERD",
+         "AMARELO": "AMAREL", "AMARELA": "AMAREL", "ROSA": "ROSA", "MARROM": "MARRO",
+         "CINZA": "CINZA", "LARANJA": "LARANJ", "ROXO": "ROX"}
+VARIAS_CORES = re.compile(r"\bCORES\b|\bCOLORID|\bVARIAD|\bDIVERSAS\b|\bSORTID|\bA ESCOLHER\b")
+
+# Opções que se excluem. Em cada grupo: opção → como aparece escrita.
+EXCLUSIVOS: dict[str, dict[str, str]] = {
+    "fixação": {"soldável": r"\bSOLDAVE[LI]|\bSOLDA\b(?= ?[,;]|$)", "roscável": r"\bROSCAVE[LI]|\bROSCAD|\bROSCA\b"},
+    "aplicação": {"água fria": r"\bAGUA FRIA", "esgoto": r"\bESGOTO|\bSANITARI",
+                  "água quente": r"\bAGUA QUENTE|\bCPVC"},
+    "polos": {"monopolar": r"\bMONOPOLAR|\bUNIPOLAR|\b1 POLO|\bMONOFASIC",
+              "bipolar": r"\bBIPOLAR|\b2 POLOS|\bBIFASIC",
+              "tripolar": r"\bTRIPOLAR|\b3 POLOS|\bTRIFASIC"},
+    "padrão": {"DIN": r"\bDIN\b", "NEMA": r"\bNEMA\b"},
+    "instalação": {"embutir": r"\bEMBUTI", "sobrepor": r"\bSOBREPO"},
+    "acionamento": {"simples": r"\bINTERRUPTOR(?:ES)?\s(?:TIPO: ?)?SIMPLES|\bTIPO: ?SIMPLES",
+                    "paralelo": r"\bPARALEL|\bTHREE[ -]WAY",
+                    "intermediário": r"\bINTERMEDIARI|\bFOUR[ -]WAY"},
+    "revestimento": {"resinado": r"\bRESINAD", "plastificado": r"\bPLASTIFICAD", "naval": r"\bNAVAL"},
+    "brilho": {"fosco": r"\bFOSC", "brilhante": r"\bBRILH", "acetinado": r"\bACETINAD"},
+    "sinalização tátil": {"alerta": r"\bALERTA", "direcional": r"\bDIRECIONAL"},
+    "bucha": {"curta": r"\bCURTA", "longa": r"\bLONGA"},
+    "ponta": {"PB": r"\bPB\b|\bPONTA E BOLSA", "BB": r"\bBB\b"},
+    "junta": {"DEFOFO": r"\bDE\s?FO\s?FO\b", "PBA": r"\bPBA\b"},
+    "massa": {"acrílica": r"\bACRILIC", "PVA": r"\bPVA\b"},
+}
+# grupos que só fazem sentido para alguns produtos
+_SO_PARA = {
+    "fixação": {"JOELHO", "CAP", "LUVA", "TUBO", "BUCHA", "ADAPTADOR", "TE", "CURVA", "TAMPAO",
+                "UNIAO", "REGISTRO", "ELETRODUTO", "NIPLE", "COTOVELO"},
+    "aplicação": {"JOELHO", "CAP", "LUVA", "TUBO", "BUCHA", "ADAPTADOR", "TE", "CURVA", "TAMPAO",
+                  "UNIAO", "COTOVELO"},
+    "polos": {"DISJUNTOR", "DISPOSITIVO", "DPS"}, "padrão": {"DISJUNTOR", "QUADRO"},
+    "instalação": {"QUADRO", "LUMINARIA"}, "acionamento": {"INTERRUPTOR"},
+    "revestimento": {"MADERITE", "COMPENSADO", "MADEIRITE", "CHAPA"},
+    "brilho": {"VERNIZ", "TINTA", "ESMALTE"}, "sinalização tátil": {"PISO"},
+    "bucha": {"BUCHA"}, "ponta": {"JOELHO", "TUBO", "CURVA"},
+    "junta": {"LUVA", "TUBO", "CURVA", "TE"}, "massa": {"MASSA"},
+}
+# Marca que, escrita SÓ na fonte, já diz que é outro produto
+REVERSAS: dict[str, tuple[set[str], str]] = {
+    "de redução": ({"JOELHO", "LUVA", "BUCHA", "TE", "COTOVELO"}, r"\bREDUCAO"),
+    "com bucha de latão": ({"JOELHO", "LUVA", "TE", "COTOVELO"}, r"\bLATAO|\bMETALIC"),
+    "de correr": ({"LUVA"}, r"\bDE CORRER"),
+    "eletroduto": ({"LUVA", "TE", "CAP"}, r"\bELETRODUTO"),
+    "de proteção (EPI)": ({"LUVA"}, r"\bLATEX|\bNITRIL|\bVAQUETA|\bRASPA|\bPIGMENTAD"),
+    "com gliter": ({"EVA", "PAPEL", "FOLHA", "PLACA"}, r"\bGLIT"),
+    "refil": ({"PINCEL", "CANETA", "MARCADOR", "COLA", "BLOCO"}, r"\bREFIL|\bRECARGA\b(?! SIMPLES)"),
+    "com tomada": ({"INTERRUPTOR"}, r"\bTOMADA"),
+}
+_CONTADO = re.compile(r"(?<![\w.,/])(\d{1,3})\s*(?:\(\w+\)\s*)?"
+                      r"(DISJUNTOR|MODULO|CONDUTOR|POLO|FURO|GAVETA|DIVISORIA|ENVELOPE|PASTA|"
+                      r"MATERIA|PLASTICO|BANDEJA|SACO|DIGITO|FACE|FIO)(?:S|ES)?\b")
+_SINONIMO_CONTADO = {"PLASTICO": "ENVELOPE", "SACO": "ENVELOPE"}
+
+_SERVICO = re.compile(
+    r"^\W*(?:PRESTACAO|SERVICOS?|EXECUCAO|INSTALACAO|LOCACAO|MANUTENCAO|CONFECCAO|RECARGA|"
+    r"REMOCAO|ASSENTAMENTO|REVISAO|CONSERTO|LIMPEZA|COLOCACAO)\b|"
+    r"\bFORNECID[OA] E INSTALAD[OA]|\bFORNECIMENTO E INSTALACAO|\bAF[_ ]\d{2}\s?/\s?\d{4}|"
+    r"\bMAO DE OBRA\b")
+_PREFIXO = re.compile(
+    r"^(?:\W|\d[\d./)-]*\s|\(\d+\)|(?:LOTE|ITEM|COD(?:IGO)?|REF|CATMAT|SINAPI|COTA)\b[\s.:]*"
+    r"(?:RESERVADA|PRINCIPAL|EXCLUSIVA|UNICO|[\dIVX]+)?[\s.:)-]*|"
+    r"(?:AQUISICAO|FORNECIMENTO|COMPRA)\s+(?:FUTURA\s+|DE\s+)*|"
+    r"(?:ESPECIFICACAO|DESCRICAO|MATERIAL|PRODUTO)\s*:\s*)+")
+# recipiente ou forma de apresentação que antecede o produto
+_CONTINENTES = frozenset({"CHAPA", "PLACA", "FOLHA", "ROLO", "PACOTE", "CAIXA", "BARRA",
+                          "BOBINA", "RESMA", "SACO", "BALDE", "LATA", "UNIDADE", "JOGO",
+                          "TUBO", "FRASCO", "CARTELA", "PAR", "ESTOJO", "GALAO", "FERRAMENTA"})
+# "TINTA PARA PINCEL", "SUPORTE DE FITA": vende a peça, não o produto
+PECAS = frozenset({"TINTA", "REFIL", "SUPORTE", "LAMINA", "CARGA", "TAMPA", "CAPA", "ALMOFADA",
+                   "VISOR", "APAGADOR", "DISPENSER", "PORTA", "APLICADOR", "ESPACADOR", "PLACA",
+                   "MODULO", "CARREGADOR", "SOQUETE", "PECA", "PONTEIRA", "ADAPTADOR", "KIT",
+                   "PISTOLA", "MAQUINA", "PLASTIFICADORA", "IMPRESSORA", "ORGANIZADOR", "BOLSA"})
+_CAMPO = re.compile(r"([A-Z][A-Z /()]{2,40}?)\s*:\s*([^:]*?)(?=[,;.]?\s+[A-Z][A-Z /()]{2,40}?\s*:|$)")
+_NOMES_DE_CAMPO = re.compile(
+    r"\b(?:MATERIAL|TIPO|COR|TAMANHO|LARGURA|COMPRIMENTO|ALTURA|BITOLA|DIAMETRO|APLICACAO|"
+    r"CARACTERISTICAS? ADICIONA(?:L|IS)|GRAMATURA|ESPESSURA|TENSAO|POTENCIA|CAPACIDADE|MODELO|"
+    r"ACABAMENTO|FORMATO|TRATAMENTO|COMPOSICAO|USO|CLASSE|APRESENTACAO|FINALIDADE|ASPECTO|NOME|"
+    r"CORRENTE|QUANTIDADE|DIMENSOES)[A-Z /()]{0,30}\s*:")
+
+
+@dataclass(frozen=True)
+class Perfil:
+    texto: str                              # normalizado
+    nome: str                               # a parte que nomeia o produto
+    cabeca: str                             # palavra que nomeia o produto
+    cabecas: frozenset[str]                 # inclui o recipiente ("CHAPA DE …")
+    catalogo: bool                          # veio no formato CAMPO: valor
+    servico: bool
+    presentes: frozenset[str]               # palavras e códigos do texto todo
+    raizes: frozenset[str]
+    conceitos: dict[str, frozenset[str]] = field(hash=False, default_factory=dict)
+    essenciais: tuple[str, ...] = ()        # palavras do nome que distinguem
+    complementares: tuple[str, ...] = ()
+    cores: tuple[str, ...] = ()
+    opcoes: dict[str, frozenset[str]] = field(hash=False, default_factory=dict)
+    medidas: Medidas = Medidas()            # essenciais no item
+    medidas_todas: Medidas = Medidas()
+    contagens: dict[str, frozenset[int]] = field(hash=False, default_factory=dict)
+    inicio: tuple[str, ...] = ()            # primeiras palavras significativas
+    tipo: frozenset[str] = frozenset()      # palavras do campo TIPO
+
+
+def _nome(texto: str) -> tuple[str, bool]:
+    """(nome, "o que sobra é seção de especificação")."""
+    antes = re.split(r"\bESPECIFICAC(?:AO|OES)\b(?: TECNICAS?)?", texto, maxsplit=1)
+    if len(antes) > 1 and len(antes[0].strip(" .:-,")) > 3:
+        return antes[0].strip(" .:-,_"), True
+    campo = _NOMES_DE_CAMPO.search(texto)
+    if campo and campo.start() > 2:
+        return texto[: campo.start()].strip(" ,;.-"), True
+    partes = re.split(r"[,;](?!\d)|:(?!\d)|\.\s", texto.strip(" .:-"), maxsplit=1)
+    return partes[0], False
+
+
+def _cabecas(texto: str, significativas: list[str]) -> tuple[str, frozenset[str]]:
+    """(palavra principal, todas as que podem nomear o produto).
+
+    "CHAPA DE MADERITE" nomeia o maderite; "CAIXA ORGANIZADORA", a caixa. Só o
+    recipiente ligado por "DE" cede o lugar, e os dois nomes ficam guardados.
+    """
+    if not significativas:
+        return "", frozenset()
+    primeira = significativas[0]
+    if primeira not in _CONTINENTES or len(significativas) < 2:
+        return primeira, frozenset({primeira})
+    segunda = significativas[1]
+    ligada = re.search(rf"\b{primeira}(?:S|ES)?\s+(?:DE|EM|COM)\s+{segunda}", texto)
+    return (segunda if ligada else primeira), frozenset({primeira, segunda})
+
+
+_DIMENSAO = re.compile(r"\d\s*X\s*\d")
+
+
+def _sem_ruido(nome: str) -> str:
+    """O nome sem a medida repetida entre parênteses nem a conta da caixa."""
+    nome = re.sub(r"\b(?:CAIXA|PACOTE)\s+(?:COM\s+)?\d+\s*X\s*\d+\b", " ", nome)
+    fora = re.sub(r"\([^()]*\)", " ", nome)
+    if _DIMENSAO.search(fora):
+        nome = re.sub(r"\([^()]*\dX\d[^()]*\)", " ", nome)
+    return nome
+
+
+def _palavras_essenciais(nome: str, cabeca: str, conceitos: dict) -> tuple[str, ...]:
+    """
+    As palavras do nome que distinguem o produto.
+
+    "SEM ABA" não vira exigência de "aba". O que vem depois de PARA é
+    aplicação: só é essencial quando nada antes distingue ("ALMOFADA PARA
+    CARIMBO") ou quando faz parte do nome de um produto conhecido.
+    """
+    do_conceito = frozenset().union(*conceitos.values()) if conceitos else frozenset()
+    saida: list[str] = []
+    depois_de_para = False
+    fixas = 0
+    anterior = ""
+    for p in palavras(nome):
+        if p == "PARA":
+            depois_de_para, fixas = True, len(saida)
+        elif anterior != "SEM" and p != cabeca and p not in saida and (
+                p in _CURTAS or len(p) > 2 and p not in VAZIAS and p not in RUIDO
+                and p not in CORES) and (not depois_de_para or not fixas or p in do_conceito):
+            saida.append(p)
+        anterior = p
+    return tuple(saida)
+
+
+_CURTAS = frozenset({"AA", "AAA", "AZ"})
+
+
+def _opcoes(texto: str) -> dict[str, frozenset[str]]:
+    saida = {}
+    for grupo, opcoes in COMPILADOS.items():
+        achadas = frozenset(o for o, padrao in opcoes.items() if padrao.search(texto))
+        if achadas:
+            saida[grupo] = achadas
+    return saida
+
+
+COMPILADOS = {g: {o: re.compile(p) for o, p in ops.items()} for g, ops in EXCLUSIVOS.items()}
+_REVERSAS = {n: (cabecas, re.compile(p)) for n, (cabecas, p) in REVERSAS.items()}
+
+
+def vale_para(grupo: str, cabeca: str) -> bool:
+    return cabeca in _SO_PARA.get(grupo, {cabeca})
+
+
+def marcas_reversas(item: "Perfil", fonte: "Perfil") -> str | None:
+    """O que a fonte tem de próprio e o item não pediu."""
+    for nome, (cabecas, padrao) in _REVERSAS.items():
+        if item.cabeca in cabecas and padrao.search(fonte.texto) \
+                and not padrao.search(item.texto):
+            return nome
+    return None
+
+
+@lru_cache(maxsize=65536)
+def perfil(descricao: str) -> Perfil:
+    texto = normalizar(descricao)
+    sem_prefixo = _PREFIXO.sub("", texto, count=1) or texto
+    nome, separado = _nome(sem_prefixo)
+    significativas = [p for p in palavras(sem_prefixo) if len(p) > 1 and p not in VAZIAS]
+    do_nome = [p for p in palavras(nome) if len(p) > 1 and p not in VAZIAS]
+    continente = do_nome or significativas
+    cabeca, cabecas = _cabecas(texto, continente)
+    todas = medidas(texto)
+    presentes = frozenset(palavras(texto)) | frozenset(todas.codigos)
+    if "1 POLO" in texto:
+        presentes |= {"1POLO"}
+    achados = dicionario.conceitos_em(presentes)
+    no_nome = dicionario.conceitos_em(
+        frozenset(palavras(nome)) | frozenset(medidas(nome).codigos))
+    varias = bool(VARIAS_CORES.search(nome))
+    cores = () if varias else tuple(dict.fromkeys(
+        CORES[p] for p in do_nome if p in CORES and p != cabeca))
+    essenciais = _palavras_essenciais(nome, cabeca, no_nome)
+    # "PASTA EM L", "PASTA L": a letra é o tipo
+    if cabeca == "PASTA" and re.search(r"\b(?:EM |TIPO )?L\b", nome) and "L" not in essenciais:
+        essenciais += ("L",)
+    resto = tuple(dict.fromkeys(
+        p for p in significativas if p not in essenciais and p != cabeca
+        and p not in RUIDO and p not in CORES and len(p) > 2))[:25]
+    tipo = re.search(r"\bTIPO:?\s*([^:]*?)(?=[,;]\s*[A-Z][A-Z /]+:|[,;]|$)", texto)
+    contagens: dict[str, set[int]] = {}
+    for quantos, o_que in _CONTADO.findall(nome if separado else texto):
+        contagens.setdefault(_SINONIMO_CONTADO.get(o_que, o_que), set()).add(int(quantos))
+    return Perfil(
+        texto=texto, nome=nome, cabeca=cabeca, cabecas=cabecas,
+        catalogo=bool(_NOMES_DE_CAMPO.search(texto)),
+        servico=bool(_SERVICO.search(sem_prefixo)), presentes=presentes,
+        raizes=frozenset(raiz(p) for p in presentes),
+        conceitos={**achados, **no_nome}, essenciais=essenciais, complementares=resto,
+        cores=cores,
+        opcoes={g: o for g, o in _opcoes(texto).items()},
+        medidas=medidas(_sem_ruido(nome) if separado else _sem_ruido(texto)), medidas_todas=todas,
+        contagens={k: frozenset(v) for k, v in contagens.items()},
+        inicio=tuple(significativas[:7]),
+        tipo=frozenset(palavras(tipo.group(1))) if tipo else frozenset())
