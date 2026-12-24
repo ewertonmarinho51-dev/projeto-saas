@@ -731,7 +731,6 @@ def selecionar_cesta(
     *,
     motor_v2: bool = False,
     quantidade_item=None,
-    preservadas: int = 0,
 ) -> Cesta:
     """
     Monta a cesta por COMPARABILIDADE e prioridade de fonte — nunca por
@@ -844,7 +843,7 @@ def selecionar_cesta(
         from .sombra import ordenar_oficial
 
         elegiveis, limite = ordenar_oficial(
-            elegiveis, quantidade_item, limite, preservadas)
+            elegiveis, quantidade_item, limite)
     else:
         elegiveis.sort(key=lambda par: (
             prioridade.get(par[0].fonte.tipo, 99), -par[1].score))
@@ -874,7 +873,7 @@ def selecionar_cesta(
         referencia.status = StatusReferencia.CANDIDATA
         # sem o número: numa reconsulta o teto que sobra é menor que o da
         # política, e "teto de 2" leria como regra diferente
-        if motor_v2 and not limite and preservadas < 5:
+        if motor_v2 and not limite and teto:
             referencia.com_motivo("seleção V2 sem cesta suficiente — disponível para revisão")
         else:
             referencia.com_motivo(

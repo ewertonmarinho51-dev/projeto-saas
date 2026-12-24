@@ -1160,7 +1160,6 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         escolha = estatistica.selecionar_cesta(
             novas, perfil, teto=teto, saneamento=politica_triagem,
             motor_v2=politica is not None, quantidade_item=item.get("quantidade"),
-            preservadas=len(de_pessoa_na_cesta),
             texto_item=str(item.get("descricao") or ""),
             prova_estrita=(politica is not None and
                            repo.flag_lida(governanca.FLAG_ATRIBUTO_PROVADO)))

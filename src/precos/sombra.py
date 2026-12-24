@@ -237,7 +237,7 @@ def _selecionar(E, quantidade_item, teto, ids_humanos, composicao_externa=None):
     return ordem, fontes, pesos, sem_suporte, por_id, fixadas_em_e, escolha, externa
 
 
-def ordenar_oficial(elegiveis, quantidade_item, vagas, preservadas):
+def ordenar_oficial(elegiveis, quantidade_item, vagas):
     """Recebe somente elegíveis da triagem. Vagas já descontam escolhas humanas."""
     pares = {chave_canonica(r): (r, comp) for r, comp in elegiveis}
     if len(pares) != len(elegiveis):
@@ -245,8 +245,9 @@ def ordenar_oficial(elegiveis, quantidade_item, vagas, preservadas):
     ordem, _, _, _, _, _, escolha, _ = _selecionar(
         [r for r, _ in elegiveis], quantidade_item, vagas, set())
     ids = set(escolha.ids)
-    if escolha.situacao == "insuficiente" and len(ordem) + preservadas >= selecao.MINIMO:
-        # Fora de E, as humanas contam para o mínimo e já ocuparam suas vagas.
+    if escolha.situacao == "insuficiente":
+        # Amostra parcial vai à barreira de CV e à revisão. Nunca marca
+        # o item como completo. O teto já descontou as escolhas humanas.
         ids = {chave_canonica(r) for r in ordem[:vagas]}
     chaves = [chave_canonica(r) for r in ordem]
     return ([pares[k] for k in chaves if k in ids] +
