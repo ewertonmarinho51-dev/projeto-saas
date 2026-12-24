@@ -1613,6 +1613,13 @@ TABELAS_WORDCRAFT_NAO_IMPLANTADAS = frozenset({
     "documentos_editor_emissoes",
 })
 
+# As duas da 20261224010000 (verificação externa dos relatórios, ADR-013),
+# escrita e ensaiada, NÃO aplicada. No dia da aplicação em produção: tirar
+# daqui e somar 2 em TABELAS_EM_PRODUCAO. A matriz mora no próprio arquivo.
+TABELAS_DA_VERIFICACAO_NAO_IMPLANTADAS = frozenset({
+    "relatorios_emitidos", "relatorio_emitido_eventos",
+})
+
 # As três da 0042 (índice do PNCP), aplicada em produção em 11/11/2026 —
 # já contam em TABELAS_EM_PRODUCAO. Ficam nomeadas porque a matriz de RLS
 # delas mora no arquivo da própria 0042 — dado público, sem tenant:
@@ -1700,7 +1707,8 @@ def test_o_inventario_cobre_todas_as_tabelas():
     implantada fora da conta que a cobre; para mais, dando por
     implantado o que ainda não foi.
     """
-    nao_implantadas = TABELAS_WORDCRAFT_NAO_IMPLANTADAS
+    nao_implantadas = (TABELAS_WORDCRAFT_NAO_IMPLANTADAS
+                       | TABELAS_DA_VERIFICACAO_NAO_IMPLANTADAS)
     assert nao_implantadas <= set(TABELAS_PRIVADAS)
     assert TABELAS_DA_API <= set(TABELAS_PRIVADAS)
     assert len(set(TABELAS_PRIVADAS) - nao_implantadas) == TABELAS_EM_PRODUCAO, \
@@ -2094,6 +2102,8 @@ def test_toda_tabela_privada_tem_matriz_de_rls_escrita():
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
                   / "0050_precos_cmed_teto.sql").read_text(encoding="utf-8")
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
+                  / "20261224010000_relatorios_verificacao.sql").read_text(encoding="utf-8")
+               + (Path(__file__).resolve().parent.parent / "supabase/migrations"
                   / "0060_precos_pncp_escala_e_recusas.sql").read_text(encoding="utf-8")
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
                   / "0061_precos_pncp_bruto_normalizado.sql").read_text(encoding="utf-8"))
@@ -2106,6 +2116,7 @@ def test_toda_tabela_privada_tem_matriz_de_rls_escrita():
     proprias = (TABELAS_DA_PESQUISA_DE_PRECOS | TABELAS_DA_MULTI_PREFEITURA
                 | TABELAS_DO_CACHE_DE_GERACAO | TABELAS_DAS_COTACOES
                 | TABELAS_WORDCRAFT_NAO_IMPLANTADAS | TABELAS_DA_API
+                | TABELAS_DA_VERIFICACAO_NAO_IMPLANTADAS
                 | TABELAS_DO_INDICE_PNCP
                 | TABELAS_DO_INDICE_BPS
                 | TABELAS_DA_FILA_PNCP
