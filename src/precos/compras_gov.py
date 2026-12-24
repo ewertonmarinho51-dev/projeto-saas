@@ -134,7 +134,10 @@ class ComprasGovAdapter(FontePesquisaPreco):
 
     fonte = FONTE_ITENS
 
-    def __init__(self, abrir_url=None, catalogo=None) -> None:
+    def __init__(self, abrir_url=None, catalogo=None, *,
+                 grupo_por_nome: bool = False) -> None:
+        # flag `precos_grupo_por_nome`: ver `nomes_do_catalogo`
+        self.grupo_por_nome = grupo_por_nome
         # injetável para que os testes rodem sobre fixtures reais sem
         # depender da internet (§48)
         self._abrir = abrir_url or self._abrir_url
@@ -302,11 +305,21 @@ class ComprasGovAdapter(FontePesquisaPreco):
         pdms: list[dict] = []
         vistos: set[str] = set()
         for texto in textos:
-            for pdm in catalogo.pdms_para(texto, PDMS_POR_ITEM):
+            achados = (self._pdms_do_nome(catalogo, texto)
+                       or catalogo.pdms_para(texto, PDMS_POR_ITEM))
+            for pdm in achados[:PDMS_POR_ITEM]:
                 if str(pdm["codigo"]) not in vistos:
                     vistos.add(str(pdm["codigo"]))
                     pdms.append(pdm)
         return pdms
+
+    def _pdms_do_nome(self, catalogo, texto: str) -> list[dict]:
+        if not self.grupo_por_nome:
+            return []
+        from .especificacao import nome_do_item
+        from .nomes_do_catalogo import grupos
+
+        return grupos(nome_do_item(_sem_acento(texto)), catalogo.pdms())
 
     def _por_descricao_via_catalogo(self, consulta: Consulta,
                                     resultado: ResultadoBusca) -> None:

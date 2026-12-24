@@ -180,7 +180,8 @@ def main() -> int:
     cotacoes.hoje_da_execucao = lambda: datetime.fromisoformat(lote["data_corte"]).date()
 
     recorte = Recorte(Path(args.recorte))
-    fontes = [FonteGravada(ComprasGovAdapter(), recorte, args.offline, args.completar),
+    fontes = [FonteGravada(ComprasGovAdapter(
+        grupo_por_nome="precos_grupo_por_nome" in args.ligar), recorte, args.offline, args.completar),
               FonteGravada(PNCPNacional(), recorte, args.offline, args.completar)]
     # a cesta de cada item, com o motivo de TODAS as referências (o banco só
     # guarda uma amostra) e o tempo da seleção

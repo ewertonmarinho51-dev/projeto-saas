@@ -56,6 +56,8 @@ _EQUIVALEM: dict[str, str] = {
     "DEPOSITO": r"DEPOSITO|RESERVATORIO|COLETOR",
     "AVISO": r"\bAVISO|MURAL",
     "TEXTO": r"TEXTO|FLUORESCENTE",
+    # o catálogo separa por grupo o que o comércio chama de "artístico"
+    "ARTISTICO": r"ARTISTIC|ARTESANA|PINCEL (?:ARTE PLASTICA|DESENHO)",
     "REABASTECEDOR": r"REABASTEC|RECARGA|REPOSICAO",
 }
 # palavra genérica que, NESTE produto, é o que o distingue
@@ -170,12 +172,34 @@ _TAMANHOS: dict[str, tuple[str, str, bool]] = {
 }
 
 
+# pasta AZ: "lombo fino/largo" é o que o catálogo escreve como lombada em mm
+# (as de mercado têm perto de 50 e de 80; entre uma e outra não se afirma)
+_LOMBADA = re.compile(r"\bLOMB(?:ADA|O)\s*:?\s*(?:DE\s*)?(\d{2,3})(?:[.,]\d+)?\s*(?:MM)?(?![\dA-Z]|\s*CM)")
+
+
+def _lombo(nome: str, ref: str) -> str:
+    """"fino", "largo" ou "" quando a fonte não dá uma lombada única."""
+    if not re.search(r"\bA ?[/-]? ?Z\b.*\bLOMBO", nome):
+        return ""
+    medidas = {int(n) for n in _LOMBADA.findall(ref)}
+    if len(medidas) != 1:
+        return ""
+    mm = medidas.pop()
+    return "fino" if 40 <= mm <= 60 else "largo" if 70 <= mm <= 90 else ""
+
+
 def _tamanho(nome: str, ref: str) -> Achado | None:
     com_medida = bool(esp._conjuntos(nome) or esp._soltas(nome))
+    lombo = _lombo(nome, ref)
     for p in esp._palavras(nome):
         if p not in _TAMANHOS:
             continue
         prova, nega, exige = _TAMANHOS[p]
+        if lombo and p in ("FINO", "LARGO", "ESTREITO"):
+            if (p == "LARGO") == (lombo == "largo"):
+                continue
+            return (CONTRADIZ, "tamanho", f"lombada de pasta {lombo[:-1]}a na fonte; o "
+                    f"item pede lombo {p.lower()}")
         if re.search(prova, ref):
             continue
         achado = re.search(nega, ref)

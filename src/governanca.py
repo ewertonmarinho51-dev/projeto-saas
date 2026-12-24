@@ -422,6 +422,13 @@ FLAG_BUSCA_POR_MEDIDA = "precos_busca_por_medida"
 # desligar é o rollback (volta a barreira por atributo de antes).
 FLAG_ATRIBUTO_PROVADO = "precos_atributo_provado"
 
+# Grupo do catálogo pelo nome comum (24/12/2026, `precos.nomes_do_catalogo`):
+# "PAPEL SULFITE", "PASTA SUSPENSA" e "MARCADOR DE QUADRO BRANCO" caíam em
+# grupo alheio do Compras.gov. Só muda ONDE se procura; as barreiras são as
+# mesmas. Só vale com `precos_atributo_provado` também ligada. Nasce
+# DESLIGADA; flag ilegível = desligada.
+FLAG_GRUPO_POR_NOME = "precos_grupo_por_nome"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag
