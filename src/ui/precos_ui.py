@@ -2720,7 +2720,7 @@ def _conferir_cestas(pesquisa: dict, itens: list[dict],
 
 def _conteudo_do_relatorio(pesquisa: dict, itens: list[dict],
                            referencias: dict, *, formato: str,
-                           tipo: str, ciencia_doc=_VERIFICAR
+                           tipo: str, ciencia_doc=_VERIFICAR, selo=None
                            ) -> tuple[bytes, str, str]:
     """
     Gera um formato. Devolve (bytes, nome do arquivo, mimetype).
@@ -2738,7 +2738,46 @@ def _conteudo_do_relatorio(pesquisa: dict, itens: list[dict],
     return emissao.renderizar(
         pesquisa, itens, referencias, formato=formato, tipo=tipo,
         ciencia_doc=ciencia_doc, marca=marca,
-        branding_legado=st.session_state.get("branding") or None)
+        branding_legado=st.session_state.get("branding") or None,
+        # sem selo, a chamada de sempre (a flag desligada não muda nada)
+        **({"selo": selo} if selo is not None else {}))
+
+
+def _nova_entrega(pesquisa: dict, itens: list[dict], referencias: dict):
+    """A entrega selada, ou None com a verificação externa desligada."""
+    from .. import governanca
+    from ..precos import verificacao
+
+    if not db.flag_ativa(governanca.FLAG_RELATORIO_VERIFICACAO):
+        return None
+    return verificacao.Entrega(
+        pesquisa_id=str(pesquisa["id"]), base_url=verificacao.url_publica(),
+        hash_decisorio=relatorio.identificador_da_versao(pesquisa, itens,
+                                                         referencias))
+
+
+def _servidor_de_verificacao():
+    from ..precos import verificacao
+
+    return verificacao.ServidorDeVerificacao(*db._config())  # noqa: SLF001
+
+
+def _registrar_entrega(pesquisa: dict, entrega, conteudo: bytes) -> None:
+    """Arquiva e registra ANTES de o arquivo aparecer para baixar: se falhar,
+    levanta, e não há arquivo com código que ninguém reconhece."""
+    from ..precos import verificacao
+
+    ator = _identidade()[0]
+    if not ator:
+        raise verificacao.RegistroRecusado("emissão sem usuário identificado")
+    verificacao.registrar_entrega(
+        _servidor_de_verificacao(), entrega, conteudo,
+        tenant_id=str(pesquisa.get("tenant_id") or db.tenant_atual()),
+        emissor=ator)
+
+
+_SEM_VERIFICACAO = ("O registro de autenticidade não respondeu, e por isso o "
+                    "relatório não foi liberado. Tente de novo em instantes.")
 
 
 _TIPO_NO_REGISTRO = emissao.TIPO_NO_REGISTRO
@@ -2760,7 +2799,7 @@ def _botao_de_download(rotulo: str, pesquisa: dict, itens: list[dict],
     """
     from ..precos.documento_cotacao import ErroDeRenderizacao
 
-    from ..precos import ciencia
+    from ..precos import ciencia, verificacao
 
     chave = (f"precos_export_{tipo}_{formato}_{pesquisa['id']}"
              + (f"_{versao}" if versao else ""))
@@ -2775,10 +2814,18 @@ def _botao_de_download(rotulo: str, pesquisa: dict, itens: list[dict],
         with st.spinner(f"Gerando {rotulo.lower()}…"):
             try:
                 ciencia_doc = _verificar_ciencia(pesquisa, itens, referencias)
-                st.session_state[chave] = _conteudo_do_relatorio(
-                    pesquisa, itens, referencias,
-                    formato=formato, tipo=tipo, ciencia_doc=ciencia_doc)
-                conteudo, nome, _ = st.session_state[chave]
+                entrega = _nova_entrega(pesquisa, itens, referencias)
+                selo = entrega.selo() if entrega is not None else None
+                gerado = _conteudo_do_relatorio(
+                    pesquisa, itens, referencias, formato=formato, tipo=tipo,
+                    ciencia_doc=ciencia_doc, selo=selo)
+                conteudo, nome, _ = gerado
+                if entrega is not None:
+                    entrega.incluir(selo, tipo=tipo, formato=formato,
+                                    conteudo=conteudo, nome=nome)
+                    _registrar_entrega(pesquisa, entrega, conteudo)
+                    st.session_state[f"_selo_{chave}"] = selo
+                st.session_state[chave] = gerado
                 _registrar_emissao(pesquisa, itens, referencias,
                                    tipo=_TIPO_NO_REGISTRO.get(tipo, tipo),
                                    formato=formato, conteudo=conteudo,
@@ -2788,6 +2835,10 @@ def _botao_de_download(rotulo: str, pesquisa: dict, itens: list[dict],
                 return
             except ErroDeRenderizacao as erro:
                 st.error(str(erro))
+                return
+            except (verificacao.VerificacaoIndisponivel,
+                    verificacao.RegistroRecusado):
+                st.error(_SEM_VERIFICACAO)
                 return
             except Exception as erro:  # noqa: BLE001 — exportação não derruba a tela
                 identificador = db.registrar_incidente(
@@ -2812,6 +2863,13 @@ def _botao_de_download(rotulo: str, pesquisa: dict, itens: list[dict],
                        + ("" if registrado else
                           " · registro de emissão ativo com a versão de "
                           "Cotações"))
+        _legenda_do_selo(st.session_state.get(f"_selo_{chave}"))
+
+
+def _legenda_do_selo(selo) -> None:
+    if selo is not None:
+        st.caption(f"Código de verificação **{selo.legivel}** · confira em "
+                   f"{selo.endereco}")
 
 
 def _botao_do_pacote(pesquisa: dict, itens: list[dict],
@@ -2828,7 +2886,7 @@ def _botao_do_pacote(pesquisa: dict, itens: list[dict],
     """
     from ..precos.documento_cotacao import ErroDeRenderizacao
 
-    from ..precos import ciencia
+    from ..precos import ciencia, verificacao
 
     chave = f"precos_pacote_{pesquisa['id']}" + (f"_{versao}" if versao
                                                   else "")
@@ -2852,9 +2910,17 @@ def _botao_do_pacote(pesquisa: dict, itens: list[dict],
         with st.spinner("Montando o pacote…"):
             try:
                 ciencia_doc = _verificar_ciencia(pesquisa, itens, referencias)
-                st.session_state[chave] = _montar_pacote(
+                entrega = _nova_entrega(pesquisa, itens, referencias)
+                pacote = _montar_pacote(
                     pesquisa, itens, referencias, visual=visual,
-                    com_integral=com_integral, ciencia_doc=ciencia_doc)
+                    com_integral=com_integral, ciencia_doc=ciencia_doc,
+                    entrega=entrega)
+                if entrega is not None:
+                    _registrar_entrega(pesquisa, entrega, pacote)
+                    st.session_state[f"_selo_{chave}"] = verificacao.Selo(
+                        entrega.arquivos[-1].codigo, entrega.base_url,
+                        entrega.emitido_em)
+                st.session_state[chave] = pacote
                 _registrar_emissao(
                     pesquisa, itens, referencias, tipo="pacote", formato="zip",
                     conteudo=st.session_state[chave],
@@ -2865,6 +2931,10 @@ def _botao_do_pacote(pesquisa: dict, itens: list[dict],
                 return
             except ErroDeRenderizacao as erro:
                 st.error(str(erro))
+                return
+            except (verificacao.VerificacaoIndisponivel,
+                    verificacao.RegistroRecusado):
+                st.error(_SEM_VERIFICACAO)
                 return
             except Exception as erro:  # noqa: BLE001
                 identificador = db.registrar_incidente(
@@ -2879,6 +2949,7 @@ def _botao_do_pacote(pesquisa: dict, itens: list[dict],
         st.download_button(f"Baixar {nome}", data=pronto, file_name=nome,
                            mime="application/zip", key=f"dl_{chave}",
                            use_container_width=True)
+        _legenda_do_selo(st.session_state.get(f"_selo_{chave}"))
 
 
 def montar_pacote(pesquisa: dict, itens: list[dict],
@@ -2892,9 +2963,20 @@ def montar_pacote(pesquisa: dict, itens: list[dict],
 def _montar_pacote(pesquisa: dict, itens: list[dict],
                    referencias: dict, *, visual: bool = False,
                    com_integral: bool = False,
-                   ciencia_doc=_VERIFICAR) -> bytes:
+                   ciencia_doc=_VERIFICAR, entrega=None) -> bytes:
     if ciencia_doc is _VERIFICAR:
         ciencia_doc = _verificar_ciencia(pesquisa, itens, referencias)
+    if entrega is not None:
+        return emissao.gerar_selado(
+            entrega,
+            lambda f, t, selo: _conteudo_do_relatorio(
+                pesquisa, itens, referencias, formato=f, tipo=t,
+                ciencia_doc=ciencia_doc, selo=selo),
+            formato="zip", tipo="pacote",
+            partes=emissao.partes_do_pacote(visual=visual,
+                                            com_integral=com_integral),
+            nome_do_pacote=relatorio.nome_do_arquivo(pesquisa, "pacote",
+                                                     "zip"))[0]
     arquivos = []
     for formato, tipo in emissao.partes_do_pacote(visual=visual,
                                                   com_integral=com_integral):

@@ -471,6 +471,14 @@ FLAG_SANEAMENTO_PRE_CESTA = "precos_saneamento_pre_cesta"
 # DESLIGADA; desligada, vale o aviso de pendências anterior.
 FLAG_CIENCIA_EMISSAO = "precos_ciencia_emissao"
 
+# Verificação externa dos relatórios de preços (24/12/2026): código e QR em
+# cada arquivo, registro com SHA-256 e consulta pública em `/verificar`
+# (`precos.verificacao`). Nasce DESLIGADA e exige, ANTES de ligar, a migração
+# 20261224010000 e, na API, `GOVCONECT_VERIFICACAO_KEY`: ligada sem elas, a
+# emissão é recusada — nunca sai arquivo com código que não existe. Desligar
+# volta ao relatório sem código; os já emitidos seguem verificáveis.
+FLAG_RELATORIO_VERIFICACAO = "relatorio_verificacao"
+
 # Consolidação dos Documentos de Formalização de Demanda. Nasce
 # DESLIGADA: a etapa muda a ORIGEM da planilha orçamentária do processo,
 # e ligar sem auditoria colocaria uma quantidade consolidada dentro de um

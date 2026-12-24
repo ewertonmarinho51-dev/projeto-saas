@@ -369,7 +369,8 @@ class Documento:
             + "</w:p>")
 
     # -- cabeçalho e rodapé ---------------------------------------------------
-    def cabecalho_e_rodape(self, view: CotacaoReportView, rotulo: str) -> None:
+    def cabecalho_e_rodape(self, view: CotacaoReportView, rotulo: str,
+                           selo=None) -> None:
         from docx.oxml import parse_xml
 
         secao = self.secao
@@ -404,6 +405,12 @@ class Documento:
                         f"Rev. {view.revisao} · Versão "
                         f"{view.hash_decisorio[:16]}… · "
                         f"{view.emitido_local}")
+        if selo is not None:
+            # O código em TODA página: folha solta também se verifica. O
+            # endereço completo está na identificação, no fim.
+            texto_rodape = (f"GovConnect · Cotação {view.pesquisa_id[:8]} · "
+                            f"Rev. {view.revisao} · {view.emitido_local} · "
+                            f"Verificação {selo.legivel}")
         for rodape in (secao.footer, secao.first_page_footer):
             par = rodape.paragraphs[0]
             if imagem_base:
@@ -1046,8 +1053,11 @@ def _alertas(d: Documento, view: CotacaoReportView) -> None:
 
 
 def _identificacao(d: Documento, view: CotacaoReportView, *,
-                   anexos: str, hash_completo: bool = False) -> None:
+                   anexos: str, hash_completo: bool = False,
+                   selo=None) -> None:
     d.titulo_de_secao("Identificação do documento")
+    if selo is not None:
+        _autenticidade(d, selo)
     linhas = [
         ["Pesquisa", view.pesquisa_id],
         ["Revisão", str(view.revisao)],
@@ -1058,7 +1068,9 @@ def _identificacao(d: Documento, view: CotacaoReportView, *,
                  "Analítico e na Memória Analítica)", cor=SECUNDARIO, pt=7)]],
         ["Conferência", "No GovConnect, em Pesquisa de Preços → Conferir "
          "identificador. Este documento não tem certificação digital nem "
-         "código de autenticação externo."],
+         "código de autenticação externo." if selo is None else
+         "Pelo código de verificação acima, sem acesso ao sistema; ou, no "
+         "GovConnect, em Pesquisa de Preços → Conferir identificador."],
         ["Emitido em", view.emitido_em_texto],
         ["Pesquisa criada em", view.criada_em],
         ["Coleta realizada", view.coleta_local],
@@ -1069,6 +1081,49 @@ def _identificacao(d: Documento, view: CotacaoReportView, *,
     d.tabela([Coluna("", 4.2), Coluna("", d.util_cm - 4.2)],
              [[T(a, negrito=True, cor=SECUNDARIO), b] for a, b in linhas],
              cabecalho=False, pt=8)
+
+
+def _autenticidade(d: Documento, selo) -> None:
+    """QR à esquerda, código e instrução à direita, na faixa do relatório."""
+    from docx.oxml import parse_xml
+    from docx.shared import Cm
+
+    from .verificacao import AVISO
+
+    lado = 3.3
+    tabela = d.doc.add_table(rows=1, cols=2)
+    tabela.autofit = False
+    for coluna, largura in zip(tabela.columns, (lado, d.util_cm - lado)):
+        coluna.width = Cm(largura)      # o LibreOffice lê a grade, não a célula
+    linha = tabela.rows[0]
+    linha._tr.get_or_add_trPr().append(        # noqa: SLF001
+        parse_xml(f"<w:cantSplit {_W}/>"))
+    for celula, largura in zip(linha.cells, (lado, d.util_cm - lado)):
+        celula.width = Cm(largura)
+        celula._tc.get_or_add_tcPr().append(parse_xml(   # noqa: SLF001
+            f'<w:shd {_W} w:val="clear" w:color="auto" w:fill="{FAIXA}"/>'))
+        celula._tc.get_or_add_tcPr().append(parse_xml(   # noqa: SLF001
+            f'<w:vAlign {_W} w:val="center"/>'))
+    figura = linha.cells[0].paragraphs[0]
+    figura.add_run().add_picture(io.BytesIO(selo.qr_png()), width=Cm(lado - 0.4))
+    dados = linha.cells[1].paragraphs[0]
+    dados._p.addprevious(parse_xml(            # noqa: SLF001
+        f"<w:p {_W}>" + d._ppr(depois=2)       # noqa: SLF001
+        + d._runs(T("Verifique a autenticidade deste documento", negrito=True,
+                    cor=AZUL), pt=9.5) + "</w:p>"))
+    dados._p.addprevious(parse_xml(            # noqa: SLF001
+        f"<w:p {_W}>" + d._ppr(depois=2)       # noqa: SLF001
+        + d._runs([T("Código: ", cor=SECUNDARIO), T(selo.legivel, negrito=True, pt=11)],
+                  pt=8.5) + "</w:p>"))
+    dados._p.addprevious(parse_xml(            # noqa: SLF001
+        f"<w:p {_W}>" + d._ppr(depois=2)       # noqa: SLF001
+        + d._runs([T("Leia o QR Code ou digite o código em "),
+                   T(selo.endereco, link=selo.url)], pt=8.5) + "</w:p>"))
+    dados._p.addprevious(parse_xml(            # noqa: SLF001
+        f"<w:p {_W}>" + d._ppr()               # noqa: SLF001
+        + d._runs(T(AVISO, cor=SECUNDARIO), pt=7.5) + "</w:p>"))
+    dados._p.getparent().remove(dados._p)      # noqa: SLF001
+    d.paragrafo("", pt=4, depois=0)
 
 
 def _local(texto_utc: str) -> str:
@@ -1094,9 +1149,9 @@ def _ajustar(colunas: list[Coluna], util_cm: float, *, elastica: int) -> None:
                                alvo.alinhar)
 
 
-def relatorio_de_cotacao_docx(view: CotacaoReportView) -> bytes:
+def relatorio_de_cotacao_docx(view: CotacaoReportView, *, selo=None) -> bytes:
     d = Documento(paisagem=False)
-    d.cabecalho_e_rodape(view, ROTULO_COMPACTO)
+    d.cabecalho_e_rodape(view, ROTULO_COMPACTO, selo)
     _abertura(d, view, ROTULO_COMPACTO, f"Data-base {view.data_base}")
     _aviso_de_pendencias(d, view)
     _quadro_resumo(d, view)
@@ -1113,7 +1168,7 @@ def relatorio_de_cotacao_docx(view: CotacaoReportView) -> bytes:
     _identificacao(d, view, anexos=(
         "Memória Analítica (XLSX) e Relatório Analítico Integral (PDF): "
         "todos os resultados da busca, usados ou não, com o mesmo "
-        "identificador da versão."))
+        "identificador da versão."), selo=selo)
     return d.bytes()
 
 
@@ -1375,9 +1430,9 @@ def _linhas_do_anexo(item: ItemView) -> tuple[list[list[Trechos]], list]:
     return linhas, fundos
 
 
-def relatorio_analitico_docx(view: CotacaoReportView) -> bytes:
+def relatorio_analitico_docx(view: CotacaoReportView, *, selo=None) -> bytes:
     d = Documento(paisagem=True)
-    d.cabecalho_e_rodape(view, ROTULO_ANALITICO)
+    d.cabecalho_e_rodape(view, ROTULO_ANALITICO, selo)
     _abertura(d, view, ROTULO_ANALITICO,
               f"{view.total_referencias} referências")
     d.paragrafo(
@@ -1432,7 +1487,7 @@ def relatorio_analitico_docx(view: CotacaoReportView) -> bytes:
     _alertas(d, view)
     _identificacao(d, view, anexos=(
         "Relatório de Cotação de Preços (PDF/DOCX) e Memória Analítica "
-        "(XLSX), com o mesmo identificador da versão."), hash_completo=True)
+        "(XLSX), com o mesmo identificador da versão."), hash_completo=True, selo=selo)
     return d.bytes()
 
 
@@ -1526,15 +1581,16 @@ def em_pdf(docx: bytes, branding: dict | None = None, *,
     return export._pdf_aplicar_marca(pdf, branding)  # noqa: SLF001
 
 
-def relatorio_de_cotacao_pdf(view: CotacaoReportView) -> bytes:
-    return em_pdf(relatorio_de_cotacao_docx(view),
+def relatorio_de_cotacao_pdf(view: CotacaoReportView, *, selo=None) -> bytes:
+    return em_pdf(relatorio_de_cotacao_docx(view, selo=selo),
                   dict(view.branding) if view.branding else None,
-                  links=links_da_vista(view))
+                  links={**links_da_vista(view), **(selo.links() if selo else {})})
 
 
 def relatorio_analitico_pdf(view: CotacaoReportView, *,
-                            tempo_limite: int = 600) -> bytes:
-    return em_pdf(relatorio_analitico_docx(view),
+                            tempo_limite: int = 600, selo=None) -> bytes:
+    return em_pdf(relatorio_analitico_docx(view, selo=selo),
                   dict(view.branding) if view.branding else None,
                   tempo_limite=tempo_limite,
-                  links=links_da_vista(view, analitico=True))
+                  links={**links_da_vista(view, analitico=True),
+                         **(selo.links() if selo else {})})
