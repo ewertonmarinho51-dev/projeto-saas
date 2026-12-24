@@ -737,7 +737,9 @@ def selecionar_cesta(
     Monta a cesta por COMPARABILIDADE e prioridade de fonte — nunca por
     preço.
 
-    A ordem é: fonte de maior prioridade normativa primeiro, e dentro
+    Na cotação automática com teto o V2 seleciona por composição de fontes,
+    diversidade de compradores e ordem técnica, respeitando as vagas livres.
+    Para chamadas legadas a ordem é fonte de maior prioridade e dentro
     dela a maior comparabilidade. "Pegue os três menores" produziria uma
     cesta falsa, barata e incomparável (§12).
 

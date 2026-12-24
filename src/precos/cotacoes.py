@@ -1050,7 +1050,7 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if escolhidas:
         fontes = [f for f in fontes
                   if getattr(getattr(f, "fonte", None), "id", "") in escolhidas]
-    politica = estatistica.POLITICA_AUTOMATICA if modo == "automatico" else None
+    politica = politica_automatica() if modo == "automatico" else None
     # `triagem` explícita (testes, lote) vale mais que a flag
     politica_triagem = None
     if modo == "automatico":
@@ -1156,10 +1156,10 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             de_pessoa_na_cesta = cesta.consideradas(
                 [l for l in existentes.values() if de_pessoa(l)])
             teto = max(0, politica.teto - len(de_pessoa_na_cesta))
-        resultado.motor_selecao = "v2"
+        resultado.motor_selecao = "v2" if politica is not None else "legado_sem_teto"
         escolha = estatistica.selecionar_cesta(
             novas, perfil, teto=teto, saneamento=politica_triagem,
-            motor_v2=True, quantidade_item=item.get("quantidade"),
+            motor_v2=politica is not None, quantidade_item=item.get("quantidade"),
             preservadas=len(de_pessoa_na_cesta),
             texto_item=str(item.get("descricao") or ""),
             prova_estrita=(politica is not None and
@@ -1564,7 +1564,7 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
     if opcoes.get("fontes") is None:
         opcoes["fontes"] = _fontes_padrao()
     cotacao = repo.obter_pesquisa(cotacao_id)
-    politica = estatistica.POLITICA_AUTOMATICA if modo == "automatico" else None
+    politica = politica_automatica() if modo == "automatico" else None
     por_item = ultima_busca_por_item(buscas) if modo == "automatico" else {}
     # as MESMAS fontes que `pesquisar_item` usará (filtro da pesquisa)
     escolhidas = set(((cotacao or {}).get("filtros") or {}).get("fontes") or ())
