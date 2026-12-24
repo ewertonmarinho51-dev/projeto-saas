@@ -519,12 +519,14 @@ def _contagem(item: str, nome: str, ref: str) -> Achado | None:
     ref = _POR_EXTENSO.sub(lambda m: _EXTENSO[m.group(1)], ref)
     ref = _FAIXA_DE_FOLHAS.sub(lambda m: m.group(1) or m.group(2), ref)
     ref = re.sub(r"\bCAPACIDADE\s*:?\s*ATE\s+(?=\d)", "CAPACIDADE: ", ref)
-    conferidos: set[int] = set()
+    conferidos: set[int] = set()          # posição do número no nome
     for rotulo, (livre, campo) in _CONTAGENS.items():
-        pedidos = {int(n) for par in re.findall(livre, limpo) for n in par if n}
-        # "100 FOLHAS" também casa em "envelopes": já conferido, não se pede de
-        # novo com outro nome (o perfurador "capacidade: 100" caía aqui)
-        if not pedidos - conferidos:
+        # "100 FOLHAS" também casa em "envelopes": o MESMO trecho já conferido
+        # não se pede de novo com outro nome (o perfurador "capacidade: 100"
+        # caía aqui). "12 DIVISÓRIAS 12 ENVELOPES" são dois pedidos.
+        achados = [m for m in re.finditer(livre, limpo) if m.start(1) not in conferidos]
+        pedidos = {int(n) for m in achados for n in m.groups() if n}
+        if not pedidos:
             continue
         da_ref = {int(n) for padrao in (livre, campo) if padrao
                   for par in re.findall(padrao, ref) for n in par if n}
@@ -536,7 +538,7 @@ def _contagem(item: str, nome: str, ref: str) -> Achado | None:
             return (CONTRADIZ, rotulo,
                     f"{'/'.join(str(n) for n in sorted(da_ref))} {rotulo} na fonte; "
                     f"o item pede {pedido}")
-        conferidos |= pedidos
+        conferidos |= {m.start(1) for m in achados}
     return None
 
 

@@ -307,10 +307,19 @@ _COM_BARRA = re.compile(r"(?<!\w)C/\s*(\d{1,6})(?!\d|[.,/]\d|\s*(?:MM|CM|ML|KG|G
 _PESO = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(KG|G|GR|GRS|GRAMAS)\b(?!\s*/)")
 
 
-def conteudo_do_pacote(texto: str, capacidade: Decimal | None = None) -> str:
+def folha_e_unidade(item: str) -> bool:
+    """No papel, "CX C/100" e "com 100 folhas" são o mesmo conteúdo."""
+    return esp.singular(esp._cabeca(esp.nome_do_item(item))) == "PAPEL"
+
+
+def conteudo_do_pacote(texto: str, capacidade: Decimal | None = None, *,
+                       folhas: bool = False) -> str:
     """"100 un", "500 g" ou "" quando não há prova. Dois números diferentes
-    (no texto, ou entre o campo e o texto) não provam nenhum."""
+    (no texto, ou entre o campo e o texto) não provam nenhum. Com `folhas`
+    (`folha_e_unidade`), a folha conta como a unidade."""
     limpo = _MILHAR.sub(r"\1\2", texto)
+    if folhas:
+        limpo = re.sub(r"(?<=\d)\s*(?:FOLHAS?|FLS?)(?!\w)", " UNIDADES", limpo)
     achados = {int(n) for padrao in (_UNIDADES, _NA_EMBALAGEM, _COM_BARRA)
                for n in padrao.findall(limpo)}
     achados |= {int(n) for n in re.findall(r"(?<![\d.,X])(\d{1,3})\s*X\s*1(?![\d.,])", limpo)}
