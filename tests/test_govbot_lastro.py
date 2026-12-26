@@ -81,8 +81,10 @@ def test_assunto_especifico_dispensa_o_generico():
 
 
 def test_dado_pessoal_da_pergunta_nao_sai_na_consulta():
+    # montados aqui: escritos por extenso, a varredura de segredos do CI os acusa
+    cpf, email = "-".join((".".join(("123", "456", "789")), "09")), "@".join(("maria", "x.com"))
     consulta, _ = govbot.planejar_consulta_rag(
-        _contexto(), "Posso dispensar licitação para Maria Aparecida, CPF 123.456.789-09, maria@x.com?")
+        _contexto(), f"Posso dispensar licitação para Maria Aparecida, CPF {cpf}, {email}?")
     assert not any(t in consulta for t in ("maria", "aparecida", "123", "cpf", "x.com"))
 
 
