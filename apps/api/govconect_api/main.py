@@ -25,7 +25,7 @@ from . import (analise_documental, artefatos, base_conhecimento, cadastro_instit
                usuarios_admin)
 from .admin_auth import AdminDoAuth
 from .observabilidade import METRICAS
-from .camadas import CamadaDeRequisicao
+from .camadas import CamadaDeRequisicao, TetoDoCorpo
 from .config import Configuracao, carregar
 from .limites import Limitador, aplicar_limite
 from .seguranca import Identidade, VerificadorDeToken, exigir_identidade
@@ -217,6 +217,7 @@ def criar_app(config: Configuracao | None = None,
     app.include_router(_rotas_de_saude(config))
     app.include_router(_rotas_v1())
 
+    app.add_middleware(TetoDoCorpo)
     if config.origens_cors:
         app.add_middleware(
             CORSMiddleware,

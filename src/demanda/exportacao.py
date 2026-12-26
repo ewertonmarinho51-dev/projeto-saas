@@ -21,6 +21,7 @@ from __future__ import annotations
 import io
 from decimal import Decimal
 
+from ..arquivo_seguro import celula_segura
 from .consolidacao import Consolidado, conferir
 
 
@@ -39,15 +40,21 @@ def planilha_consolidada(consolidado: Consolidado) -> bytes:
     """O XLSX completo, pronto para anexar ao processo."""
     import openpyxl
 
+    def linha_em(aba, celulas: list) -> None:
+        # Descrição, secretaria e nome de arquivo vêm de fora: nada pode
+        # virar fórmula ao abrir (SEC-03).
+        aba.append([celula_segura(c) for c in celulas])
+
     wb = openpyxl.Workbook()
     secretarias = list(consolidado.secretarias)
 
     aba = wb.active
     aba.title = "Consolidado"
-    aba.append(["Código do Item", "Descrição e Especificação", "Unidade"]
+    linha_em(aba, ["Código do Item", "Descrição e Especificação", "Unidade"]
                + secretarias + ["Total Geral"])
     for linha in consolidado.linhas:
-        aba.append(
+        linha_em(
+            aba,
             [linha.codigo, linha.descricao, linha.unidade]
             + [_numero(linha.por_secretaria[s]) if s in linha.por_secretaria else None
                for s in secretarias]
@@ -55,11 +62,11 @@ def planilha_consolidada(consolidado: Consolidado) -> bytes:
         )
 
     ocorrencias = wb.create_sheet("Ocorrências")
-    ocorrencias.append(["Secretaria", "Código do Item", "Descrição", "Unidade",
+    linha_em(ocorrencias, ["Secretaria", "Código do Item", "Descrição", "Unidade",
                         "Quantidade", "DFD", "Arquivo de Origem"])
     for linha in consolidado.linhas:
         for origem in linha.origens:
-            ocorrencias.append([
+            linha_em(ocorrencias, [
                 origem.secretaria, linha.codigo,
                 origem.descricao or linha.descricao, linha.unidade,
                 _numero(origem.quantidade), origem.dfd, origem.arquivo,
@@ -67,17 +74,17 @@ def planilha_consolidada(consolidado: Consolidado) -> bytes:
 
     laudo = conferir(consolidado)
     resumo = wb.create_sheet("Resumo")
-    resumo.append(["Indicador", "Valor"])
-    resumo.append(["Itens consolidados", len(consolidado.linhas)])
-    resumo.append(["Secretarias somadas", len(secretarias)])
-    resumo.append(["Ocorrências rastreadas", laudo.total_de_ocorrencias])
-    resumo.append(["A soma fecha", "sim" if laudo.fecha else "NÃO"])
+    linha_em(resumo, ["Indicador", "Valor"])
+    linha_em(resumo, ["Itens consolidados", len(consolidado.linhas)])
+    linha_em(resumo, ["Secretarias somadas", len(secretarias)])
+    linha_em(resumo, ["Ocorrências rastreadas", laudo.total_de_ocorrencias])
+    linha_em(resumo, ["A soma fecha", "sim" if laudo.fecha else "NÃO"])
     for arquivo in consolidado.nao_lidos:
-        resumo.append(["Arquivo não lido", arquivo])
+        linha_em(resumo, ["Arquivo não lido", arquivo])
     for arquivo in consolidado.duplicatas:
-        resumo.append(["Arquivo duplicado, ignorado", arquivo])
+        linha_em(resumo, ["Arquivo duplicado, ignorado", arquivo])
     for conflito in consolidado.conflitos:
-        resumo.append([f"Conflito de unidade no item {conflito.codigo}",
+        linha_em(resumo, [f"Conflito de unidade no item {conflito.codigo}",
                        ", ".join(conflito.unidades)])
 
     memoria = io.BytesIO()

@@ -31,8 +31,8 @@ oposto de deixá-los entrar como "secretaria que não pediu nada".
 from __future__ import annotations
 
 import hashlib
-import io
 
+from .. import arquivo_isolado
 from .consolidacao import ILEGIVEL, IMAGEM, LIDO, Origem
 from .extracao import extrair_do_texto
 
@@ -73,11 +73,8 @@ def texto_do_pdf(conteudo: bytes) -> tuple[str, bool]:
     conseguiu ler" — distinção que o §5 exige e que uma extração vazia
     sozinha não carrega.
     """
-    import pymupdf
-
-    with pymupdf.open(stream=io.BytesIO(conteudo), filetype="pdf") as doc:
-        paginas = [pagina.get_text() for pagina in doc]
-        total = len(doc)
+    paginas = arquivo_isolado.executar("paginas", conteudo)
+    total = len(paginas)
     texto = "\n".join(paginas)
     if _MARCADOR in texto:
         return texto, False
