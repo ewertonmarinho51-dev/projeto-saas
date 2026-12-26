@@ -1568,6 +1568,52 @@ def _fundamentos(texto: str) -> set[str]:
     return achados
 
 
+# Ano das normas que a pergunta costuma citar só pelo número.
+_ANO_DA_NORMA = {
+    "14133": "2021", "8666": "1993", "10520": "2002", "123": "2006",
+    "13303": "2016", "13709": "2018", "12527": "2011", "9784": "1999",
+    "8429": "1992", "4320": "1964", "101": "2000",
+}
+_RE_NORMA_COM_ANO = re.compile(
+    r"\b(?:lei|decreto(?:-lei)?|lc|in|instru[cç][aã]o normativa)"
+    r"(?:\s+(?:complementar|federal|estadual|municipal))?\s*(?:seges\S*\s*)?"
+    r"(?:n[.ºo°]*\s*)?(\d+(?:\.\d+)*)(?:\s*/\s*(\d{4})\b|,?\s+de\s+(\d{4})\b)?",
+    re.IGNORECASE)
+
+
+def _sem_numeros_de_forma(texto: str, evidencia: str) -> str:
+    """
+    Tira da conferência os números que não são afirmação: a norma que a
+    evidência já traz ("Lei 14.133" na pergunta, "Lei 14.133/2021" na
+    resposta) e a numeração de lista ("1) … 2) …"). Ano que não é o da
+    norma, norma ausente e número solto continuam na conferência.
+    """
+    normas = {f[6:] for f in _fundamentos(evidencia) if f.startswith("norma:")}
+    anos = {(m.group(1).replace(".", ""), m.group(2) or m.group(3))
+            for m in _RE_NORMA_COM_ANO.finditer(evidencia)}
+
+    def norma(m: re.Match[str]) -> str:
+        numero, ano = m.group(1).replace(".", ""), m.group(2) or m.group(3)
+        conhecido = not ano or (numero, ano) in anos or _ANO_DA_NORMA.get(numero) == ano
+        return "norma" if numero in normas and conhecido else m.group(0)
+
+    texto = _RE_NORMA_COM_ANO.sub(norma, texto)
+    # Item de lista é "n)" com o parêntese que ninguém abriu, em sequência.
+    itens, abertos = [], 0
+    for m in re.finditer(r"\(|(?:(?<![\w,.])(\d{1,2}))?\)", texto):
+        if m.group(0) == "(":
+            abertos += 1
+        elif abertos:
+            abertos -= 1
+        elif m.group(1):
+            itens.append(m)
+    if len(itens) < 2 or [int(m.group(1)) for m in itens] != list(range(1, len(itens) + 1)):
+        return texto
+    for m in reversed(itens):
+        texto = texto[:m.start()] + texto[m.end():]
+    return texto
+
+
 def _validar_resposta_fundamentada(
     intent: GovBotIntent, contexto: GovBotContext, pedido: str,
 ) -> None:
@@ -1589,8 +1635,14 @@ def _validar_resposta_fundamentada(
     if not valores:
         raise ErroRespostaModelo("resposta sobre a base exige fonte recuperada citada")
     # Citar uma fonte real não libera números/artigos/prazos estranhos a ela.
+    resposta = intent.response
+    if not intent.payload:
+        # O arquivo da lei raramente se cita pelo número: o título diz qual é.
+        titulos = [str(ref.get("titulo") or "") for ref in contexto.referencias_rag
+                   if ref.get("source_id") in intent.sources]
+        resposta = _sem_numeros_de_forma(resposta, "\n".join([pedido, *titulos, *valores]))
     validar_valores_materiais(
-        intent.response, pedido=pedido, fatos=contexto.fatos_relevantes,
+        resposta, pedido=pedido, fatos=contexto.fatos_relevantes,
         valores_fontes=valores, explicacao=not intent.payload)
 
 
@@ -2125,7 +2177,7 @@ def validar_valores_materiais(
     if sem_lastro:
         raise ErroValorMaterial(
             "valor material mudou de unidade, finalidade ou polaridade "
-            "sem fonte validada")
+            "sem fonte validada: " + ", ".join(sorted(sem_lastro)))
     if explicacao:
         return
     # Reutiliza também as decisões estruturadas do validador do GovDocs;

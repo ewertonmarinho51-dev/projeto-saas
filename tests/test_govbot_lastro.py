@@ -180,3 +180,44 @@ def test_motor_fora_do_ar_continua_dito_como_tal():
         raise TimeoutError
 
     assert "indisponível" in govbot.consultar_ia(_contexto(), "Como escrevo a justificativa?", fora).response
+
+
+ART_75 = {**LEI, "source_id": "rag:lei:75", "titulo": "Lei 14133.pdf",
+          "trecho": "Art. 75. É dispensável a licitação: II - para contratação que envolva valores "
+                    "inferiores a R$ 50.000,00 (cinquenta mil reais). Cotação com, no mínimo, "
+                    "3 (três) fornecedores."}
+
+
+def _perguntar_do_75(texto, pergunta="Qual o limite da dispensa na Lei 14.133?"):
+    from dataclasses import replace
+
+    contexto = replace(_contexto(), recuperacao_rag="recuperado", referencias_rag=(ART_75,))
+    return govbot.consultar_ia(contexto, pergunta,
+                               lambda *a, **k: _resposta(texto, ["rag:lei:75"])).response
+
+
+@pytest.mark.parametrize("texto", [
+    # Produção, 26/12/2026: o ano da lei era lido como número inventado.
+    "O limite é R$ 50.000,00 (art. 75, II, da Lei 14.133/2021).",
+    "Pela Lei nº 14.133, de 2021, art. 75, o limite é R$ 50.000,00.",
+    "Regras: 1) limite de R$ 50.000,00; 2) cotação com 3 fornecedores (art. 75).",
+])
+def test_ano_da_lei_e_numeracao_de_lista_nao_sao_numero_inventado(texto):
+    assert _perguntar_do_75(texto) == texto
+
+
+def test_lei_vem_do_titulo_quando_a_pergunta_nao_a_cita():
+    texto = "O limite é R$ 50.000,00 (art. 75, II, da Lei nº 14.133/2021)."
+    assert _perguntar_do_75(texto, "Qual o limite da dispensa de licitação?") == texto
+
+
+@pytest.mark.parametrize("texto", [
+    "O limite é R$ 50.000,00 (art. 75 da Lei 14.133/2019).",       # ano errado
+    "O limite é R$ 50.000,00 (art. 75 da Lei 8.666/1993).",        # norma fora da fonte
+    "O limite é R$ 80.000,00 (art. 75 da Lei 14.133/2021).",       # valor inventado
+    "O limite é R$ 50.000,00 (art. 24 da Lei 14.133/2021).",       # artigo errado
+    "O prazo (contado em dias, até 1) e a multa (de 2) valem.",    # parêntese aberto: não é lista
+    "Itens: 7) limite de R$ 50.000,00; 9) cotação.",               # não é sequência
+])
+def test_afirmacao_sem_fonte_continua_recusada(texto):
+    assert _perguntar_do_75(texto) == govbot.RESPOSTA_SEM_LASTRO

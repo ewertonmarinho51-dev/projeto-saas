@@ -108,7 +108,8 @@ def executar_coleta(*, job_id: str, token: str, tenant_id: str, auth_user_id: st
             estado = coleta.processar_job(
                 job_id=job_id, token=token, tenant_id=tenant_id, auth_user_id=auth_user_id,
                 secretaria_id=secretaria_id, rest=rest, fontes=fontes, agora=agora,
-                dormir=dormir, credencial=credencial, paralelo=paralelo, fatia_s=fatia_s)
+                dormir=dormir, credencial=credencial, paralelo=paralelo, fatia_s=fatia_s,
+                ha_espera=cofre.ha_espera)
         if estado == coleta.CONTINUAR:
             continuar(credencial.token())
             return estado
