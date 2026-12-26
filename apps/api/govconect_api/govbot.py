@@ -197,7 +197,8 @@ def responder(contexto: nucleo.GovBotContext, pergunta: str, historico: list[dic
               objeto: str, buscar: Callable[..., list], chamar: Callable[..., str] | None
               ) -> RespostaDoGovBot:
     """O caminho de uma pergunta, sem HTTP — o mesmo do painel do Streamlit."""
-    consulta, motivo = nucleo.planejar_consulta_rag(contexto, pergunta, objeto=objeto)
+    consulta, motivo = nucleo.planejar_consulta_rag(
+        contexto, pergunta, objeto=objeto, historico=historico)
     if motivo == "suficiente":
         contexto = replace(contexto, recuperacao_rag="suficiente")
     elif motivo == "necessaria":
@@ -246,7 +247,8 @@ def responder(contexto: nucleo.GovBotContext, pergunta: str, historico: list[dic
             else AVISO_SEM_ALTERACAO
         acao = "explain_current"
     # Motor chamado e resposta que não é a da queda (`responder_offline`).
-    ia = bool(chamadas) and intent.response != nucleo.responder_offline(contexto, pergunta).response
+    ia = bool(chamadas) and intent.response not in (
+        nucleo.responder_offline(contexto, pergunta).response, nucleo.RESPOSTA_SEM_LASTRO)
     falha, detalhe = _diagnostico(chamadas, contexto, pergunta, fontes) if chamadas and not ia else (None, None)
     if falha:
         # Só a categoria e o tipo do erro vão ao log: o detalhe pode citar o processo.

@@ -828,7 +828,7 @@ def _recortar_referencias(
             ) if ref.get(k) is not None and isinstance(ref[k], (str, int))
         }
         trecho = ref.get("trecho", ref.get("conteudo", ""))
-        compacto["trecho"] = trecho[:1_000] if isinstance(trecho, str) else ""
+        compacto["trecho"] = trecho[:1_500] if isinstance(trecho, str) else ""
         source_id = str(ref.get("source_id") or "")
         if re.fullmatch(r"rag:[A-Za-z0-9_.:-]{1,120}", source_id):
             compacto["source_id"] = source_id
@@ -1356,6 +1356,10 @@ def montar_prompt(
             "sobre vigência de ata não estabelece prazo de entrega. Se faltar "
             "evidência para a conclusão, informe a limitação. Edital e ARP "
             "continuam determinísticos: explique ou direcione a correção à origem. "
+            "Em pergunta sobre o que a lei permite ou exige, apoie-se em trecho de "
+            "categoria lei; parecer, modelo e processo anterior ilustram, não autorizam. "
+            "Valor em reais escrito na lei é o do texto original, atualizado por decreto "
+            "todo ano: ao citar um, avise que o valor vigente precisa ser conferido. "
             + rag._HIERARQUIA_FONTES
         )
     return system, json.dumps(payload, ensure_ascii=False, sort_keys=True)
@@ -1366,8 +1370,93 @@ def _sem_acento(texto: str) -> str:
     return "".join(c for c in valor if not unicodedata.combining(c)).lower()
 
 
+# Assuntos de licitação que têm resposta na lei, e não na cabeça do modelo:
+# (como a pessoa pergunta, como a norma escreve). A segunda coluna vai à
+# busca — é vocabulário fechado, então nada do que a pessoa digitou sai.
+# Medido em 26/12/2026: de vinte perguntas reais ("qual o limite da
+# dispensa?", "a ata pode ser prorrogada?"), nenhuma consultava a Base; só a
+# palavra "lei" ou "norma" na pergunta abria a consulta.
+_ASSUNTOS_LEGAIS: tuple[tuple[re.Pattern[str], str], ...] = tuple(
+    (re.compile(padrao), consulta) for padrao, consulta in (
+        (r"\bdispens(?:a|ar|avel|ada|as)\b", "dispensa de licitacao valores inferiores contratacao direta"),
+        (r"\binexigib|\binexigivel|fornecedor exclusivo|\bexclusividade\b",
+         "inexigibilidade inviavel a competicao contratacao direta"),
+        (r"\bcontratacao direta\b", "contratacao direta dispensa inexigibilidade"),
+        (r"\bemergenci|\bcalamidade", "dispensa emergencia calamidade publica"),
+        (r"\bfracionamento\b|\bfracionar\b", "fracionamento de despesa dispensa valores"),
+        (r"\bader(?:ir|e|imos)\b|\badesao\b|\bcarona\b",
+         "adesao ata de registro de precos orgao nao participante"),
+        (r"\batas?\b|\bregistro de precos\b|\bsrp\b",
+         "ata registro de precos vigencia prazo prorrogado"),
+        (r"\bpregao\b|\bconcorrencia\b|\bmodalidade|\bcredenciamento\b|\bdialogo competitivo\b",
+         "pregao concorrencia rito procedimental comum padroes desempenho qualidade objetivamente"),
+        (r"\baditiv|\bacrescimo|\bsupress", "acrescimos supressoes valor inicial atualizado contrato alteracao"),
+        (r"\bprorrog|\bvigencia\b|\bservicos? continu|\bduracao\b",
+         "continuos prorrogados sucessivamente vigencia maxima decenal"),
+        (r"\breajust|\brepactua|\breequilibrio\b|\brevisao de precos?\b",
+         "repactuacao reajustamento custos trabalho convencao coletiva equilibrio"),
+        (r"\bfiscal (?:do|de|tecnico|administrativo)|\bfiscais\b|\bfiscaliza|\bgestor(?:es)? d",
+         "fiscal do contrato fiscalizacao gestor designado"),
+        (r"\bsanc(?:ao|oes)\b|\bmultas?\b|\bpenalidade|\binidone|\bimpedimento de licitar\b",
+         "sancoes administrativas multa advertencia impedimento inidoneidade"),
+        (r"\brecursos? (?:no|na|do|da|administrativo|cont)|\bimpugna|\bprazo (?:de|do|para) recurso",
+         "recurso administrativo impugnacao edital prazo"),
+        (r"\bgarantia (?:contratual|de execucao|da proposta)|\bcaucao\b|\bseguro.garantia\b",
+         "garantia contratual percentual caucao seguro garantia"),
+        (r"\bmes? ?(?:/|e|ou) ?epps?\b|\bepps?\b|\bmei\b|\bmicroempresa|\bpequeno porte\b|\bempate ficto\b",
+         "microempresa empresa de pequeno porte tratamento favorecido empate"),
+        (r"\bparcela(?:r|mento)\b|\blote unico\b|\bpor lotes?\b", "parcelamento tecnicamente viavel economicamente vantajoso"),
+        (r"\bhabilitacao\b|\bqualificacao tecnica\b|\batestado|\bcertidao\b|\bcertidoes\b",
+         "habilitacao juridica tecnica fiscal social trabalhista capacidade licitante"),
+        (r"\bmarcas?\b", "indicacao de marca ou modelo justificativa padronizacao"),
+        (r"\bpesquisa de precos?\b|\bcesta de precos?\b|\bvalor estimado\b|\borcamento sigiloso\b|"
+         r"\bquant[oa]s (?:precos|cotacoes|orcamentos)\b",
+         "pesquisa de precos valor estimado parametros composicao de custos"),
+        (r"\bsobrepreco\b|\bsuperfaturamento\b|\binexequ", "sobrepreco superfaturamento inexequivel"),
+        (r"(?=.*(?:\betp\b|estudo tecnico preliminar))(?=.*(?:obrigat|precis|dispens|facultat|"
+         r"exig|element|conte))", "estudo tecnico preliminar elementos necessidade interesse publico levantamento mercado estimativa"),
+        (r"\bmapa de riscos\b|\bmatriz de riscos?\b", "matriz de riscos analise gerenciamento"),
+        (r"\bplano de contratac(?:ao|oes)\b|\bpca\b", "plano de contratacoes anual planejamento"),
+        (r"\bpagamento|\bliquidacao\b|\bordem cronologica\b",
+         "pagamento ordem cronologica liquidacao despesa"),
+        (r"\brecebimento (?:provisorio|definitivo)|\bprazo de entrega\b",
+         "recebimento provisorio definitivo prazo de entrega objeto"),
+        (r"\blicita(?:r|cao|coes|torio)\b", "licitacao obrigatoriedade processo licitatorio"),
+    ))
+_ASSUNTO_GENERICO: dict[str, tuple[str, ...]] = {
+    "licitacao obrigatoriedade processo licitatorio": (),
+    "pregao concorrencia rito procedimental comum padroes desempenho qualidade objetivamente": (),
+    "continuos prorrogados sucessivamente vigencia maxima decenal": ("ata ", "adesao "),
+    "ata registro de precos vigencia prazo prorrogado": ("adesao ",),
+}
+# Só PERGUNTA sobre o assunto abre a consulta: "Melhore a cláusula da ata"
+# e "Substitua o prazo da ata" são redação sobre o texto em foco.
+_RE_PERGUNTA = re.compile(
+    r"\?|^(?:e |mas |entao |por favor[, ]+)?(?:posso|podemos|pode|poderia|devo|deve|preciso|precisa|qual|quais|"
+    r"quando|quanto|quanta|quem|como|cabe|existe|ha|o que|e (?:possivel|permitido|obrigatorio|"
+    r"vedado|proibido)|tem que|explique|me explique|diga|informe)\b")
+_RE_SEGUIMENTO = re.compile(r"^(?:e|mas|entao|nesse caso|neste caso|e se|por que|porque)\b")
+
+
+def _assuntos_legais(texto: str) -> list[str]:
+    """Consultas (no máximo três) dos assuntos que a pergunta toca."""
+    if not _RE_PERGUNTA.search(texto):
+        return []
+    achados = [consulta for padrao, consulta in _ASSUNTOS_LEGAIS if padrao.search(texto)]
+    # O assunto específico basta: "prazo do recurso no pregão" é sobre
+    # recurso, e "prorrogar a ata" não é sobre contrato contínuo. Somar o
+    # genérico empurrava o artigo certo para fora do recorte.
+    for generico, especificos in _ASSUNTO_GENERICO.items():
+        outros = [c for c in achados if c != generico
+                  and (not especificos or c.startswith(especificos))]
+        if generico in achados and outros:
+            achados.remove(generico)
+    return achados[:3]
+
+
 def planejar_consulta_rag(
     contexto: GovBotContext, pedido: str, *, objeto: str = "",
+    historico: Sequence[Mapping[str, Any]] = (),
 ) -> tuple[str, str]:
     """Roteamento local, sem IA: (consulta mínima, motivo).
 
@@ -1384,8 +1473,19 @@ def planejar_consulta_rag(
     explicito = re.search(
         r"\b(?:fundament\w*|legislacao|legal|juridic\w*|leis?|norma\w*|"
         r"regulament\w*|tcu|tce|acordao|jurisprudencia|exigencia|"
-        r"nossa base|base de conhecimento|padrao|institucional)\b", texto)
-    if not explicito:
+        r"nossa base|base de conhecimento|padrao|institucional|"
+        r"decretos?|sumulas?|artigos?|art)\b", texto)
+    assuntos = _assuntos_legais(texto)
+    if not assuntos and not explicito and len(texto) <= 80 and _RE_SEGUIMENTO.match(texto):
+        # "E pode prorrogar por quanto tempo?" não repete o assunto: ele está
+        # na pergunta anterior da pessoa — nunca na resposta do assistente.
+        anterior = next((str(m.get("text") or "") for m in reversed(historico)
+                         if isinstance(m, Mapping) and m.get("role") == "user"), "")
+        assuntos = _assuntos_legais(_sem_acento(anterior).strip())
+    if not explicito and assuntos and contexto.valor_atual and re.match(
+            r"^(?:por favor[, ]+)?(?:melhore|reescreva|revise|corrija)\b", texto):
+        assuntos = []
+    if not explicito and not assuntos:
         if orientacao_local(contexto, pedido) is not None:
             return "", "dispensada"
         if contexto.valor_atual and re.match(
@@ -1420,9 +1520,16 @@ def planejar_consulta_rag(
         return saida
 
     pergunta = termos(pedido, permitidas, 16)
+    assunto_da_pergunta = set(pergunta)
+    if assuntos:
+        # O termo da norma vem primeiro: a busca textual usa só os primeiros.
+        do_assunto = list(dict.fromkeys(
+            p for consulta in assuntos for p in consulta.split()
+            if len(p) >= 3 and p not in ignoradas))
+        pergunta = list(dict.fromkeys([*do_assunto, *pergunta]))[:24]
     genericas = {"fundamento", "fundamentacao", "legal", "legislacao", "norma",
                  "clausula", "base", "padrao", "institucional", "exigencia"}
-    assunto = set(pergunta) - genericas
+    assunto = assunto_da_pergunta - genericas
     artigos = re.findall(r"\bart(?:igo)?\.?\s*(\d{1,3})\b", texto)
     for ref in contexto.referencias_rag:
         trecho = _sem_acento(str(ref.get("trecho") or ""))
@@ -1445,10 +1552,35 @@ def planejar_consulta_rag(
     return " | ".join(p for p in partes if p)[:500], "necessaria"
 
 
+_RE_FUNDAMENTO_CITADO = re.compile(
+    r"\bart(?:igos?|s)?\.?\s*\d+|"
+    r"\b(?:lei(?: complementar| federal| estadual| municipal)?|decreto(?:-lei)?|portaria|"
+    r"instrucao normativa|resolucao|sumula|acordao|\bin)\s*(?:seges\S*\s*)?(?:n[o.]*\s*)?\d[\d./-]*")
+
+
+def _fundamentos(texto: str) -> set[str]:
+    """Normas e artigos citados, reduzidos ao número que os identifica."""
+    achados = set()
+    for m in _RE_FUNDAMENTO_CITADO.finditer(_sem_acento(texto)):
+        trecho = m.group(0)
+        numero = re.search(r"\d[\d.]*", trecho).group(0).replace(".", "")
+        achados.add(("art:" if trecho.startswith("art") else "norma:") + numero)
+    return achados
+
+
 def _validar_resposta_fundamentada(
     intent: GovBotIntent, contexto: GovBotContext, pedido: str,
 ) -> None:
     if contexto.recuperacao_rag not in ("recuperado", "suficiente"):
+        # Sem consulta à Base, citar artigo ou norma é afirmar de memória. Só
+        # passa o que já estava no processo ou foi a pessoa que escreveu.
+        evidencia = f"{pedido}\n{json.dumps(contexto.to_dict(), ensure_ascii=False)}"
+        textos = [intent.response, *(str(v) for v in intent.payload.values() if isinstance(v, str))]
+        sem_lastro = _fundamentos("\n".join(textos)) - _fundamentos(evidencia)
+        if sem_lastro:
+            raise ErroRespostaModelo(
+                "a resposta cita norma ou artigo sem fonte recuperada; responda sem citar "
+                "norma ou diga que é preciso consultar a Base")
         return
     valores = [
         str(ref["trecho"]) for ref in contexto.referencias_rag
@@ -1459,7 +1591,7 @@ def _validar_resposta_fundamentada(
     # Citar uma fonte real não libera números/artigos/prazos estranhos a ela.
     validar_valores_materiais(
         intent.response, pedido=pedido, fatos=contexto.fatos_relevantes,
-        valores_fontes=valores)
+        valores_fontes=valores, explicacao=not intent.payload)
 
 
 def ajuda_de_campo(chave: str) -> str:
@@ -1498,9 +1630,12 @@ def orientacao_local(
     texto = " ".join(_sem_acento(pedido).split()).rstrip(".!? ")
     texto = re.sub(r"^por favor[, ]+", "", texto)
     texto = re.sub(r"[, ]+por favor$", "", texto)
-    if re.fullmatch(
-        r"(?:desfaca|desfazer|reverta|reverter)"
-        r"(?: (?:a )?(?:ultima )?(?:alteracao|edicao|mudanca|acao))?", texto,
+    # "Como desfazer a última alteração?" é sobre este recurso e continua
+    # local; "como desfazer um contrato?" é conteúdo. Executar o desfazer é
+    # decisão de `deve_desfazer_imediatamente`, não daqui.
+    if re.search(
+        r"(?:^|\b)(?:desfaca|desfazer|reverta|reverter)"
+        r"(?: (?:(?:a |essa |esta |minha )?(?:ultima )?(?:alteracao|edicao|mudanca|acao)\b)|$)", texto,
     ):
         return GovBotIntent(
             "undo_last_change", "Posso desfazer a última alteração compatível.")
@@ -1579,6 +1714,19 @@ def orientacao_local(
             "explain_current", orientacao_de_campo(contexto.campo_em_foco),
             contexto.campo_em_foco, {}, ())
     return None
+
+
+RESPOSTA_SEM_LASTRO = (
+    "Não consegui uma resposta que se sustente nas fontes disponíveis, então prefiro "
+    "não afirmar. Reformule a pergunta citando o assunto (por exemplo, dispensa, ata, "
+    "aditivo) ou consulte o setor jurídico.")
+
+
+def responder_sem_lastro(contexto: GovBotContext, pedido: str) -> GovBotIntent:
+    """O motor respondeu e a conferência recusou: dizer isso, não "IA fora do ar"."""
+    return orientacao_local(contexto, pedido) or GovBotIntent(
+        "explain_current", RESPOSTA_SEM_LASTRO,
+        contexto.campo_em_foco or contexto.bloco_em_foco, {}, ())
 
 
 def responder_offline(contexto: GovBotContext, pedido: str) -> GovBotIntent:
@@ -1661,6 +1809,8 @@ def consultar_ia(
             int((time.monotonic() - inicio) * 1000), rotulo_modelo,
             type(exc).__name__,
         )
+        if isinstance(exc, (ErroRespostaModelo, ErroValorMaterial)):
+            return responder_sem_lastro(contexto, pedido)
         return responder_offline(contexto, pedido)
 
 
@@ -1856,7 +2006,9 @@ def _unidade_material(texto: str, inicio: int, fim: int, bruto: str) -> str:
         return "percentual"
     if "/" in bruto:
         return "data"
-    unidade = _RE_UNIDADE_MATERIAL.match(texto[fim:])
+    # "1 (um) ano", a redação da lei, é o mesmo que "1 ano".
+    seguinte = re.sub(r"^\s*\([a-z ]{2,60}\)", "", texto[fim:fim + 120])
+    unidade = _RE_UNIDADE_MATERIAL.match(seguinte)
     if unidade:
         valor = unidade.group(1)
         if valor.startswith("dia"):
@@ -1873,6 +2025,8 @@ def _unidade_material(texto: str, inicio: int, fim: int, bruto: str) -> str:
             if valor.startswith(prefixo):
                 return canonico
     prefixo = texto[max(0, inicio - 25):inicio]
+    if re.search(r"\b(?:art(?:igos?|s)?|incisos?|lei|decreto|n[o.])\.?\s*$", prefixo):
+        return "numero"     # "preço vantajoso (art. 84)": 84 não é dinheiro
     if re.search(r"\b(?:prazo|garantia)\b", prefixo):
         return "prazo"
     if re.search(r"\b(?:valor|preco|custo)\b", prefixo):
@@ -1940,9 +2094,18 @@ def validar_valores_materiais(
     antes: Any = "",
     fatos: Sequence[Mapping[str, Any]] = (),
     valores_fontes: Sequence[Any] = (),
+    explicacao: bool = False,
 ) -> None:
+    """
+    `explicacao`: o texto só EXPLICA, não entra em documento. Número, prazo,
+    artigo e valor continuam exigindo fonte; falar em "pregão" ou "registro
+    de preços" não é decidir por eles, e "não pode passar de 25%" é o mesmo
+    limite que a lei escreve como "até 25%".
+    """
     fatos = _fatos_autoritativos(fatos)
     novos = _materiais(depois)
+    if explicacao:
+        novos = {t for t in novos if not t.startswith("decisao:")}
     autorizados = _corpus_autorizado(pedido, antes, fatos, valores_fontes)
     sem_fonte = sorted(novos - autorizados)
     if sem_fonte:
@@ -1955,11 +2118,16 @@ def validar_valores_materiais(
     ))
     for fato in fatos:
         autorizadas.update(_afirmacoes_de_fato(fato))
+    if explicacao:
+        afirmacoes = {a.rsplit(":", 1)[0] for a in afirmacoes if not a.startswith("decisao:")}
+        autorizadas = {a.rsplit(":", 1)[0] for a in autorizadas}
     sem_lastro = afirmacoes - autorizadas
     if sem_lastro:
         raise ErroValorMaterial(
             "valor material mudou de unidade, finalidade ou polaridade "
             "sem fonte validada")
+    if explicacao:
+        return
     # Reutiliza também as decisões estruturadas do validador do GovDocs;
     # isto cobre, por exemplo, garantia e adjudicação sem depender de números.
     from . import consistencia
