@@ -22,6 +22,9 @@ import shutil
 import subprocess
 import tempfile
 
+from . import arquivo_isolado
+from .arquivo_seguro import ArquivoRecusado, conferir_docx
+
 RENDER_DPI = 150  # resolução do render da página-modelo
 
 
@@ -63,6 +66,10 @@ def _para_pdf(nome_arquivo: str, dados: bytes) -> bytes:
     if extensao == "pdf":
         return dados
     if extensao == "docx":
+        try:
+            conferir_docx(dados, estrito=True)
+        except ArquivoRecusado as exc:
+            raise ErroBranding(str(exc)) from None
         return _docx_para_pdf(dados)
     raise ErroBranding(f"Formato .{extensao or '?'} não suportado. Envie PDF ou DOCX.")
 
@@ -76,20 +83,10 @@ def renderizar_modelo(nome_arquivo: str, dados: bytes):
 
     pdf_bytes = _para_pdf(nome_arquivo, dados)
     try:
-        import fitz  # PyMuPDF
-
-        doc = fitz.open(stream=pdf_bytes, filetype="pdf")
-        if doc.page_count == 0:
-            raise ErroBranding("O documento-modelo não tem páginas.")
-        pagina = doc.load_page(0)
-        pix = pagina.get_pixmap(dpi=RENDER_DPI)
-        img = Image.frombytes("RGB", (pix.width, pix.height), pix.samples)
-        doc.close()
-        return img
-    except ErroBranding:
-        raise
-    except Exception as exc:  # noqa: BLE001
-        raise ErroBranding(f"Não foi possível renderizar o modelo: {exc}") from exc
+        largura, altura, rgb = arquivo_isolado.executar("modelo", pdf_bytes, str(RENDER_DPI))
+    except ArquivoRecusado as exc:
+        raise ErroBranding(f"Não foi possível renderizar o modelo: {exc}") from None
+    return Image.frombytes("RGB", (largura, altura), rgb)
 
 
 # ---------------------------------------------------------------------------

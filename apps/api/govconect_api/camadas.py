@@ -9,6 +9,7 @@ do Starlette. Para dois cabeçalhos, o caminho simples é o certo.
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import time
@@ -26,6 +27,71 @@ _FORMATO_REQUEST_ID = re.compile(r"^[A-Za-z0-9._-]{8,64}$")
 
 def request_id_valido(valor: str) -> bool:
     return bool(_FORMATO_REQUEST_ID.fullmatch(valor or ""))
+
+
+# O maior envio legítimo é o lote de DFDs (30 MB em PDF, base64 dentro de
+# JSON); depois dele, o memorando de 15 MB. O FastAPI guarda o corpo JSON
+# inteiro ANTES de conferir quem é: sem teto aqui, um corpo sem fim
+# derrubaria a API por memória.
+TETO_DO_CORPO = 20 * 1024 * 1024
+TETO_DAS_DEMANDAS = 44 * 1024 * 1024
+
+
+class TetoDoCorpo:
+    """413 para corpo acima do teto, declarado ou enviado em pedaços."""
+
+    def __init__(self, app) -> None:
+        self.app = app
+
+    async def __call__(self, scope, receive, send):
+        if scope["type"] != "http":
+            await self.app(scope, receive, send)
+            return
+        teto = (TETO_DAS_DEMANDAS if "/demandas" in str(scope.get("path") or "")
+                else TETO_DO_CORPO)
+        declarado = next((v for n, v in scope.get("headers", ())
+                          if n == b"content-length"), b"0")
+        if not declarado.isdigit() or int(declarado) > teto:
+            await _recusar_corpo(scope, send)
+            return
+        recebido, estourou, iniciou = 0, False, False
+
+        async def receber():
+            nonlocal recebido, estourou
+            mensagem = await receive()
+            if mensagem["type"] == "http.request":
+                recebido += len(mensagem.get("body") or b"")
+                if recebido > teto:
+                    estourou = True
+                    # O que já foi lido morre aqui: para a aplicação, o
+                    # cliente desligou.
+                    return {"type": "http.disconnect"}
+            return mensagem
+
+        async def enviar(mensagem):
+            nonlocal iniciou
+            if estourou and not iniciou:
+                return          # a resposta certa é o 413, abaixo
+            iniciou = True
+            await send(mensagem)
+
+        try:
+            await self.app(scope, receber, enviar)
+        except Exception:
+            if not estourou or iniciou:
+                raise
+        if estourou and not iniciou:
+            await _recusar_corpo(scope, send)
+
+
+async def _recusar_corpo(scope, send) -> None:
+    request_id = (scope.get("state") or {}).get("request_id", "")
+    corpo = json.dumps({"code": "PAYLOAD_TOO_LARGE", "message": "Envio acima do limite",
+                        "request_id": request_id}).encode()
+    await send({"type": "http.response.start", "status": 413, "headers": [
+        (b"content-type", b"application/json"),
+        (b"content-length", str(len(corpo)).encode()), (b"connection", b"close")]})
+    await send({"type": "http.response.body", "body": corpo})
 
 
 class CamadaDeRequisicao:

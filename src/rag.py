@@ -13,13 +13,13 @@ Estratégia de busca:
   2. Textual em português (tsvector/websearch) — fallback automático.
 """
 
-import io
 import re
 from dataclasses import dataclass
 
 from .streamlit_opcional import st
 
-from . import db
+from . import arquivo_isolado, db
+from .arquivo_seguro import ArquivoRecusado
 from .config import (
     EMBEDDING_DIMENSOES,
     EMBEDDING_MODEL,
@@ -256,30 +256,20 @@ def extrair_texto(nome_arquivo: str, dados: bytes) -> str:
     extensao = nome_arquivo.rsplit(".", 1)[-1].lower() if "." in nome_arquivo else ""
     try:
         if extensao == "pdf":
-            from pypdf import PdfReader
-
-            leitor = PdfReader(io.BytesIO(dados))
-            paginas = [pagina.extract_text() or "" for pagina in leitor.pages]
-            texto = "\n".join(paginas)
+            texto = arquivo_isolado.executar("pdf", dados)
         elif extensao == "docx":
-            from docx import Document
-
-            documento = Document(io.BytesIO(dados))
-            partes = [p.text for p in documento.paragraphs]
-            for tabela in documento.tables:
-                for linha in tabela.rows:
-                    partes.append(" | ".join(c.text for c in linha.cells))
-            texto = "\n".join(partes)
+            texto = arquivo_isolado.executar("docx", dados)
         elif extensao in ("txt", "md"):
+            # Binário renomeado para .txt não é texto: viraria lixo no índice.
+            if b"\x00" in dados:
+                raise ErroRAG(f"'{nome_arquivo}' não é um arquivo de texto.")
             texto = dados.decode("utf-8", errors="replace")
         else:
             raise ErroRAG(
                 f"Formato .{extensao or '?'} não suportado — envie PDF, DOCX, TXT ou MD."
             )
-    except ErroRAG:
-        raise
-    except Exception as exc:  # noqa: BLE001 — arquivo corrompido/ilegível
-        raise ErroRAG(f"Não foi possível ler '{nome_arquivo}': {exc}") from exc
+    except ArquivoRecusado as exc:
+        raise ErroRAG(f"Não foi possível ler '{nome_arquivo}': {exc}") from None
 
     texto = re.sub(r"[ \t]+", " ", texto)
     texto = re.sub(r"\n{3,}", "\n\n", texto).strip()
