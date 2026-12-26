@@ -80,7 +80,30 @@ class Conteudo:
                 "prova": self.prova, "trecho": self.trecho}
 
 
-def conteudo_do_texto(texto: str | None) -> Conteudo | None:
+# Produto em que "100 FLS" é o que ele FAZ ou É, não o que vem na
+# embalagem: capacidade do grampeador, folhas do caderno. Quem confere é
+# `especificacao._contagem`. Em 22/12/2026 o grampeador "capacidade: 100"
+# caía aqui como "não informa o conteúdo da apresentação (100 folhas)".
+_FOLHA_E_ATRIBUTO = frozenset({
+    "GRAMPEADOR", "PERFURADOR", "FURADOR", "ESPIRAL", "CADERNO", "LIVRO", "PASTA",
+    "AGENDA", "EXTRATOR", "FICHARIO", "ENCADERNADORA", "FRAGMENTADORA"})
+
+
+def _folha_e_atributo(pedido: str) -> bool:
+    """Só dispensa a conferência daqui quando a de lá acontece: a contagem
+    lê o NOME do item. Capacidade escrita só na especificação continua
+    conferida aqui, como sempre foi (24/12/2026: perfurador de 20 folhas
+    concorria ao item de 100). No espiral quem define é o diâmetro, e o
+    pacote tem conferência própria (`estatistica._barreira_de_conteudo`)."""
+    from . import especificacao
+
+    nome = especificacao.nome_do_item(_norm(pedido))
+    produto = especificacao.singular(especificacao._cabeca(nome))
+    return produto in _FOLHA_E_ATRIBUTO and (
+        produto == "ESPIRAL" or especificacao.le_folhas(nome))
+
+
+def conteudo_do_texto(texto: str | None, *, folhas: bool = True) -> Conteudo | None:
     """O conteúdo declarado no texto ("PACOTE DE 100 FOLHAS"), ou `None`.
 
     Ignora o que vem depois de "rende"/"equivale a": rendimento não é o
@@ -96,6 +119,8 @@ def conteudo_do_texto(texto: str | None) -> Conteudo | None:
         if valor <= 0:
             continue
         dimensao = _DIMENSAO.get(sigla, "unidades")
+        if dimensao == "folhas" and not folhas:
+            continue
         achados.setdefault(dimensao, set()).add(valor)
         trechos.setdefault(dimensao, f"{numero} {sigla}")
     for dimensao in ("folhas", "unidades"):
@@ -153,10 +178,11 @@ def avaliar(*, pedido: str, descricao_fonte: str,
     simples segue a conversão de grandeza de sempre).
     """
     politica = _politica(politica)
-    destino = conteudo_do_texto(pedido)
+    folhas = not _folha_e_atributo(pedido)
+    destino = conteudo_do_texto(pedido, folhas=folhas)
     if destino is None:
         return None
-    do_texto = conteudo_do_texto(descricao_fonte)
+    do_texto = conteudo_do_texto(descricao_fonte, folhas=folhas)
     if do_texto is not None and do_texto.dimensao != destino.dimensao:
         do_texto = None
     do_campo = None

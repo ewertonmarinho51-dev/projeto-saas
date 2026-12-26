@@ -101,6 +101,13 @@ _TIPO = re.compile(r"\bTIPO\b\s*:?\s*([^,;]+)")
 _COR = re.compile(r"\bCOR\b\s*:?\s*([^,;]+)")
 
 
+# "comprimento: 297, largura: 210": o catálogo também dá o formato em dois
+# campos. Sem unidade é milímetro; metro é rolo, não folha.
+_LADO = re.compile(r"\b(COMPRIMENTO|LARGURA)\s*:?\s*(\d{1,4}(?:[.,]\d{1,2})?)(?![\d.,]*\d)"
+                   r"\s*(MM|CM|MTS?|M|METROS?)?(?![A-Z])")
+_LADO_MINIMO_MM = 50
+
+
 def _par(a: int, b: int) -> tuple[int, int]:
     return (min(a, b), max(a, b))
 
@@ -118,14 +125,29 @@ def _formato_do_item(item: str) -> tuple[str, tuple[int, int]] | None:
     return None
 
 
+def _lados_do_catalogo(ref: str) -> tuple[int, int] | None:
+    """Os campos COMPRIMENTO e LARGURA; `None` se falta um, se um deles é
+    dado com dois valores ou se não é medida de folha."""
+    lados: dict[str, set[int]] = {"COMPRIMENTO": set(), "LARGURA": set()}
+    for campo, numero, unidade in _LADO.findall(ref):
+        if unidade.startswith("M") and unidade != "MM":
+            return None
+        valor = float(numero.replace(",", ".")) * (10 if unidade == "CM" else 1)
+        lados[campo].add(round(valor))
+    if any(len(v) != 1 or min(v) < _LADO_MINIMO_MM for v in lados.values()):
+        return None
+    return _par(*lados["COMPRIMENTO"], *lados["LARGURA"])
+
+
 def _dimensao_da_referencia(ref: str) -> tuple[int, int] | None:
-    """O campo TAMANHO do catálogo; sem ele, o formato dito no texto."""
+    """O campo TAMANHO do catálogo; sem ele, o formato dito no texto; sem os
+    dois, os campos COMPRIMENTO e LARGURA."""
     tamanho = _TAMANHO.search(ref)
     achado = _DIMENSAO.search(tamanho.group(1)) if tamanho else None
     if achado:
         return _par(int(achado.group(1)), int(achado.group(2)))
     livre = _formato_do_item(ref)
-    return livre[1] if livre else None
+    return livre[1] if livre else _lados_do_catalogo(ref)
 
 
 def _mesmo_formato(a: tuple[int, int], b: tuple[int, int]) -> bool:
@@ -350,12 +372,14 @@ REGRAS = {"PAPEL": _papel, "CLIPE": _clipe, "CLIPES": _clipe,
 
 def conflito(texto_item: str, descricao_referencia: str, *,
              unidade_item: str | None = None, unidade_fonte: str | None = None,
-             convertida: bool = False) -> Conflito | None:
+             convertida: bool = False, rigor: bool = False) -> Conflito | None:
     """
     O atributo da referência contradiz o item, ou falta? `None` se não.
 
     Primeiro a regra própria do produto; sem conflito nela, a barreira
     genérica (`especificacao`): tipo, medida, número, contagem e embalagem.
+    Com `rigor` (flag `precos_atributo_provado`), por fim, o resto do nome
+    do item (`prova`): cada característica precisa estar escrita na fonte.
     """
     item, ref = _norm(texto_item), _norm(descricao_referencia)
     if not item or not ref:
@@ -370,11 +394,18 @@ def conflito(texto_item: str, descricao_referencia: str, *,
         unidade_fonte=unidades.canonizar(unidade_fonte) or "",
         convertida=convertida)
     if generico is not None and (achado is None or generico[0] == CONTRADIZ):
-        return Conflito(*generico)
+        achado = Conflito(*generico)
+    if rigor and (achado is None or achado.tipo != CONTRADIZ):
+        from . import prova
+
+        estrito = prova.avaliar(item, ref)
+        if estrito is not None and (achado is None or estrito[0] == CONTRADIZ):
+            return Conflito(*estrito)
     return achado
 
 
-def conflito_da_referencia(texto_item: str, referencia) -> Conflito | None:
+def conflito_da_referencia(texto_item: str, referencia, *,
+                           rigor: bool = False) -> Conflito | None:
     """`conflito` com a unidade do item e a da fonte (`Referencia`)."""
     original = referencia.valor_unitario_original
     normalizado = referencia.valor_unitario_normalizado
@@ -383,7 +414,7 @@ def conflito_da_referencia(texto_item: str, referencia) -> Conflito | None:
         unidade_item=referencia.unidade_normalizada,
         unidade_fonte=referencia.unidade_original,
         convertida=(original is not None and normalizado is not None
-                    and original != normalizado))
+                    and original != normalizado), rigor=rigor)
 
 
 def _por_produto(item: str, ref: str) -> Conflito | None:

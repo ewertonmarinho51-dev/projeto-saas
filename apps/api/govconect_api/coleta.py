@@ -206,7 +206,8 @@ RODADAS_EXTRAS = 2
 # gravação e o lote parava. Foi a causa das quedas com 22–34 itens em
 # produção (27 e 28/11/2026), antes atribuídas ao token.
 _CODIGO = {"pronto_para_revisao": "P", "revisar_similaridade": "S", "revisar_cv": "C",
-           "revisar_atipico": "A", "amostra_insuficiente": "I",
+           "revisar_atipico": "A", "definir_embalagem": "E",
+           "amostra_insuficiente": "I",
            "sem_referencia_compativel": "N", "consulta_parcial": "Q", "falha_tecnica": "F",
            JA_RESOLVIDO: "R"}
 _DESFECHO = {v: k for k, v in _CODIGO.items()}

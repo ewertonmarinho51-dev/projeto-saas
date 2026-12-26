@@ -168,7 +168,8 @@ def _texto_da_excecao(excecao: dict) -> str:
 def recalcular_e_gravar(pesquisa: dict, item: dict, repositorio, *,
                         perfil: PerfilNormativo, linhas: list[dict] | None = None,
                         revisao_esperada: int | None = None,
-                        barreira_cv: dict | None = None
+                        barreira_cv: dict | None = None,
+                        avisos: list[str] | None = None
                         ) -> estatistica.Estimativa:
     """
     Refaz a estimativa do item pela seleção gravada e persiste.
@@ -219,6 +220,10 @@ def recalcular_e_gravar(pesquisa: dict, item: dict, repositorio, *,
     # só a cotação automática passa `barreira_cv`: recálculo por decisão
     # de pessoa regrava sem ela (a revisão aconteceu)
     estatistica.registrar_barreira(estimativa, barreira_cv)
+    # idem: o que a automática assumiu e o servidor precisa confirmar
+    for aviso in avisos or []:
+        estimativa.memoria.append(aviso)
+        estimativa.pendencias.append(aviso)
     repositorio.atualizar_estimativa(
         item, estimativa, quantidade=_decimal(item.get("quantidade")),
         decisoes=decisoes or None, revisao_esperada=revisao_esperada)
