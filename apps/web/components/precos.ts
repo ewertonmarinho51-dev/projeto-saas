@@ -150,10 +150,18 @@ export function ordenarPorAtencao<T extends Parameters<typeof prioridadeDoItem>[
   });
 }
 
+/**
+ * Situação do item na tela. Proposta com CV abaixo de 25% e sem pendência já
+ * tem preço: aparece como "Cotado", com a avaliação humana ainda por fazer.
+ */
+export function rotuloSituacaoDoItem(item: Pick<ItemDePesquisa, "estado" | "apta">): string {
+  return item.estado === "review" && item.apta ? "Cotado" : rotuloEstadoItem(item.estado);
+}
+
 /** Rótulo curto da pendência do item na lista ("" quando não há). */
 export function rotuloDaPendencia(item: Pick<ItemDePesquisa, "estado" | "pendencia" | "apta">): string {
   if (item.estado === "complete") return "";
-  if (item.apta) return "Proposta apta";
+  if (item.apta) return "Pendente de avaliação humana";
   return DESFECHOS_DO_LOTE.find(([chave]) => chave === item.pendencia)?.[1] ?? "";
 }
 

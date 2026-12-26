@@ -212,6 +212,12 @@ _PALAVRAS_POR_JANELA = 5
 PISO_VETORIAL_PADRAO = 0.20
 PISO_TEXTUAL_PADRAO = 0.01
 
+# Pergunta contextual: quantos trechos examinar e quantas das vagas são da
+# legislação. O artigo certo aparece entre os 4 primeiros DA LEI, mas até na
+# 91ª posição geral, atrás de modelos e processos que repetem os termos.
+CANDIDATOS_CONTEXTUAIS = 150
+VAGAS_DA_LEI = 4
+
 # O processo pede o tema de proteção de dados mesmo sem ser software
 # (ex.: serviço que manipula base de dados de pacientes).
 _TERMOS_DADOS_NO_PROCESSO = re.compile(
@@ -558,27 +564,37 @@ def buscar_referencias(consulta: str, qtd: int = RAG_TOP_K, *,
                       contextual: bool = False) -> list[dict]:
     """Top-k pelos RPCs existentes; o modo contextual reutiliza piso e recall.
 
-    O padrão preserva os consumidores anteriores. Uma pergunta contextual
-    usa a mesma redução textual e o mesmo piso da recuperação temática,
-    mas executa apenas uma busca (e no máximo uma chamada de embeddings).
+    O padrão preserva os consumidores anteriores. A pergunta contextual (o
+    GovBot) usa SÓ a busca textual, com vagas reservadas à legislação.
+    Medido em produção em 26/12/2026: a lei, os manuais e os pareceres não
+    têm vetor, e os vetores que existem (modelos e processos antigos) têm
+    origem não comprovada — pela busca vetorial a Lei 14.133 nunca aparecia.
+    O `tsv` cobre a base inteira.
     """
     if not db.disponivel():
         return []
+    if contextual:
+        # O 1º segmento é o assunto; objeto e foco trazem processo antigo
+        # parecido, não a norma.
+        assunto = consulta.split("|")[0].strip() or consulta
+        piso = piso_de_relevancia("textual")
+        brutos = [{**ref, "score": _score(ref)}
+                  for ref in _executar_rpc("buscar_chunks_textual", {
+                      "consulta": consulta_textual(assunto, maximo=16),
+                      "qtd": CANDIDATOS_CONTEXTUAIS})
+                  if _score(ref) >= piso]
+        da_lei = [r for r in brutos if _prioridade_fonte(r) == 4][:VAGAS_DA_LEI]
+        resto = [r for r in brutos if not any(r is lei for lei in da_lei)]
+        return (da_lei + resto)[:qtd]
     embedding = _gerar_embeddings([consulta], para_consulta=True)
-    modo = "vetorial" if embedding else "textual"
     if embedding:
         brutos = _executar_rpc("buscar_chunks_vetorial",
                               {"query_embedding": embedding[0], "qtd": qtd})
     else:
         brutos = _executar_rpc("buscar_chunks_textual", {
-            "consulta": consulta_textual(consulta, maximo=16) if contextual else consulta,
-            "qtd": qtd,
+            "consulta": consulta, "qtd": qtd,
         })
-    if not contextual:
-        return brutos
-    piso = piso_de_relevancia(modo)
-    return [{**ref, "score": _score(ref)} for ref in brutos
-            if _score(ref) >= piso]
+    return brutos
 
 
 # ---------------------------------------------------------------------------

@@ -238,38 +238,38 @@ def test_fontes_normalizadas_com_limites_e_ids_deterministicos():
     bruto = {"titulo": "Norma", "categoria": "lei", "conteudo": "x" * 4_000,
              "embedding": [0] * 500, "similaridade": float("nan")}
     refs = govbot._recortar_referencias([bruto, bruto, "invalido"], None)
-    assert len(refs) == 1 and len(refs[0]["trecho"]) == 1_000
+    assert len(refs) == 1 and len(refs[0]["trecho"]) == 1_500
     assert refs == govbot._recortar_referencias([bruto], None)
     assert refs[0]["source_id"].startswith("rag:")
     assert "embedding" not in refs[0] and "similaridade" not in refs[0]
 
 
-@pytest.mark.parametrize("vetorial", [True, False])
-def test_busca_existente_reutiliza_rpc_embedding_piso_e_textual(monkeypatch, vetorial):
-    # Exercita buscar_referencias real, com RPC e embeddings sintéticos.
+def test_busca_contextual_e_textual_com_vagas_da_lei(monkeypatch):
+    # Exercita buscar_referencias real: a lei não tem vetor em produção, e
+    # pela busca vetorial nunca aparecia.
     chamadas, embeddings = [], []
     monkeypatch.setattr(db, "disponivel", lambda: True)
     monkeypatch.setattr(db, "obter_config", lambda _chave: "")
 
     def embed(textos, para_consulta):
         embeddings.append((textos, para_consulta))
-        return [[0.0, 0.1]] if vetorial else None
+        return [[0.0, 0.1]]
 
     def rpc(nome, params):
         chamadas.append((nome, params))
-        return [{"id": "bom", "similaridade": 0.9},
-                {"id": "ruim", "similaridade": 0.001}]
+        return [*({"id": f"modelo{i}", "categoria": "modelo", "similaridade": 0.9}
+                  for i in range(20)),
+                {"id": "lei", "categoria": "lei", "similaridade": 0.1},
+                {"id": "ruim", "categoria": "lei", "similaridade": 0.001}]
 
     monkeypatch.setattr(rag, "_gerar_embeddings", embed)
     monkeypatch.setattr(rag, "_executar_rpc", rpc)
-    consulta = "fundamento vigência registro preços entrega materiais expediente"
+    consulta = "vigência registro preços | cadeira | etp"
     resultado = BUSCAR_REFERENCIAS(consulta, qtd=6, contextual=True)
-    assert [r["id"] for r in resultado] == ["bom"]
-    assert len(embeddings) == 1 and embeddings[0] == ([consulta], True)
-    assert len(chamadas) == 1
-    assert chamadas[0][0] == f"buscar_chunks_{'vetorial' if vetorial else 'textual'}"
-    if not vetorial:
-        assert chamadas[0][1]["consulta"] == rag.consulta_textual(consulta, maximo=16)
+    assert [r["id"] for r in resultado] == ["lei", *(f"modelo{i}" for i in range(5))]
+    assert embeddings == []
+    assert chamadas == [("buscar_chunks_textual", {
+        "consulta": "vigência or registro or preços", "qtd": rag.CANDIDATOS_CONTEXTUAIS})]
 
 
 def test_proposta_aplicar_autosave_e_undo_sem_nova_busca(monkeypatch):
