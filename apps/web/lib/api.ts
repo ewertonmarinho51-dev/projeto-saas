@@ -546,6 +546,38 @@ export type RespostaDoGovBot = {
   pendencias: string[];
 };
 
+/** Convite de cotação a um fornecedor e o que ele respondeu (0068). */
+export type ConviteDeCotacao = {
+  id: string;
+  fornecedor: string;
+  cnpj: string;
+  solicitacao: string;
+  criado_em: string;
+  expira_em: string;
+  situacao: "aguardando" | "vencido" | "cancelado" | "respondido";
+  itens: number;
+  resposta_id: string | null;
+  protocolo: string;
+  recebida_em: string;
+  respondente: string;
+  anexo_nome: string;
+  precos: {
+    id: string;
+    item_id: string;
+    numero: number | null;
+    descricao: string;
+    /** Decimal como texto, exato. */
+    valor_unitario: string;
+    unidade: string;
+    valida_ate: string;
+    marca: string;
+    observacao: string;
+    decisao: "pendente" | "aceita" | "recusada";
+    motivo: string;
+  }[];
+};
+export type ConvitesDaPesquisa = { ligada: boolean; convites: ConviteDeCotacao[] };
+
 export type Job = {
   id: string;
   tipo: string;

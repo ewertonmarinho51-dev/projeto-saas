@@ -24,6 +24,9 @@ from govconect_api.main import criar_app
 # `/health/metrics` (P06): contadores por modelo de rota, sem usuário nem
 # município; a API não é publicada pelo Caddy.
 PUBLICAS = {"/health/live", "/health/ready", "/health/metrics"}
+# Dentro de /api/v1 só a página do fornecedor (0068): exige o segredo do
+# convite no corpo. O que cada uma aceita está em test_cotacao_externa.py.
+SEM_CONTA = {"/api/v1/cotacao-externa/convite", "/api/v1/cotacao-externa/resposta"}
 
 _PARAMETRO = re.compile(r"\{[^}]+\}")
 
@@ -39,7 +42,7 @@ def rotas_que_nao_recusam(app, cabecalhos=None, esperado=401):
     cliente = TestClient(app, raise_server_exceptions=False)
     falhas = []
     for caminho, metodo, concreto in _operacoes(app):
-        if not caminho.startswith("/api/v1"):
+        if not caminho.startswith("/api/v1") or caminho in SEM_CONTA:
             continue
         r = cliente.request(metodo, concreto, headers=cabecalhos or {}, json={})
         if r.status_code != esperado:

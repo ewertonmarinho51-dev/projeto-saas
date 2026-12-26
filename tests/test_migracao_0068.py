@@ -265,7 +265,8 @@ def test_respostas_simultaneas_viram_uma(banco, c, m):
 
     convite, segredo = _convidar(c, m)
     voltar_a_ser_servidor(c)
-    dsn = banco.info.dsn
+    # `info.dsn` omite a senha; no CI o Postgres a exige
+    dsn = psycopg.conninfo.make_conninfo(banco.info.dsn, password=banco.info.password)
     saidas, largada = [], threading.Barrier(2)
 
     def enviar():
