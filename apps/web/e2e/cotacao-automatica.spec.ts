@@ -25,6 +25,14 @@ test.describe.configure({ mode: "serial" });
 const itens = (page: Page) => page.locator("section[aria-labelledby=titulo-itens] tbody tr");
 
 async function importar(page: Page) {
+  // Arquivo recusado: a tela diz o motivo e nada é gravado.
+  await page.getByLabel("Planilha de itens (XLSX)").setInputFiles({
+    name: "falsa.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from("isto não é planilha"),
+  });
+  await page.getByRole("button", { name: "Conferir planilha" }).click();
+  await expect(page.getByText("O arquivo não é um Excel (.xlsx) válido.")).toBeVisible();
   await page.getByLabel("Planilha de itens (XLSX)").setInputFiles(estado.planilha_cotacao);
   await page.getByRole("button", { name: "Conferir planilha" }).click();
   await expect(page.getByTestId("plano-importacao")).toBeVisible();
