@@ -521,3 +521,10 @@ def test_carimbo_junta_identificador_partido_em_duas_linhas():
     assert {round(l["from"].y0) for l in links} == {
         round(w[1]) for w in saida[0].get_text("words")
         if w[4] in ("10000000000101-1-", "000002/2026")}
+
+
+def test_metodologia_diz_o_teto_que_o_motor_usa():
+    from src.precos.estatistica import PoliticaAmostraAutomatica
+
+    texto = _texto_docx(dc.relatorio_de_cotacao_docx(_vista("minima")))
+    assert f"até {PoliticaAmostraAutomatica().teto} preços por item" in " ".join(texto.split())

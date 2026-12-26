@@ -45,7 +45,7 @@ describe("itens pendentes do lote", () => {
 
 describe("lista da pesquisa: o que exige atenção primeiro", () => {
   it("pendentes por gravidade, depois propostas aptas, por último o concluído", async () => {
-    const { ordenarPorAtencao, rotuloDaPendencia } = await import("@/components/precos");
+    const { ordenarPorAtencao, rotuloDaPendencia, rotuloSituacaoDoItem } = await import("@/components/precos");
     const preco = { valor: "10", exibicao: "R$ 10,00" };
     const itens = [
       { numero: 1, estado: "complete", preco_estimado: preco, pendencia: "" as const, apta: false },
@@ -55,7 +55,10 @@ describe("lista da pesquisa: o que exige atenção primeiro", () => {
       { numero: 5, estado: "review", preco_estimado: preco, pendencia: "revisar_similaridade" as const, apta: false },
     ];
     expect(ordenarPorAtencao(itens).map((i) => i.numero)).toEqual([4, 3, 5, 2, 1]);
-    expect(rotuloDaPendencia(itens[1])).toBe("Proposta apta");
+    expect(rotuloDaPendencia(itens[1])).toBe("Pendente de avaliação humana");
+    expect(rotuloSituacaoDoItem(itens[1])).toBe("Cotado");
+    expect(rotuloSituacaoDoItem(itens[4])).not.toBe("Cotado");
+    expect(rotuloSituacaoDoItem(itens[2])).not.toBe("Cotado");
     expect(rotuloDaPendencia(itens[3])).toBe("Falha técnica");
     expect(rotuloDaPendencia(itens[0])).toBe("");
   });

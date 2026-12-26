@@ -31,7 +31,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from xml.sax.saxutils import escape
 
-from .estatistica import brl, pct
+from .estatistica import PoliticaAmostraAutomatica, brl, pct
 from .relatorio_view import (NAO_INFORMADO, CotacaoReportView, ItemView,
                              ReferenciaView)
 
@@ -621,7 +621,7 @@ def _metodo(d: Documento, view: CotacaoReportView) -> None:
         "Preços praticados em contratações públicas, na unidade do item, "
         "escolhidos por prioridade da fonte e comparabilidade com a "
         "especificação — nunca pelo menor preço. Na cotação automática, até "
-        "15 preços por item."])
+        f"{PoliticaAmostraAutomatica().teto} preços por item."])
     if view.triagem_versoes:
         linhas.append([
             "Triagem antes da cesta",
