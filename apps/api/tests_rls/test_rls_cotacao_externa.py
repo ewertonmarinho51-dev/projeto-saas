@@ -125,7 +125,7 @@ def test_anon_direto_no_postgrest_nao_le_tabela(pilha, ligada):
     cab = {"apikey": pilha.anon}
     for tabela in ("cotacao_convites", "cotacao_convite_itens", "cotacao_respostas",
                    "cotacao_resposta_itens", "pesquisas_preco"):
-        r = httpx.get(f"{pilha.url}/rest/v1/{tabela}?select=id", headers=cab)
+        r = httpx.get(f"{pilha.url}/rest/v1/{tabela}?select=tenant_id", headers=cab)
         assert r.status_code in (401, 403) or r.json() == [], (tabela, r.text)
     r = httpx.post(f"{pilha.url}/rest/v1/rpc/cotacao_convite_criar", headers=cab, json={})
     assert r.status_code in (401, 403, 404)
