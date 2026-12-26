@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { dataCurta, naCesta, rotuloEstadoItem, rotuloMetodo } from "@/components/precos";
+import { dataCurta, naCesta, rotuloMetodo, rotuloSituacaoDoItem } from "@/components/precos";
 import { AbasDoItem } from "@/components/abas-do-item";
 import { AnaliseDoItem, GraficoDaSerie } from "@/components/analise-item";
 import { AtoNoItem } from "@/components/ato-item";
@@ -129,7 +129,7 @@ export default async function Referencias({
             <Button variant="link" size="sm" icon="arrow-left" href={`/app/precos/${id}`}>
               Voltar à pesquisa
             </Button>
-            <StatusBadge status={situacaoDoItem(item.estado)} label={rotuloEstadoItem(item.estado)} size="sm" />
+            <StatusBadge status={situacaoDoItem(item.estado)} label={rotuloSituacaoDoItem(item)} size="sm" />
           </span>
         }
         title={item.descricao}

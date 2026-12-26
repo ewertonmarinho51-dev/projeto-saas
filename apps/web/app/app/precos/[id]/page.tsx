@@ -15,7 +15,7 @@ import {
   ordenarPorAtencao,
   RETOMAVEIS,
   rotuloDaPendencia,
-  rotuloEstadoItem,
+  rotuloSituacaoDoItem,
   rotuloEstadoPesquisa,
   rotuloMetodo,
 } from "@/components/precos";
@@ -342,7 +342,7 @@ export default async function Pesquisa({
                       </td>
                       <td>
                         <span className="grid justify-items-start gap-1" data-testid="situacao-item">
-                          <StatusBadge status={situacaoDoItem(i.estado)} label={rotuloEstadoItem(i.estado)} size="sm" />
+                          <StatusBadge status={situacaoDoItem(i.estado)} label={rotuloSituacaoDoItem(i)} size="sm" />
                           {rotuloDaPendencia(i) && (
                             <span className="text-[length:var(--gc-fs-xs)] text-secundario">{rotuloDaPendencia(i)}</span>
                           )}
