@@ -155,7 +155,7 @@ export async function manterPreco(pesquisa: string, item: string, referencia: st
 export async function concluirPesquisa(pesquisa: string): Promise<EstadoDaGestao> {
   if (!UUID.test(pesquisa)) return { erro: "Pesquisa inválida.", ok: null };
   try {
-    await chamarApi(`/precos/pesquisas/${pesquisa}/conclusao`, { metodo: "POST" });
+    await chamarApi(`/precos/pesquisas/${pesquisa}/conclusao`, { metodo: "POST", tempoMs: 60_000 });
   } catch (e) {
     return { erro: mensagem(e), ok: null };
   }

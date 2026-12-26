@@ -113,7 +113,7 @@ export default async function Pesquisa({
       ? chamarApi<PreviaDaAplicacao>(`/precos/pesquisas/${id}/aplicacao`).then((r) => r.dados).catch(() => null)
       : null,
     EMITIVEIS.has(p.estado) && p.itens.length > 0
-      ? chamarApi<PreparoDaEmissao>(`/precos/pesquisas/${id}/emissao`).then((r) => r.dados).catch(() => null)
+      ? chamarApi<PreparoDaEmissao>(`/precos/pesquisas/${id}/emissao`, { tempoMs: 60_000 }).then((r) => r.dados).catch(() => null)
       : null,
     p.itens.length > 0
       ? chamarApi<OrgaoDoMunicipio[]>("/precos/orgaos-destinatarios").then((r) => r.dados).catch(() => [])

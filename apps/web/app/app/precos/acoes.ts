@@ -134,7 +134,7 @@ export async function emitirRelatorio(_: EstadoDaEmissao, form: FormData): Promi
   let jobId: string;
   try {
     if (assinatura) {
-      await chamarApi(`/precos/pesquisas/${pesquisa}/ciencia`, { metodo: "POST", corpo: { assinatura } });
+      await chamarApi(`/precos/pesquisas/${pesquisa}/ciencia`, { metodo: "POST", corpo: { assinatura }, tempoMs: 60_000 });
     }
     const { dados } = await chamarApi<{ id: string }>(`/precos/pesquisas/${pesquisa}/relatorios`, {
       metodo: "POST",

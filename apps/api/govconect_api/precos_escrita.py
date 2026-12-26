@@ -553,7 +553,7 @@ def rotas() -> APIRouter:
                                         str(pesquisa.get("estado") or ""))
                 except Exception:  # noqa: BLE001 — o processo já foi alterado
                     marcada = False
-                referencias = {str(i["id"]): repo.listar_referencias(str(i["id"])) for i in itens}
+                referencias = repo.referencias_dos_itens([str(i["id"]) for i in itens])
                 repo.registrar_evento(
                     str(pesquisa_id), "pesquisa_aplicada", ator=eu.auth_user_id,
                     descricao=f"{len(resultado.mudancas)} item(ns) atualizado(s)",
