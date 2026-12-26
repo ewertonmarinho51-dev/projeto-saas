@@ -122,7 +122,7 @@
 .gc-check input:disabled{background:var(--surface-sunken);border-color:var(--border-default);cursor:not-allowed}
 .gc-check input:disabled+.gc-check__text{color:var(--text-tertiary)}
 .gc-check input[aria-invalid="true"]{border-color:var(--error-solid)}
-.gc-check__text{display:grid;gap:2px;line-height:1.4}
+.gc-check__text{display:grid;gap:2px;line-height:1.4;min-width:0;overflow-wrap:anywhere}
 .gc-check__desc{font:var(--type-caption);color:var(--text-secondary)}
 .gc-switch{display:inline-flex;align-items:center;gap:10px;font:var(--type-body);cursor:pointer}
 .gc-switch input{appearance:none;-webkit-appearance:none;position:relative;width:36px;height:20px;margin:0;border-radius:var(--gc-radius-pill);background:var(--gc-gray-300);cursor:pointer;flex-shrink:0;transition:background-color var(--dur-base) var(--gc-ease-standard)}

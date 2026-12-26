@@ -44,7 +44,7 @@ export function CotacaoExterna({
       {convites.map((c) => (
         <article key={c.id} className="grid gap-3 border-b border-linha pb-4 last:border-0" data-testid="convite">
           <div className="flex flex-wrap items-center gap-3">
-            <h3 className="font-[number:var(--weight-medium)]">{c.fornecedor}</h3>
+            <h3 className="wrap-anywhere font-[number:var(--weight-medium)]">{c.fornecedor}</h3>
             <Badge size="sm" variant={SITUACAO[c.situacao][1]}>
               {SITUACAO[c.situacao][0]}
             </Badge>
@@ -68,7 +68,7 @@ export function CotacaoExterna({
             <ul className="grid gap-3">
               {c.precos.map((p) => (
                 <li key={p.id} className="flex flex-wrap items-center justify-between gap-3" data-testid="preco-recebido">
-                  <span className="min-w-0 flex-1">
+                  <span className="min-w-0 flex-1 wrap-anywhere">
                     <span className="gc-mono text-secundario">{p.numero}</span> {p.descricao}
                     <span className="block text-[length:var(--gc-fs-sm)] text-secundario">
                       {[`válida até ${dataCurta(p.valida_ate)}`, p.marca && `marca ${p.marca}`, p.observacao, p.motivo && `motivo: ${p.motivo}`]

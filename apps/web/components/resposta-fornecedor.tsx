@@ -77,7 +77,7 @@ export function RespostaDoFornecedor() {
               <li key={i.id} className="grid gap-3 border-b border-linha pb-5 last:border-0 last:pb-0" data-testid="item-do-convite">
                 <input type="hidden" name="item" value={i.id} />
                 <input type="hidden" name={`unidade_${i.id}`} value={i.unidade} />
-                <p>
+                <p className="wrap-anywhere">
                   <span className="gc-mono text-secundario">{i.numero}</span> {i.descricao}
                 </p>
                 <div className="grid gap-4 sm:grid-cols-3">

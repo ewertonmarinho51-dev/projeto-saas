@@ -2493,7 +2493,10 @@ def test_catalogo_nao_tem_sequence_aberta(catalogo):
 
 @requer_ensaio
 def test_catalogo_nao_tem_funcao_executavel_por_anon(catalogo):
-    assert [a for a in catalogo if a.get("tipo") == "funcao_executavel"] == []
+    # Só as duas do convite de cotação externa (0068), pelo nome: segredo de
+    # 256 bits, uso único e flag. Qualquer outra continua proibida.
+    abertas = [a for a in catalogo if a.get("tipo") == "funcao_executavel"]
+    assert {a["objeto"] for a in abertas} <= {"cotacao_externa_abrir", "cotacao_externa_responder"}, abertas
 
 
 @requer_ensaio
