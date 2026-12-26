@@ -308,3 +308,15 @@ def test_celula_segura():
     for perigosa in ("=1+1", "+1", "-1", "@SUM(A1)", "\t=1", "\r=1"):
         assert seguro.celula_segura(perigosa) == "'" + perigosa
     assert seguro.celula_segura(-5) == -5 and seguro.celula_segura("caneta") == "caneta"
+
+
+def test_filho_nao_carrega_numpy():
+    """No Linux, com os tetos ligados, as threads do numpy matavam o filho."""
+    import subprocess
+    import sys
+
+    codigo = ("import sys; from src.arquivo_isolado import _sem_numpy; _sem_numpy(); "
+              "import openpyxl, pypdf, pymupdf; print(sys.modules['numpy'], openpyxl.NUMPY)")
+    feito = subprocess.run([sys.executable, "-c", codigo], capture_output=True, text=True,
+                           cwd=arquivo_isolado._RAIZ, timeout=60)
+    assert feito.stdout.split() == ["None", "False"], feito.stderr[-400:]

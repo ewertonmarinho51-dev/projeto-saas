@@ -18,6 +18,7 @@ from __future__ import annotations
 import base64
 import datetime as dt
 import json
+import logging
 import os
 import subprocess
 import sys
@@ -25,6 +26,8 @@ import threading
 from pathlib import Path
 
 from .arquivo_seguro import ArquivoRecusado
+
+_log = logging.getLogger(__name__)
 
 TEMPO_S = 45
 CPU_S = 40
@@ -62,6 +65,8 @@ def executar(operacao: str, dados: bytes, *argumentos: str):
         resposta = json.loads(feito.stdout, object_hook=_voltar)
     except ValueError:
         # Morto pelo teto de memória ou de CPU, ou derrubado pela biblioteca.
+        # Só o código de saída: a mensagem da biblioteca pode citar o arquivo.
+        _log.warning("leitor_de_arquivo_morreu operacao=%s saida=%s", operacao, feito.returncode)
         raise ArquivoRecusado("O arquivo exige recursos demais para abrir e foi recusado.") from None
     if "recusa" in resposta:
         raise ArquivoRecusado(str(resposta["recusa"]))
@@ -118,7 +123,14 @@ def _limitar() -> None:
     resource.setrlimit(resource.RLIMIT_NPROC, (0, 0))
 
 
+def _sem_numpy() -> None:
+    """O openpyxl importa o numpy se ele existir, e o numpy abre threads na
+    carga: com os tetos ligados, derruba o filho. Nada aqui precisa dele."""
+    sys.modules["numpy"] = None
+
+
 def _filho() -> None:
+    _sem_numpy()
     from . import arquivo_seguro as seguro
 
     operacoes = {
