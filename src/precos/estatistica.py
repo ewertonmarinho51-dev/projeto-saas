@@ -728,12 +728,17 @@ def selecionar_cesta(
     saneamento=None,
     texto_item: str = "",
     prova_estrita: bool = False,
+    *,
+    motor_v2: bool = False,
+    quantidade_item=None,
 ) -> Cesta:
     """
     Monta a cesta por COMPARABILIDADE e prioridade de fonte — nunca por
     preço.
 
-    A ordem é: fonte de maior prioridade normativa primeiro, e dentro
+    Na cotação automática com teto o V2 seleciona por composição de fontes,
+    diversidade de compradores e ordem técnica, respeitando as vagas livres.
+    Para chamadas legadas a ordem é fonte de maior prioridade e dentro
     dela a maior comparabilidade. "Pegue os três menores" produziria uma
     cesta falsa, barata e incomparável (§12).
 
@@ -833,13 +838,18 @@ def selecionar_cesta(
             continue
         elegiveis.append((referencia, comparabilidade))
 
-    elegiveis.sort(key=lambda par: (
-        prioridade.get(par[0].fonte.tipo, 99), -par[1].score))
-
-    if teto is not None:
-        elegiveis = _rodizio_por_fonte(elegiveis)
-
     limite = len(elegiveis) if teto is None else max(0, int(teto))
+    if motor_v2:
+        from .sombra import ordenar_oficial
+
+        elegiveis, limite = ordenar_oficial(
+            elegiveis, quantidade_item, limite)
+    else:
+        elegiveis.sort(key=lambda par: (
+            prioridade.get(par[0].fonte.tipo, 99), -par[1].score))
+        if teto is not None:
+            elegiveis = _rodizio_por_fonte(elegiveis)
+
     escolhidas = [r for r, _ in elegiveis[:limite]]
     reservas = [r for r, _ in elegiveis[limite:]]
     if saneamento is not None and teto is not None and escolhidas:
@@ -863,9 +873,12 @@ def selecionar_cesta(
         referencia.status = StatusReferencia.CANDIDATA
         # sem o número: numa reconsulta o teto que sobra é menor que o da
         # política, e "teto de 2" leria como regra diferente
-        referencia.com_motivo(
-            "elegível, fora da cesta automática pelo teto de referências "
-            "da cotação automática — disponível para inclusão manual")
+        if motor_v2 and not limite and teto:
+            referencia.com_motivo("seleção V2 sem cesta suficiente — disponível para revisão")
+        else:
+            referencia.com_motivo(
+                "elegível, fora da cesta automática pelo teto de referências "
+                "da cotação automática — disponível para inclusão manual")
         cesta.excedentes.append(referencia)
 
     # retidas pela triagem (atributo, conversão, saneamento) não são "abaixo
