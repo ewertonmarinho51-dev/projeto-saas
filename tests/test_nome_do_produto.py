@@ -131,3 +131,16 @@ def test_tinta_para_pinturas_de_superficies_nao_e_massa():
     "Pintura de paredes internas com tinta acrílica", "SERVIÇO DE PINTURAS EM ALVENARIA"])
 def test_pintura_contratada_e_o_proprio_nome(fonte):
     assert nome.oferecido("PINTURA DE PAREDE INTERNA", fonte)
+
+
+def _tubo(dn, bolsa, extra=""):
+    return ("Tubo Pvc Soldável, Aplicação:Hidráulica, Cor:Marrom, "
+            f"Diâmetro Nominal:{dn} MM, Comprimento:6 M, Comprimento {extra}Bolsa:{bolsa} MM, "
+            "Espessura Paredes:1,70 MM")
+
+
+@pytest.mark.parametrize("extra", ["", "da "])
+def test_bolsa_do_tubo_nao_e_o_diametro_dele(extra):
+    """Item 377 em produção: tubo de 25 mm com bolsa de 32 mm, por tubo de 32."""
+    assert _classe(TUBO, _tubo(25, 32, extra)) == eqv.INCOMPATIVEL
+    assert _classe(TUBO, _tubo(32, 25, extra)) == eqv.EQUIVALENTE
