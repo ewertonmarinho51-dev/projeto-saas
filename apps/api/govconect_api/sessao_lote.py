@@ -62,6 +62,10 @@ def expiracao(token: str) -> float | None:
         return None
 
 
+# A lista do Celery no Redis (a fila padrão, a única que o worker consome).
+FILA_DO_WORKER = "celery"
+
+
 class Cofre(Protocol):
     def guardar(self, job_id: str, dados: dict, validade_s: int) -> None: ...
     def ler(self, job_id: str) -> dict | None: ...
@@ -72,6 +76,7 @@ class Cofre(Protocol):
     def soltar(self, job_id: str, dono: str) -> None: ...
     def travado(self, job_id: str) -> bool: ...
     def marcar(self, job_id: str, validade_s: int) -> bool: ...
+    def ha_espera(self) -> bool: ...
 
 
 class CofreRedis:
@@ -81,6 +86,15 @@ class CofreRedis:
         import redis
 
         self._r = redis.Redis.from_url(redis_url, socket_timeout=10)
+
+    def ha_espera(self) -> bool:
+        """Outro pedido aguarda o worker? Fila ilegível: segue o lote."""
+        import redis
+
+        try:
+            return bool(self._r.llen(FILA_DO_WORKER))
+        except redis.RedisError:
+            return False
 
     @staticmethod
     def _sessao(job_id: str) -> str:
@@ -148,6 +162,10 @@ class CofreMemoria:
         self.dados: dict[str, tuple[dict, float]] = {}
         self.travas: dict[str, tuple[str, float]] = {}
         self._lock = threading.Lock()
+        self.espera = False
+
+    def ha_espera(self):
+        return self.espera
 
     def guardar(self, job_id, dados, validade_s):
         with self._lock:
