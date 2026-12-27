@@ -1,15 +1,14 @@
 "use client";
 
-import { useActionState } from "react";
-
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { Alert, Button, Field, Input } from "@/design-system";
 
 import { trocarSenha, type EstadoDaSenha } from "./acoes";
 
 export function FormularioDeSenha() {
-  const [estado, acao, enviando] = useActionState<EstadoDaSenha, FormData>(trocarSenha, { erro: null });
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaSenha>(trocarSenha, { erro: null });
   return (
-    <form action={acao} className="grid gap-5">
+    <form {...props} className="grid gap-5">
       <Field label="Nova senha" htmlFor="nova" required help="Pelo menos 12 caracteres.">
         <Input
           id="nova"

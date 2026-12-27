@@ -17,5 +17,14 @@ export default defineConfig({
     trace: "retain-on-failure",
     screenshot: "only-on-failure",
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    {
+      name: "chromium",
+      use: {
+        ...devices["Desktop Chrome"],
+        // Só para máquina com Chromium próprio (sem `playwright install`); no CI fica vazio.
+        launchOptions: { executablePath: process.env.GOVCONECT_E2E_CHROMIUM || undefined },
+      },
+    },
+  ],
 });

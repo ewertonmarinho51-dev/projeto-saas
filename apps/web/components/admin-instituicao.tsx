@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 
+import { comResposta, useFormularioSeguro } from "@/components/formulario-seguro";
 import {
   Alert,
   Badge,
@@ -50,6 +51,8 @@ import type {
 } from "@/lib/api";
 
 const INICIAL: EstadoDoAto = { erro: null, ok: null };
+/** Gravou: o formulário volta ao começo. Recusou: o que foi digitado fica. */
+const INCLUIDO = (e: EstadoDoAto) => Boolean(e.ok);
 
 function Retorno({ estado }: { estado: EstadoDoAto }) {
   if (estado.erro) return <Alert variant="error" compact>{estado.erro}</Alert>;
@@ -69,7 +72,7 @@ function useAto() {
     ocupado,
     rodar: (f: () => Promise<EstadoDoAto>) =>
       executar(async () => {
-        const r = await f();
+        const r = await comResposta(INICIAL, f);
         setEstado(r);
         if (!r.erro) router.refresh();
       }),
@@ -80,7 +83,7 @@ function useAto() {
 // Servidores
 // ---------------------------------------------------------------------------
 export function Servidores({ servidores }: { servidores: ServidorInstitucional[] }) {
-  const [estado, acao, enviando] = useActionState(cadastrarServidor, INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoAto>(cadastrarServidor, INICIAL, INCLUIDO);
   const alternar = useAto();
   return (
     <div className="grid gap-6">
@@ -89,7 +92,7 @@ export function Servidores({ servidores }: { servidores: ServidorInstitucional[]
         subtitle="Sem CPF: o documento precisa de nome, cargo, matrícula e função — guardar dado pessoal sem necessidade funcional é obrigação sem contrapartida."
         divided
       >
-        <form action={acao} className="grid gap-4 md:grid-cols-2">
+        <form {...props} className="grid gap-4 md:grid-cols-2">
           <Field label="Nome" htmlFor="srv-nome" required>
             <Input id="srv-nome" name="nome" placeholder="Nome completo" maxLength={200} />
           </Field>
@@ -153,11 +156,11 @@ const SITUACAO_PARA_STATUS: Record<string, ProcessStatus> = {
 };
 
 export function NovaPortaria({ secretaria, tipos }: { secretaria: string; tipos: Opcao[] }) {
-  const [estado, acao, enviando] = useActionState(registrarPortaria, INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoAto>(registrarPortaria, INICIAL, INCLUIDO);
   const ano = new Date().getFullYear();
   return (
     <Card title="Nova portaria" subtitle="Nasce como RASCUNHO; ative-a quando estiver publicada." divided>
-      <form action={acao} className="grid gap-4 md:grid-cols-3">
+      <form {...props} className="grid gap-4 md:grid-cols-3">
         <input type="hidden" name="secretaria_id" value={secretaria} />
         <Field label="Tipo" htmlFor="por-tipo" className="md:col-span-1">
           <Select id="por-tipo" name="tipo" options={tipos.map((t) => ({ value: t.codigo, label: t.rotulo }))} />
@@ -200,7 +203,7 @@ export function UmaPortaria({
   servidores: ServidorInstitucional[];
 }) {
   const mudar = useAto();
-  const [estado, acao, enviando] = useActionState(adicionarMembro.bind(null, portaria.id), INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoAto>(adicionarMembro.bind(null, portaria.id), INICIAL, INCLUIDO);
   const ativos = servidores.filter((s) => s.ativo);
   return (
     <Card
@@ -245,7 +248,7 @@ export function UmaPortaria({
         {ativos.length === 0 ? (
           <p className="text-[length:var(--gc-fs-sm)] text-secundario">Cadastre servidores na seção Servidores para designá-los aqui.</p>
         ) : (
-          <form action={acao} className="grid gap-3 md:grid-cols-[2fr_2fr_auto] md:items-end">
+          <form {...props} className="grid gap-3 md:grid-cols-[2fr_2fr_auto] md:items-end">
             <Field label="Servidor" htmlFor={`mem-srv-${portaria.id}`}>
               <Select id={`mem-srv-${portaria.id}`} name="servidor_id" options={ativos.map((s) => ({ value: s.id, label: s.nome }))} />
             </Field>
@@ -340,14 +343,14 @@ export function ModulosDaSecretaria({ secretaria, modulos }: { secretaria: strin
 // Prefeitura (M7b)
 // ---------------------------------------------------------------------------
 export function DadosDaPrefeitura({ prefeitura }: { prefeitura: PrefeituraInstitucional }) {
-  const [estado, acao, enviando] = useActionState(salvarPrefeitura, INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoAto>(salvarPrefeitura, INICIAL);
   return (
     <Card
       title={prefeitura.nome}
       subtitle="Campos opcionais. Nada é preenchido automaticamente: o sistema não inventa CNPJ nem endereço."
       divided
     >
-      <form action={acao} className="grid gap-4 md:grid-cols-2">
+      <form {...props} className="grid gap-4 md:grid-cols-2">
         {prefeitura.campos.map((c) => (
           <Field key={c.chave} label={c.rotulo} htmlFor={`pref-${c.chave}`} optional>
             <Input
@@ -375,7 +378,7 @@ export function DadosDaPrefeitura({ prefeitura }: { prefeitura: PrefeituraInstit
 // Secretarias (M7b)
 // ---------------------------------------------------------------------------
 export function Secretarias({ secretarias }: { secretarias: SecretariaCadastrada[] }) {
-  const [estado, acao, enviando] = useActionState(criarSecretaria, INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoAto>(criarSecretaria, INICIAL, INCLUIDO);
   const editar = useAto();
   return (
     <div className="grid gap-6">
@@ -384,7 +387,7 @@ export function Secretarias({ secretarias }: { secretarias: SecretariaCadastrada
         subtitle="Secretarias são as unidades do município. O timbrado de cada documento segue a secretaria do processo: a identidade própria dela, senão a padrão do município."
         divided
       >
-        <form action={acao} className="grid gap-4 md:grid-cols-[3fr_1fr]">
+        <form {...props} className="grid gap-4 md:grid-cols-[3fr_1fr]">
           <Field label="Nome" htmlFor="sec-nome" required>
             <Input id="sec-nome" name="nome" placeholder="Ex.: Secretaria Municipal de Educação" maxLength={200} />
           </Field>
@@ -492,7 +495,7 @@ function PorImagem() {
       const form = montar(a);
       form.set("orgao", orgao);
       if (padrao) form.set("padrao", "on");
-      const r = await salvarIdentidadePorImagem(form);
+      const r = await comResposta(INICIAL, () => salvarIdentidadePorImagem(form));
       setEstado(r);
       if (!r.erro) {
         setArquivo(null);
@@ -578,9 +581,9 @@ function PorImagem() {
 }
 
 function PorTexto() {
-  const [estado, acao, enviando] = useActionState(salvarIdentidadePorTexto, INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoAto>(salvarIdentidadePorTexto, INICIAL, INCLUIDO);
   return (
-    <form action={acao} className="grid gap-4 md:grid-cols-2" data-testid="identidade-texto">
+    <form {...props} className="grid gap-4 md:grid-cols-2" data-testid="identidade-texto">
       <Field label="Órgão" htmlFor="idt-orgao" required>
         <Input id="idt-orgao" name="orgao" placeholder="Ex.: Prefeitura Municipal de Exemplo" maxLength={200} />
       </Field>

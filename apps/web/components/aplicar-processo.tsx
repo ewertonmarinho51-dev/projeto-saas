@@ -1,8 +1,9 @@
 "use client";
 
-import { useActionState, useState } from "react";
+import { useState } from "react";
 
 import { aplicarAoProcesso, type EstadoDaAplicacao } from "@/app/app/precos/acoes";
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { botaoPrimario } from "@/components/ui";
 import type { PreviaDaAplicacao } from "@/lib/api";
 
@@ -13,7 +14,7 @@ import type { PreviaDaAplicacao } from "@/lib/api";
  * confirmação do descarte.
  */
 export function AplicarAoProcesso({ pesquisa, previa }: { pesquisa: string; previa: PreviaDaAplicacao }) {
-  const [estado, acao, enviando] = useActionState<EstadoDaAplicacao, FormData>(aplicarAoProcesso, { erro: null });
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaAplicacao>(aplicarAoProcesso, { erro: null });
   const [confirmado, setConfirmado] = useState(false);
   const descarta = previa.documentos_a_descartar;
 
@@ -22,7 +23,7 @@ export function AplicarAoProcesso({ pesquisa, previa }: { pesquisa: string; prev
   }
 
   return (
-    <form action={acao} className="grid gap-4" data-testid="aplicacao">
+    <form {...props} className="grid gap-4" data-testid="aplicacao">
       <input type="hidden" name="pesquisa" value={pesquisa} />
       <input type="hidden" name="versao" value={previa.versao_processo} />
       <dl className="grid gap-x-8 gap-y-2 text-sm sm:grid-cols-3">
