@@ -45,7 +45,7 @@ from typing import Callable, Iterable, Protocol
 
 from . import pncp_indice
 
-VERSAO = "2026-12-03.pncp-integral.7"
+VERSAO = "2026-12-27.pncp-integral.8"
 FONTES = ("comprasgov_lote", "pncp_descoberta", "pncp_contratacao")
 ESTADOS_FINAIS = ("pendente", "concluida", "parcial", "falha", "quarentena")
 DADOS_ABERTOS = "https://dadosabertos.compras.gov.br/modulo-contratacoes"
@@ -1107,6 +1107,13 @@ def _lida_ate(conferido_em, lido_em) -> datetime | None:
     return lido - FOLGA_DA_LEITURA_ANTIGA if lido else None
 
 
+def _leitura_perdida(versao, recebidos, resultados) -> bool:
+    """Lida por versão ANTERIOR do coletor, com resultados recebidos e nenhum
+    aproveitado: uma recusa que a versão atual pode não fazer (27/12/2026, a
+    data vazia de cancelamento). Relida uma vez, a versão passa a ser a atual."""
+    return (versao or "") != VERSAO and int(recebidos or 0) > 0 and int(resultados or 0) == 0
+
+
 def _mudou_depois(alterada_em: datetime | None, lida_ate: datetime | None) -> bool:
     """Na dúvida (sem data na fonte, nunca lida), relê."""
     return alterada_em is None or lida_ate is None or alterada_em >= lida_ate
@@ -1319,6 +1326,8 @@ class Fila(Protocol):
     def reagendar(self, campanha: str, fonte: str, particoes: list[str],
                   quando: datetime | None = None) -> int: ...
     def lidas(self, campanha: str, fonte: str, particoes: list[str]) -> dict[str, datetime]: ...
+    def adiantar(self, campanha: str, fonte: str, particoes: list[str],
+                 prioridade: int) -> int: ...
 
 
 def _agora() -> datetime:
@@ -1449,7 +1458,10 @@ class FilaEmMemoria:
                 if (t["campanha"], t["fonte"]) == (campanha, fonte) and t["particao"] in particoes:
                     ate = _lida_ate(t["checkpoint"].get("conferido_em"),
                                     t["checkpoint"].get("lido_em"))
-                    if ate:
+                    totais = t.get("totais") or {}
+                    if ate and not _leitura_perdida(t["checkpoint"].get("versao"),
+                                                    totais.get("recebidos"),
+                                                    totais.get("resultados")):
                         saida[t["particao"]] = ate
         return saida
 
@@ -1463,6 +1475,17 @@ class FilaEmMemoria:
                 if t["estado"] == "concluida" or (
                         t["estado"] == "pendente" and t["proxima_em"] > quando):
                     t.update(estado="pendente", proxima_em=quando)
+                    n += 1
+        return n
+
+    def adiantar(self, campanha, fonte, particoes, prioridade):
+        alvo, n = set(particoes), 0
+        with self._trava:
+            for t in self.tarefas:
+                if ((t["campanha"], t["fonte"]) == (campanha, fonte) and t["particao"] in alvo
+                        and t["estado"] in ("pendente", "parcial", "concluida")):
+                    t.update(estado="pendente", prioridade=prioridade, faixa="urgente",
+                             proxima_em=_agora())
                     n += 1
         return n
 
@@ -1605,16 +1628,19 @@ class FilaSupabase:
 
     def lidas(self, campanha, fonte, particoes):
         """Das partições dadas, até quando vale a última leitura (as nunca
-        lidas ficam de fora). Pela chave única, 100 por consulta."""
+        lidas, e as de `_leitura_perdida`, ficam de fora). Pela chave única,
+        100 por consulta."""
         saida = {}
         for i in range(0, len(particoes), 100):
             for t in (self._c.table("precos_pncp_tarefas")
                       .select("particao,conferido_em:checkpoint->>conferido_em,"
-                              "lido_em:checkpoint->>lido_em")
+                              "lido_em:checkpoint->>lido_em,versao:checkpoint->>versao,"
+                              "recebidos:totais->>recebidos,resultados:totais->>resultados")
                       .eq("campanha", campanha).eq("fonte", fonte)
                       .in_("particao", particoes[i:i + 100]).execute().data or []):
                 ate = _lida_ate(t.get("conferido_em"), t.get("lido_em"))
-                if ate:
+                if ate and not _leitura_perdida(t.get("versao"), t.get("recebidos"),
+                                                t.get("resultados")):
                     saida[t["particao"]] = ate
         return saida
 
@@ -1633,6 +1659,21 @@ class FilaSupabase:
                 if estado == "pendente":
                     q = q.gt("proxima_em", quando)
                 n += len(q.execute().data or [])
+        return n
+
+    def adiantar(self, campanha, fonte, particoes, prioridade):
+        """Põe as partições na FRENTE da fila (item cotado sem preço,
+        `pncp_prioridade`). A que está em execução já está sendo lida; a em
+        `falha` segue esperando a reabertura."""
+        n = 0
+        for i in range(0, len(particoes), 100):
+            n += len((self._c.table("precos_pncp_tarefas")
+                      .update({"estado": "pendente", "prioridade": prioridade,
+                               "faixa": "urgente", "proxima_em": _agora().isoformat()})
+                      .eq("campanha", campanha).eq("fonte", fonte)
+                      .in_("particao", particoes[i:i + 100])
+                      .in_("estado", ["pendente", "parcial", "concluida"])
+                      .execute()).data or [])
         return n
 
     def recentes(self, minutos: int) -> list[dict]:
@@ -3021,6 +3062,9 @@ def main(argv=None) -> int:
                    help="desliga o controle adaptativo (cotação primeiro, madrugada mais rápida)")
     s.add_argument("--sem-adaptativo", action="store_true",
                    help="regulador de antes: pressão cai a 1 executor, sem busca da vazão")
+    s.add_argument("--sem-itens", action="store_true",
+                   help="não busca no portal os itens cotados que estão sem preço "
+                        "(sem eles, a fila segue só a ordem do calendário)")
     s.add_argument("--limite-disco-gb", type=float,
                    default=float(os.environ.get("GOVCONECT_DB_DISCO_LIMITE_GB",
                                                 str(LIMITE_DISCO_PADRAO_GB))),
@@ -3107,6 +3151,11 @@ def main(argv=None) -> int:
                                  req_por_s_lote=a.req_por_s_lote,
                                  concorrencia=a.concorrencia, novo_banco=_fila_do_banco,
                                  regulador=regulador)
+        if a.campanha and not a.sem_itens:
+            from . import pncp_prioridade
+            fila_i, armazem_i = _fila_do_banco()   # threads não dividem conexão
+            servicos.append(pncp_prioridade.montar(fila_i, armazem_i, campanha=a.campanha,
+                                                   dono=dono, regulador=regulador))
         if a.uma_vez:
             for servico in servicos:
                 servico.rodar(uma_vez=True)
