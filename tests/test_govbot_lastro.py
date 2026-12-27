@@ -7,6 +7,7 @@ conferência. A prova cobre o caminho inteiro com motor e busca sintéticos.
 """
 
 import json
+from dataclasses import replace
 
 import pytest
 
@@ -221,3 +222,18 @@ def test_lei_vem_do_titulo_quando_a_pergunta_nao_a_cita():
 ])
 def test_afirmacao_sem_fonte_continua_recusada(texto):
     assert _perguntar_do_75(texto) == govbot.RESPOSTA_SEM_LASTRO
+
+
+def test_o_prompt_diz_o_que_cada_sigla_significa():
+    """Em produção, "DFD" virou "Diagrama de Fluxo de Dados"."""
+    from src.config import DOCUMENTOS
+
+    for rag in ("", "recuperado"):
+        contexto = govbot.montar_contexto_minimo({})
+        if rag:
+            contexto = replace(contexto, recuperacao_rag=rag)
+        system, _ = govbot.montar_prompt(contexto, "Qual a diferença entre DFD e ETP?")
+        assert "DFD é Documento de Formalização da Demanda" in system
+        for doc in DOCUMENTOS.values():
+            if doc["sigla"] != doc["titulo"]:
+                assert f"{doc['sigla']} é {doc['titulo']}" in system
