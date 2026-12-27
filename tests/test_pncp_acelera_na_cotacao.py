@@ -122,6 +122,24 @@ def test_cpu_cheia_volta_a_regra_antiga():
     assert _antiga(reg)
 
 
+def test_cpu_decide_ja_na_primeira_avaliacao():
+    """Subiu no meio de uma cotação com a CPU cheia: não acelera nem 30 s."""
+    reg = pi.Regulador(_fila(), concorrencia=16, executores_na_cotacao=4,
+                       adaptativo=pi.Adaptativo(), ritmo=pi.RitmoAdaptativo(),
+                       cpu=lambda: 0.95)
+    assert _antiga(reg)
+
+
+def test_sem_a_primeira_medida_de_cpu_espera():
+    leituras = iter([None, 0.2, 0.2])
+    reg = pi.Regulador(_fila(), concorrencia=16, executores_na_cotacao=4, reavaliar_s=0,
+                       adaptativo=pi.Adaptativo(), ritmo=pi.RitmoAdaptativo(),
+                       cpu=lambda: next(leituras))
+    assert reg.modo() == pi.MODO_COTACAO and reg._itens == (0, 0)
+    reg.modo()
+    assert reg._itens == (3, 0)
+
+
 def test_429_do_pncp_ainda_freia():
     reg, relogio = _reg(_fila())
     reg.registrar_http("429", pi.HOST_PNCP)

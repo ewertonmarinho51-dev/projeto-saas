@@ -2513,6 +2513,7 @@ class Regulador:
         with self._trava:
             if self.relogio() - self._avaliado_em >= self.reavaliar_s:
                 anterior, antes = self._modo, list(self._motivos)
+                self._amostrar_cpu()       # antes: a decisão usa a CPU de agora
                 self._modo, self._motivos = self._avaliar()
                 self._avaliado_em = self.relogio()
                 self._adaptar()
@@ -2522,16 +2523,20 @@ class Regulador:
                           "fator": self.fator.get(self._modo, 0.0 if self._modo == MODO_PAUSA else 1.0)})
             return self._modo
 
-    def _adaptar(self) -> None:
-        """Um passo do controle adaptativo, dentro da trava do `modo()`."""
+    def _amostrar_cpu(self) -> None:
         if self.adaptativo is None:
             return
-        agora = self.relogio()
         try:
             leitura = self.cpu() if self.cpu else None
         except Exception:  # noqa: BLE001 — sem leitura de CPU, decide sem ela
             leitura = None
         self.adaptativo.amostrar(leitura)
+
+    def _adaptar(self) -> None:
+        """Um passo do controle adaptativo, dentro da trava do `modo()`."""
+        if self.adaptativo is None:
+            return
+        agora = self.relogio()
         teto = self.teto()
         try:
             incorporadas = int(self.incorporadas())
@@ -2633,6 +2638,8 @@ class Regulador:
         """O que há na fila para os itens sem preço, ou (0, 0) quando não é
         hora de acelerar: banco ou CPU sob pressão, ou o recurso desligado."""
         cpu = self.adaptativo.cpu_media if self.adaptativo is not None else None
+        if self.adaptativo is not None and self.cpu is not None and cpu is None:
+            return 0, 0        # acabou de subir: a 1ª leitura de CPU não mede nada
         if (self.executores_na_cotacao <= 1
                 or self.relogio() < self._lento_ate
                 or self._recentes(self._etimeout, 600)
