@@ -64,8 +64,16 @@ _SECAO = re.compile(
 _LIGACAO = re.compile(r"(?:[^A-Z+]|(?<![A-Z])(?:CORRENTE|TENSAO|DE|A|V)(?![A-Z]))*"
                       r"(?:\+|(?<![A-Z])(?:E|COM|CONJUGADO COM)(?![A-Z]))\s*")
 _APENAS_MODULO = re.compile(r"(?<![A-Z])(?:APENAS|SOMENTE|SO)\s+(?:O\s+)?MODULO")
-_MODULO_DE = re.compile(r"(?<![A-Z])MODULO\s+(?:DE|PARA)\s+(?:INTERRUPTOR|TOMADA)")
-_CONJUNTO = re.compile(r"CONJUNTO MONTADO|(?<![A-Z])COM\s?PLACA|PLACA\s*\+|CONJUNTO DE")
+_MODULO_DE = re.compile(r"(?<![A-Z])MODULO\s+(?:\d\s+)?(?:(?:DE|PARA)\s+)?(?:INTERRUPTOR|TOMADA)")
+# placa, suporte, espelho, caixa ou a medida 4 × 2: é a peça montada, não o miolo
+_CONJUNTO = re.compile(r"CONJUNTO MONTADO|(?<![A-Z])COM\s?PLACA|PLACA\s*\+|CONJUNTO (?:DE|PARA)"
+                       r"|(?:PLACA E SUPORTE|SUPORTE E PLACA|E PLACA DE)(?![A-Z])|(?<![A-Z])ESPELHO"
+                       r"|CAIXA (?:DE )?(?:SOBREPOR|EMBUTIR)|(?<![\d.,])4\s*\"?\s*X\s*2(?!\d|[.,]\d)")
+# "sem placa", "exclusive placa e suporte": a peça que NÃO vem
+_SEM_PECA = re.compile(r"(?<![A-Z])(?:SEM|EXCLUSIVE|EXCETO)\s+(?:PLACA|SUPORTE|ESPELHO|CAIXA)"
+                       r"(?:\s*(?:E|OU|,|/)\s*(?:PLACA|SUPORTE|ESPELHO|CAIXA))*")
+# "+ 1 TOMADA 4X2": tomada ligada ao conjunto sem repetir o padrão 2P+T
+_MAIS_TOMADA = re.compile(r"(\+\s*(?:\d\s*)?TOMADAS?)(?=\s+(?:4\s*X\s*2|[12]0\s*A)(?![A-Z0-9]))")
 _INSTALACAO = re.compile(r"(?<![A-Z])(EMBUTIR|SOBREPOR)")
 
 # --- motor, quadro e prego ---------------------------------------------------
@@ -84,6 +92,9 @@ NOME = {"angulo": "ângulo", "corrente": "corrente", "corrente_surto": "corrente
         "disjuntores": "capacidade do quadro", "prego": "bitola do prego"}
 # só a divergência declarada pesa: a fonte costuma omitir
 SO_DIVERGENCIA = frozenset({"montagem", "instalacao"})
+# …menos o pedido expresso de "apenas o módulo": a fonte que se cala costuma
+# ser a peça completa, e aí falta a prova
+SO_MODULO = "só o módulo"
 FOLGA = {"potencia_motor": Decimal("0.03")}      # 1 CV = 0,986 HP
 
 
@@ -161,13 +172,14 @@ def ler(limpo: str) -> dict[str, set]:
         polos |= {int(a or b or c) for a, b, c in _POLO_NUMERO.findall(limpo)}
         saida["polos"] = {f"{n} polo(s)" for n in polos}
     if ("INTERRUPTOR" in limpo or "TOMADA" in limpo) and not _SEM_COMPOSICAO.search(limpo):
-        saida["composicao"] = _composicoes(limpo)
+        saida["composicao"] = _composicoes(_MAIS_TOMADA.sub(r"\1 2P+T", limpo))
+        montado = _SEM_PECA.sub(" ", limpo)
         if _APENAS_MODULO.search(limpo):
-            saida["montagem"] = {"só o módulo"}
-        elif _CONJUNTO.search(limpo):
+            saida["montagem"] = {SO_MODULO}
+        elif _CONJUNTO.search(montado):
             saida["montagem"] = {"conjunto montado"}
         elif _MODULO_DE.search(limpo):
-            saida["montagem"] = {"só o módulo"}
+            saida["montagem"] = {SO_MODULO}
         saida["instalacao"] = {i.lower() for i in _INSTALACAO.findall(limpo)}
     if "QUADRO" in limpo and "DISTRIBUIC" in limpo:
         saida["disjuntores"] = {f"{int(a or b)} disjuntores"
