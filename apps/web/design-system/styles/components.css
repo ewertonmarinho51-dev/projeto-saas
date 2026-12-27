@@ -349,6 +349,9 @@
 .gc-kpi__value{font:600 var(--gc-fs-4xl)/1.1 var(--gc-font-sans);letter-spacing:var(--gc-tracking-tighter);font-variant-numeric:tabular-nums;color:var(--text-primary)}
 .gc-kpi__value small{font-size:var(--gc-fs-lg);font-weight:500;color:var(--text-secondary);letter-spacing:0;margin-left:4px}
 .gc-kpi__foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:var(--type-caption);color:var(--text-secondary)}
+/* Selo longo quebra linha: em cartão estreito ele empurrava o conteúdo para fora da borda. */
+.gc-kpi{grid-template-columns:minmax(0,1fr)}
+.gc-kpi__foot .gc-badge{height:auto;min-height:22px;padding-block:3px;max-width:100%;white-space:normal;line-height:1.25}
 .gc-kpi__spark{height:36px;width:100%;display:block}
 .gc-kpi--compact{padding:16px;gap:6px}
 .gc-kpi--compact{container-type:inline-size}

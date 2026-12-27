@@ -22,9 +22,10 @@ _LIGACAO = r"(?:(?:USO|USAR|UTILIZACAO|APLICACAO)\s+(?:EM|NO|NA|DE)\s+)?(?:(?:O|
 _CITADO = re.compile(
     rf"(?<![A-Z])(?:PARA\s+|P/\s*|COM\s+|C/\s*){_LIGACAO}[A-Z]+(?:\s+(?:E|OU)\s+[A-Z]+)?")
 # "indicado para pintura de superfícies … de reboco, massa acrílica, texturas"
+# "PINTURA" fica: é o nome do item quando se contrata a pintura de paredes
 _INDICACAO = re.compile(
-    r"(?<![A-Z])(?:INDICAD[OA]S?\s+(?:PARA|EM)|RECOMENDAD[OA]S?\s+(?:PARA|EM)|"
-    r"PINTURA\s+(?:DE|EM|SOBRE))(?![A-Z])[^.;:\n]*")
+    r"(?:(?<![A-Z])INDICAD[OA]S?\s+(?:PARA|EM)|(?<![A-Z])RECOMENDAD[OA]S?\s+(?:PARA|EM)|"
+    r"(?<=PINTURA)\s+(?:DE|EM|SOBRE)|(?<=PINTURAS)\s+(?:DE|EM|SOBRE))(?![A-Z])[^.;:\n]*")
 # o que vem antes do nome no texto de compra ("Fornecimento e instalação de…")
 _ABERTURA = re.compile(
     r"^[\W\d]*(?:(?:AQUISICAO|FORNECIMENTO|INSTALACAO|COMPRA|REGISTRO DE PRECOS?)"

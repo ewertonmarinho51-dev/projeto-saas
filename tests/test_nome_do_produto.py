@@ -115,3 +115,19 @@ def test_singular_e_plural_sao_o_mesmo_nome(um, varios):
 def test_nomes_curtos_parecidos_continuam_diferentes():
     assert not nome.oferecido("PORTA 220 V", "PORTAL 220 V")
     assert not nome.oferecido("LUVA 20 MM", "LUA 20 MM")
+
+
+def test_tinta_para_pinturas_de_superficies_nao_e_massa():
+    """Item 299 em produção, já com a regra: "Pinturas", no plural, escapava."""
+    tinta = ("Tinta acrílica premium a base d'água, 18 litros, cor Branco Neve. \n-Para fins: "
+             "Pinturas de superfícies de ambientes externos e internos de reboco, massa acrílica, "
+             "massa corrida, texturas, concreto. \n-Embalagem: Lata 18 Litros")
+    assert not nome.oferecido(MASSA, tinta)
+    assert _classe(MASSA, tinta) != eqv.EQUIVALENTE
+    assert nome.oferecido("TINTA ACRÍLICA 18L", tinta)
+
+
+@pytest.mark.parametrize("fonte", [
+    "Pintura de paredes internas com tinta acrílica", "SERVIÇO DE PINTURAS EM ALVENARIA"])
+def test_pintura_contratada_e_o_proprio_nome(fonte):
+    assert nome.oferecido("PINTURA DE PAREDE INTERNA", fonte)

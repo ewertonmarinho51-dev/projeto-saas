@@ -34,7 +34,7 @@ from decimal import Decimal, InvalidOperation
 from . import atributos_tecnicos as tecnicos
 from . import nome_do_produto
 
-VERSAO = "2026-12-27.equivalencia.8"
+VERSAO = "2026-12-27.equivalencia.9"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
