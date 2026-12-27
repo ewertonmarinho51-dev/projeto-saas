@@ -74,7 +74,8 @@
 .gc-toolbar__spacer{flex:1}
 
 /* ——— Fields ——— */
-.gc-field{display:grid;gap:6px;min-width:0}
+/* align-content: numa linha de campos, a ajuda do vizinho não desalinha rótulo e caixa. */
+.gc-field{display:grid;align-content:start;gap:6px;min-width:0}
 .gc-label{display:flex;align-items:center;gap:4px;font:var(--type-label);color:var(--text-primary)}
 .gc-label__req{color:var(--error-fg)}
 .gc-label__opt{font-weight:400;color:var(--text-tertiary)}
@@ -207,6 +208,14 @@
 .gc-step__btn:focus-visible{outline:var(--space-0-5) solid var(--focus-ring-color);outline-offset:var(--space-0-5)}
 .gc-step__btn .gc-step__label{color:var(--accent-strong-text);text-decoration:underline;text-underline-offset:var(--space-0-5)}
 .gc-step__btn:hover .gc-step__label{text-decoration-thickness:var(--space-0-5)}
+/* Seis etapas ou mais no celular: só a atual mostra o nome. Espremidos, os
+   rótulos quebravam letra a letra. Os demais seguem para o leitor de tela. */
+@media (max-width:640px){
+  .gc-stepper:has(.gc-step:nth-child(6)){padding-inline:var(--space-8)}
+  .gc-stepper:has(.gc-step:nth-child(6)) .gc-step:not([data-state="current"]) .gc-step__label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .gc-stepper:has(.gc-step:nth-child(6)) .gc-step[data-state="current"] .gc-step__corpo{max-width:none}
+  .gc-stepper:has(.gc-step:nth-child(6)) .gc-step[data-state="current"] .gc-step__label{width:max-content;max-width:calc(var(--space-16) + var(--space-2));overflow-wrap:break-word}
+}
 
 /* ——— Content ——— */
 .gc-card{background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:var(--gc-radius-lg);min-width:0}

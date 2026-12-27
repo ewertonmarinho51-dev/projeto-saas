@@ -31,6 +31,7 @@ from dataclasses import dataclass
 from decimal import Decimal
 from xml.sax.saxutils import escape
 
+from .. import idioma_docx
 from .estatistica import PoliticaAmostraAutomatica, brl, pct
 from .relatorio_view import (NAO_INFORMADO, CotacaoReportView, ItemView,
                              ReferenciaView)
@@ -167,6 +168,7 @@ class Documento:
         from docx.shared import Cm, Pt
 
         self.doc = Document()
+        idioma_docx.declarar(self.doc)
         secao = self.doc.sections[0]
         secao.page_height, secao.page_width = Cm(29.7), Cm(21.0)
         if paisagem:
