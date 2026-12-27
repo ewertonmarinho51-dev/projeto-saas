@@ -45,7 +45,11 @@ _VAZIAS = frozenset({"DE", "DA", "DO", "DAS", "DOS", "PARA", "COM", "SEM", "EM",
 _MATERIAIS = frozenset({"VIDRO", "PLASTICO", "PLASTICA", "PAPEL", "MADEIRA"})
 # o mesmo bem com outro nome (as demais famílias vêm de `expansao.FAMILIAS`)
 _IRMAOS = (("PILHA", "BATERIA"), ("LUBRIFICANTE", "OLEO"),
-           ("BACIA SANITARIA", "VASO SANITARIO"))
+           ("BACIA SANITARIA", "VASO SANITARIO"),
+           # planilha de obra × catálogo (cotação de 383 itens, 27/12/2026)
+           ("DPS", "PROTETOR CONTRA SURTO", "PROTETOR DE SURTO"),
+           ("BLOQUETE", "BLOQUETO", "PAVER", "INTERTRAVADO", "INTERTRAVADOS"),
+           ("MADERITE", "MADEIRITE"))
 
 
 def _norm(texto) -> str:

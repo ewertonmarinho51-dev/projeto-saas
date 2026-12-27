@@ -29,7 +29,7 @@ from decimal import Decimal
 from . import especificacao as esp
 from .especificacao import AUSENTE, CONTRADIZ, Achado
 
-VERSAO = "2026-12-22.prova.1"
+VERSAO = "2026-12-27.prova.2"
 
 # ---------------------------------------------------------------------------
 # Palavras do nome que não distinguem o produto
@@ -59,6 +59,8 @@ _EQUIVALEM: dict[str, str] = {
     # o catálogo separa por grupo o que o comércio chama de "artístico"
     "ARTISTICO": r"ARTISTIC|ARTESANA|PINCEL (?:ARTE PLASTICA|DESENHO)",
     "REABASTECEDOR": r"REABASTEC|RECARGA|REPOSICAO",
+    # o bloco intertravado de 16 faces é o "onda"
+    "ONDA": r"\bONDA|\b16 FACES|UNISTEIN", "FACES": r"\bONDA|\b16 FACES|UNISTEIN",
 }
 # palavra genérica que, NESTE produto, é o que o distingue
 _EXIGIDAS = {
@@ -66,15 +68,13 @@ _EXIGIDAS = {
 }
 
 
-def _negada(ref: str, padrao: str) -> bool:
-    """Toda menção é uma negação: "não magnético", "sem depósito"."""
-    todas = len(re.findall(padrao, ref))
-    negadas = len(re.findall(rf"\b(?:NAO|SEM)\s+(?:E\s+)?(?:{padrao})", ref))
-    return todas > 0 and negadas >= todas
+_negada = esp.negada
 
 
-def _tem(ref: str, raizes: set[str], palavra: str) -> bool:
-    padrao = _EQUIVALEM.get(palavra)
+def _tem(ref: str, raizes: set[str], palavra: str, escrita: str | None = None) -> bool:
+    padrao = _EQUIVALEM.get(palavra) if escrita is None else escrita
+    if padrao == "":
+        return True                     # o produto já diz sozinho
     if padrao is not None:
         return bool(re.search(padrao, ref)) and not _negada(ref, padrao)
     return esp._tem(ref, raizes, palavra) and not _negada(ref, re.escape(esp._raiz(palavra)))
@@ -105,7 +105,7 @@ def _qualificadores(nome: str, ref: str) -> Achado | None:
             if not re.search(exigida, ref):
                 return (AUSENTE, "uso", f"a fonte não diz que é {produto.lower()} de "
                         f"{p.lower()}, como o item pede")
-        elif not _tem(ref, raizes, p):
+        elif not _tem(ref, raizes, p, esp.segunda_palavra(produto, p)):
             return (AUSENTE, "característica", f"a fonte não informa "
                     f"\"{p.lower()}\", que está no nome do item")
     return None

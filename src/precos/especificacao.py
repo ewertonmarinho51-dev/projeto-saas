@@ -74,7 +74,34 @@ _SINONIMOS = (
     frozenset({"REFIL", "LAMINA", "CARGA"}), frozenset({"EVA", "EMBORRACHADO"}),
     frozenset({"FITILHO", "BARBANTE"}), frozenset({"PILHA", "BATERIA"}),
     frozenset({"FICHARIO", "PASTA"}), frozenset({"PERFURADOR", "FURADOR"}),
+    frozenset({"MADERITE", "MADEIRITE"}),
 )
+# O mesmo produto com outro nome, quando UMA palavra não basta para dizê-lo:
+# produto → (o que o item tem de dizer, como a fonte o escreve, e o que ela
+# não pode ser). Cotação de 383 itens, 27/12/2026: o DPS do SINAPI é o "protetor
+# contra surto" do catálogo; o bloquete, o "bloco intertravado" ou "paver" — mas
+# não a FÔRMA de fazê-lo.
+_OUTRO_NOME = {
+    "DISPOSITIVO": (r"\bDPS\b", r"\bDPS\b|\bPROTETOR(?:ES)? (?:CONTRA|DE) SURTO", r"^\W*QUADRO"),
+    "BLOQUETE": (r"\bINTERTRAVAD", r"\bBLOQUETO|\bPAVERS?\b|\bINTERTRAVAD", r"^\W*FORMA"),
+}
+# A segunda palavra do nome escrita de outro jeito, ou que o produto já diz
+# sozinho ("" = nada a conferir): (produto, palavra) → como a fonte a escreve.
+_SEGUNDA_PALAVRA = {
+    ("ARAME", "COZIDO"): r"\b(?:RE)?COZID",
+    # o disjuntor de trilho DIN é o termomagnético; "DISJUNTO" é da planilha real.
+    # Não vale para "DISJUNTOR": lá só soltava fonte que se contradiz nos polos
+    ("DISJUNTO", "TERMOMAGNETICO"): r"TERMOMAGNETIC|\bDIN\b|\bTERMIC\w*\b.*\bMAGNETIC",
+    # telha de medida e espessura iguais: "residencial" é o uso, não o tipo
+    ("TELHA", "RESIDENCIAL"): "",
+    # "BLOQUETE/PISO INTERTRAVADO": os dois nomes do mesmo produto
+    ("BLOQUETE", "PISO"): r"\bPISO|INTERTRAVAD|\bPAVER",
+}
+# …e o que a fonte não pode ser: o arame (re)cozido, de amarrar, é de ferro e
+# sem revestimento; o de cobre também se chama "recozido" no catálogo.
+_SEGUNDA_PALAVRA_NAO_E = {
+    ("ARAME", "COZIDO"): r"\bCOBRE|\bINOX|\bGALVANIZAD|\bZINCAD|\bFARPAD",
+}
 
 
 def singular(palavra: str) -> str:
@@ -209,6 +236,11 @@ def _outro_uso(cabeca: str, item: str, ref: str) -> Achado | None:
             _raiz(peca.group(1)) not in {_raiz(p) for p in _palavras(item)}:
         return (CONTRADIZ, "produto", f"a fonte vende {peca.group(1).lower()} para "
                 f"{cabeca.lower()}, não o produto")
+    # "TAMPA CAIXA D'ÁGUA 500 L" no item "CAIXA D'ÁGUA 500 L, COM TAMPA"
+    if _cabeca(ref) == "TAMPA" and singular(cabeca) != "TAMPA" and \
+            re.match(rf"\W*TAMPAS?\s+(?:PARA\s+|P/\s*|D[AEO]\s+)?{re.escape(cabeca)}", ref):
+        return (CONTRADIZ, "produto", f"a fonte vende a tampa para {cabeca.lower()}, "
+                "não o produto")
     for uso in _USOS.get(singular(cabeca), ()):
         if uso in ref and uso not in item:
             return (CONTRADIZ, "uso", f"{cabeca.lower()} de uso específico "
@@ -221,6 +253,24 @@ def _outro_uso(cabeca: str, item: str, ref: str) -> Achado | None:
     return None
 
 
+def _com_outro_nome(cabeca: str, item: str, ref: str) -> bool:
+    exige, escrita, nao_e = _OUTRO_NOME.get(singular(cabeca), ("", "", ""))
+    return bool(escrita and re.search(exige, item) and re.search(escrita, ref)
+                and not re.search(nao_e, ref))
+
+
+def negada(ref: str, padrao: str) -> bool:
+    """Toda menção é uma negação: "não magnético", "sem depósito"."""
+    todas = len(re.findall(padrao, ref))
+    negadas = len(re.findall(rf"\b(?:NAO|SEM)\s+(?:E\s+)?(?:{padrao})", ref))
+    return todas > 0 and negadas >= todas
+
+
+def segunda_palavra(produto: str, palavra: str) -> str | None:
+    """Como a fonte escreve essa palavra do nome; `None` = do mesmo jeito."""
+    return _SEGUNDA_PALAVRA.get((singular(produto), singular(palavra)))
+
+
 def _tipo(item: str, nome: str, ref: str) -> Achado | None:
     cabeca = _cabeca(nome)
     if not cabeca:
@@ -229,7 +279,7 @@ def _tipo(item: str, nome: str, ref: str) -> Achado | None:
     if outro is not None:
         return outro
     raizes = {_raiz(p) for p in _palavras(ref)}
-    if not _tem(ref, raizes, cabeca):
+    if not _tem(ref, raizes, cabeca) and not _com_outro_nome(cabeca, item, ref):
         da_fonte = _cabeca(ref)
         do_item = {_raiz(p) for p in _palavras(item)}
         # a fonte chama o produto por outro nome que o próprio item usa
@@ -274,7 +324,15 @@ def _tipo(item: str, nome: str, ref: str) -> Achado | None:
     if not segunda or segunda in _GENERICAS or len(segunda) < 4 or \
             produto in _SEM_QUALIFICADOR:
         return None
-    if not _tem(ref, raizes, segunda):
+    outra = _SEGUNDA_PALAVRA_NAO_E.get((produto, singular(segunda)))
+    achada = re.search(outra, ref) if outra and not re.search(outra, item) else None
+    if achada:
+        return (CONTRADIZ, "tipo", f"{cabeca.lower()} \"{achada.group(0).lower()}\" na "
+                f"fonte; o item pede {cabeca.lower()} {segunda.lower()}")
+    escrita = segunda_palavra(cabeca, segunda)
+    dita = _tem(ref, raizes, segunda) if escrita is None else \
+        re.search(escrita, ref) and not (escrita and negada(ref, escrita))
+    if not dita:
         return (AUSENTE, "tipo", f"a fonte não diz se é {cabeca.lower()} "
                 f"{segunda.lower()}, como o item pede")
     return None
@@ -323,6 +381,10 @@ def _perto(a: Decimal, b: Decimal, folga: Decimal = _FOLGA) -> bool:
     return abs(a - b) <= max(a, b) * folga
 
 
+# telha e chapa são vendidas em metros; a borracha "4,00 X 2,00" é em cm
+_EM_METROS = re.compile(r"\bTELHA|\bMADEI?RITE|\bCOMPENSAD|\bCHAPA")
+
+
 def _conjuntos(texto: str) -> list[tuple[tuple[Decimal, ...], bool]]:
     """Cada A × B (× C) do texto, do maior para o menor, e se a unidade foi
     escrita (em mm). Sem unidade, a escala fica em aberto."""
@@ -332,6 +394,8 @@ def _conjuntos(texto: str) -> list[tuple[tuple[Decimal, ...], bool]]:
         if any(_dec(n) == 0 for n, _ in pares):
             continue
         ultima = next((u for _, u in reversed(pares) if u), "")
+        if not ultima and _EM_METROS.search(texto) and all(re.fullmatch(r"\d[.,]\d{2}", n) for n, _ in pares):
+            ultima = "M"             # "TELHA 2.44X1.10"
         valores = tuple(sorted((_dec(n) * _MM.get(u or ultima, Decimal(1))
                                 for n, u in pares), reverse=True))
         saida.append((valores, bool(ultima)))
@@ -349,6 +413,45 @@ def _mesmas(item: tuple, item_un: bool, ref: tuple, ref_un: bool,
 
 def _texto_medida(valores) -> str:
     return " × ".join(format(v.normalize(), "f").replace(".", ",") for v in valores)
+
+
+# ---------------------------------------------------------------------------
+# Espessura da chapa: "TELHA 2.44X1.10 6MM", "BLOQUETE … 10CM"
+# ---------------------------------------------------------------------------
+_CHAPAS = frozenset({"TELHA", "MADERITE", "MADEIRITE", "BLOQUETE"})
+_ESPESSURA_ROTULADA = re.compile(
+    rf"(?:\bESPESSURA|\bALTURA|\bE\s*=|\bH\s*=)\s*:?\s*(?:DE\s+)?{_NUM}\s*{_UN}")
+
+
+_LADO_ROTULADO = re.compile(
+    rf"\b(?:COMPRIMENTO|LARGURA)\s*:?\s*(?:DE\s+)?{_NUM}\s*(?:{_UN})?"
+    rf"|{_NUM}\s*{_UN}\s*(?:DE\s+)?(?:COMPRIMENTO|LARGURA)")
+
+
+def _espessura_da_chapa(nome: str, ref: str) -> Achado | None:
+    """Comprimento e largura iguais não fazem a mesma telha nem o mesmo piso:
+    a espessura do nome também tem de estar na fonte. Vale o campo próprio;
+    sem ele, a menor das três medidas; sem elas, a medida solta."""
+    if singular(_cabeca(nome)) not in _CHAPAS:
+        return None
+    def finas(texto):
+        livre = _LADO_ROTULADO.sub(" ; ", _DIMENSOES.sub(" ; ", texto))
+        return [_dec(n) * _MM[u] for n, u in _COM_UNIDADE.findall(livre)
+                if 0 < _dec(n) * _MM[u] <= 150]
+    pedidas = finas(nome)
+    if not pedidas:
+        return None
+    da_ref = [(_dec(n) * _MM.get(u, Decimal(1)), bool(u))
+              for n, u in _ESPESSURA_ROTULADA.findall(ref) if _dec(n) > 0]
+    da_ref = da_ref or [(v[-1], un) for v, un in _conjuntos(ref) if len(v) == 3]
+    da_ref = da_ref or [(v, True) for v in finas(ref)]
+    pedido = f"{_texto_medida([pedidas[0]])} mm"
+    if not da_ref:
+        return (AUSENTE, "espessura", f"a fonte não informa a espessura; o item pede {pedido}")
+    if any(_confere(v, da_ref) for v in pedidas):
+        return None
+    return (CONTRADIZ, "espessura", f"{_texto_medida([da_ref[0][0]])} mm de espessura na "
+            f"fonte; o item pede {pedido}")
 
 
 def _dois_lados(valores, medidas, folga: Decimal) -> bool:
@@ -572,7 +675,9 @@ def _rolo(item: str, nome: str, ref: str) -> Achado | None:
 _CONJUNTO = re.compile(
     r"\b(CAIXA|CX|PACOTE|PCT|PCTE|KIT|JOGO|EMBALAGEM|EMBALADA EM|CARTELA|FARDO|DISPLAY)S?\b"
     r"\W{0,3}(?:FECHADA\s+)?(?:COM|C/|C|CONTENDO|DE)?\W{0,3}(\d{1,4})\s*"
-    r"(?:\([^)]{1,20}\)\s*)?(?!\d|[.,]\d|\s*(?:MM|CM|ML|KG|G|GR|GRAMAS|L|M|MTS?|METROS|MICRAS|FOLHAS?|FLS?)\b)")
+    r"(?:\([^)]{1,20}\)\s*)?(?!\d|[.,]\d|\s*(?:MM|CM|ML|KGS?|G|GR|GRAMAS|LTS?|L|LITROS?|M|MTS?|METROS|MICRAS|"
+    # "caixa 4 x 2 pol", "caixa 4\" x 2\"": medida da caixa, não quantidade
+    r"FOLHAS?|FLS?)\b|\s*(?:\"|”|'')?\s*[X×]\s*\d)")
 _VARIOS_NA_CAIXA = re.compile(r"(?<!\d)(\d{1,2})\s*(?:\([^)]{1,15}\)\s*)?"
                               r"(?:RESMAS|PACOTES|PCTS?)\b")
 
@@ -614,6 +719,7 @@ def avaliar(item: str, ref: str, *, unidade_item: str = "",
     achados = [a for a in (
         _tipo(item, nome, ref), _medida(item, nome, ref), _numero(item, nome, ref),
         _contagem(item, nome, ref), _rolo(item, nome, ref),
+        _espessura_da_chapa(nome, ref),
         _embalagem(item, nome, ref, unidade_item, unidade_fonte, convertida))
         if a is not None]
     return next((a for a in achados if a[0] == CONTRADIZ),

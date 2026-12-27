@@ -34,7 +34,7 @@ from decimal import Decimal, InvalidOperation
 from . import atributos_tecnicos as tecnicos
 from . import nome_do_produto
 
-VERSAO = "2026-12-27.equivalencia.10"
+VERSAO = "2026-12-27.equivalencia.11"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -93,7 +93,7 @@ _RESMA = re.compile(r"(?<![\w])RESMAS?(?![\w])")
 # * seção do condutor elétrico: 2,5 mm², 4 mm².
 _CLASSE_AC = re.compile(r"(?<![A-Z0-9])AC[\s-]?(III|II|I|[123])(?![IVX0-9])")
 _ROMANO = {"I": "1", "II": "2", "III": "3"}
-_TAMANHO_BUCHA = re.compile(r"(?<![A-Z0-9])S[\s-]?(\d{1,2})(?!\d)")
+_TAMANHO_BUCHA = re.compile(r"(?<![A-Z0-9])S[\s-]?(\d{1,2})(?!\d|\s*/)")
 # Água: a recarga do garrafão não é o fornecimento com vasilhame novo.
 _RECARGA = re.compile(r"(?<![A-Z])(RECARGA|RETORNAVE(?:L|IS))(?![A-Z])")
 _VASILHAME = re.compile(r"(?<![A-Z])(COM VASILHAME|VASILHAME INCLUSO|INCLUINDO VASILHAME|"
@@ -169,6 +169,17 @@ _PAR_DE_DIAMETROS = re.compile(
 _DIAMETRO_UNICO = re.compile(
     r"(?:DIAMETRO(?:\s+NOMINAL)?\s*:?\s*|(?<![A-Z])DN\s*:?\s*)(\d{2,3}(?:[.,]\d)?)(?!\s*X)"
     r"|(?<![\d,.X])(?<!X )(\d{2,3})\s*MM(?![\d2X])(?!\s*X)")
+# "20MM X 1/2", "20 MM S 1/2" (planilha real) e "25 X 1.1/2": o lado roscado da
+# conexão é em polegada mesmo sem as aspas. Só depois do diâmetro em mm; em 7
+# de 8 joelhos do item 233 (27/12/2026) a bitola contava como não informada.
+_ROSCA_SEM_ASPAS = re.compile(
+    r"(?<!\d)\d{2,3}\s*(?:MM)?\s*[XS]\s*(?:(\d)\s*[.\s-]\s*)?([1-7])\s*/\s*([248])(?![\d/])")
+# "tensão nominal: 250" no campo do catálogo do interruptor e da tomada
+_TENSAO_EM_CAMPO = re.compile(r"TENSAO NOMINAL\s*:?\s*(110|127|220|250)(?!\d|[.,/]\d|\s*(?:V|/|A\s))")
+# "20,0 MM OU 25,0 MM": a barra de 25 custa perto de 60% a mais que a de 20, e a
+# média das duas não é o preço de nenhuma. Quem escolhe a bitola é o órgão.
+_BITOLAS_ALTERNATIVAS = re.compile(
+    r"(?<![\d,.])\d{1,2}(?:[.,]\d)?\s*(?:MM)?\s+OU\s+\d{1,2}(?:[.,]\d)?\s*MM(?![\d2])")
 # "Comprimento Bolsa: 32 MM" é o encaixe, não o tubo: um tubo de 25 mm com bolsa
 # de 32 mm entrou na cesta do tubo de 32 mm (produção, 27/12/2026).
 _MEDIDA_DO_ENCAIXE = re.compile(
@@ -427,7 +438,14 @@ def atributos(*textos) -> dict[str, frozenset]:
             valor = _fracao(inteiro, num, den, num_so, den_so)
             if valor is not None:
                 saida.setdefault("polegadas", set()).add(valor)
+        if "INTERRUPTOR" in limpo or "TOMADA" in limpo:
+            for volts in _TENSAO_EM_CAMPO.findall(limpo):
+                saida.setdefault("tensao", set()).add(Decimal(volts))
         if _CONEXAO.search(limpo) and "FITA" not in limpo:
+            for inteiro, num, den in _ROSCA_SEM_ASPAS.findall(limpo):
+                valor = _fracao(inteiro, num, den, "", "")
+                if valor is not None:
+                    saida.setdefault("polegadas", set()).add(valor)
             pares = _PAR_DE_DIAMETROS.findall(limpo)
             for a, b in pares:
                 x, y = _numero(a), _numero(b)
@@ -528,7 +546,7 @@ def _fracao(inteiro: str, num: str, den: str, num_so: str, den_so: str) -> Decim
     try:
         if num_so:
             return (Decimal(num_so) / Decimal(den_so)).normalize()
-        base = Decimal(inteiro)
+        base = Decimal(inteiro or 0)
         if num:
             base += Decimal(num) / Decimal(den)
         return base.normalize() if base > 0 else None
@@ -761,6 +779,11 @@ def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
             faltam.append(f"{nome} {_exibir(dimensao, valores)}")
         elif valores <= achados:
             conferidos.append(f"{nome} {_exibir(dimensao, valores)}")
+        elif dimensao == "bitola_aco" and len(achados) == 1 and achados <= valores \
+                and _BITOLAS_ALTERNATIVAS.search(_norm(descricao_item)):
+            faltam.append(f"qual {nome} comprar: o item aceita "
+                          f"{' ou '.join(_exibir(dimensao, valores).split('/'))}, de "
+                          f"preços diferentes, e esta é de {_exibir(dimensao, achados)}")
         elif valores & achados:
             # parte confere, parte não (dimensões com mais de um valor)
             faltam.append(f"{nome} {_exibir(dimensao, valores - achados)}")
