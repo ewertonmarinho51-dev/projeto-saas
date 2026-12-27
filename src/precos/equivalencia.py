@@ -33,7 +33,7 @@ from decimal import Decimal, InvalidOperation
 
 from . import atributos_tecnicos as tecnicos
 
-VERSAO = "2026-12-26.equivalencia.6"
+VERSAO = "2026-12-27.equivalencia.7"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -696,6 +696,8 @@ def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
             continue
         if dimensao in _SO_DIVERGENCIA:
             if achados is None:
+                if tecnicos.SO_MODULO in valores:
+                    faltam.append(f"{nome} {_exibir(dimensao, valores)}")
                 continue                       # a fonte não diz: não pesa
             if valores & achados:
                 conferidos.append(f"{nome} {_exibir(dimensao, valores & achados)}")
