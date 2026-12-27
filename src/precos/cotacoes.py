@@ -738,7 +738,7 @@ def assinatura_de_dados(item: dict, fontes, politica: str = "") -> str:
               ("descricao", "unidade", "quantidade", "codigo", "tipo_catalogo")]
     from . import saneamento as _saneamento
 
-    partes += ["seletor-v2", ",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
+    partes += ["seletor-v3", ",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
                _saneamento.VERSAO_SINAIS]
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:24]
 

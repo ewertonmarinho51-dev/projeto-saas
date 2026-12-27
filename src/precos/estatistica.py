@@ -720,6 +720,10 @@ def registrar_barreira(estimativa: "Estimativa",
         estimativa.pendencias.append(texto)
 
 
+# Classes de `equivalencia` que a cotação automática nunca põe na cesta.
+FORA_DA_CESTA = ("similar", "incompativel")
+
+
 def selecionar_cesta(
     ranqueadas: list[tuple[Referencia, Comparabilidade]],
     perfil: PerfilNormativo = PADRAO,
@@ -813,7 +817,7 @@ def selecionar_cesta(
         # atributo essencial fica com o servidor; divergência essencial sai
         # da série, com a autoria do sistema ("[barreira por atributo]").
         classe = getattr(comparabilidade, "classe_equivalencia", "")
-        if classe in ("similar", "incompativel"):
+        if classe in FORA_DA_CESTA:
             explicacao = comparabilidade.equivalencia.explicacao
             if classe == "incompativel":
                 referencia.status = StatusReferencia.REJEITADA
@@ -823,6 +827,11 @@ def selecionar_cesta(
                 referencia.com_motivo(f"{explicacao} — disponível para "
                                       "inclusão manual, com o comparativo")
             cesta.descartadas.append(referencia)
+            if saneamento is not None and comparabilidade.score >= piso:
+                # antes era a triagem que as gravava para o servidor; agora
+                # entram na amostra das barradas, com o motivo certo
+                cesta.retidas.append(referencia)
+                cesta.barradas_atributo.append(referencia)
             continue
         if comparabilidade.score < piso:
             referencia.status = StatusReferencia.REVISAO_MANUAL
@@ -1125,8 +1134,13 @@ def _triagem_pre_cesta(ranqueadas, cesta: Cesta, piso: Decimal, politica,
 
     def entra(referencia, comparabilidade) -> bool:
         # invalidação objetiva vale para qualquer referência; a estatística,
-        # só para as comparáveis (o motor não mistura objetos diferentes)
+        # só para as comparáveis (o motor não mistura objetos diferentes).
+        # Similar e incompatível nunca entram na cesta, então também não
+        # formam a mediana que julga as outras: no item 377 (27/12/2026),
+        # luvas e joelhos a R$ 8,60 tiravam os tubos certos, de R$ 25 a 45.
         return (comparabilidade.score >= piso
+                and getattr(comparabilidade, "classe_equivalencia", "")
+                not in FORA_DA_CESTA
                 or referencia.valor_unitario_normalizado is None
                 or not referencia.tem_preco)
 
