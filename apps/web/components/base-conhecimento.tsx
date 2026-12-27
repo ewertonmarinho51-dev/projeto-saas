@@ -19,6 +19,7 @@ import {
   type DataTableColumn,
   type UploadFile,
 } from "@/design-system";
+import { diaDeBrasilia } from "@/components/data";
 import {
   atualizarLista,
   excluirReferencia,
@@ -208,7 +209,7 @@ function Referencias({ referencias }: { referencias: ReferenciaDaBase[] }) {
     {
       key: "criado_em",
       label: "Enviado em",
-      render: (r) => (r.criado_em ? new Date(r.criado_em).toLocaleDateString("pt-BR") : "—"),
+      render: (r) => diaDeBrasilia(r.criado_em),
     },
     {
       key: "acoes",

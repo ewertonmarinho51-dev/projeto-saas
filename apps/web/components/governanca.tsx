@@ -28,6 +28,15 @@ function lista(valor: unknown): string[] {
   return Array.isArray(valor) ? valor.filter((v): v is string => typeof v === "string") : [];
 }
 
+/** Os mesmos rótulos de `src/ui/governanca_ui.py`. */
+const COMPORTAMENTO: Record<string, string> = {
+  FIXED_LOCKED: "Fixa (imutável)",
+  FIXED_PARAMETERIZED: "Fixa com parâmetros",
+  CONDITIONAL_LOCKED: "Condicional (texto fixo)",
+  HYBRID: "Híbrida",
+  AI_GENERATED: "Gerada por IA",
+};
+
 /** O conteúdo da versão, por tipo — o mesmo recorte que o GovDocs mostra. */
 function Conteudo({ tipo, versao, descricao }: { tipo: string; versao: VersaoDeGovernanca; descricao: string }) {
   const p = versao.payload;
@@ -35,7 +44,8 @@ function Conteudo({ tipo, versao, descricao }: { tipo: string; versao: VersaoDeG
     return (
       <div className="grid gap-2">
         <p className="text-[length:var(--gc-fs-sm)] text-secundario">
-          {texto(p.comportamento) || "comportamento não informado"} · documento {texto(p.tipo_documental) || "—"}
+          {COMPORTAMENTO[texto(p.comportamento)] ?? (texto(p.comportamento) || "Comportamento não informado")} · documento{" "}
+          {texto(p.tipo_documental).toUpperCase() || "—"}
         </p>
         {lista(p.blocos).map((b, i) => (
           <blockquote key={i} className="border-l-2 border-linha pl-3 text-[length:var(--gc-fs-sm)]">
@@ -107,7 +117,7 @@ export function ArtefatosDaGovernanca({
                   {a.vigente && a.vigente.id !== a.ultima?.id
                     ? `Vigente: v${a.vigente.versao} (hash ${a.vigente.hash}…) — a versão acima está em elaboração.`
                     : a.ultima
-                      ? `Hash ${a.ultima.hash}… · ${a.versoes} versão(ões)`
+                      ? `Hash ${a.ultima.hash}… · ${a.versoes} ${a.versoes === 1 ? "versão" : "versões"}`
                       : ""}
                 </p>
               </div>

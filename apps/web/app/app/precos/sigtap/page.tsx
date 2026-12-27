@@ -80,7 +80,7 @@ export default async function RemuneracaoSus({
       />
 
       <Card divided title="Consultar o SIGTAP">
-        <form method="get" className="grid gap-4 md:grid-cols-[3fr_1fr_1fr_auto]" data-testid="busca-sigtap">
+        <form method="get" className="grid items-start gap-4 md:grid-cols-[3fr_1fr_1fr_auto]" data-testid="busca-sigtap">
           <Field label="Procedimento" htmlFor="sigtap-termo" optional>
             <Input id="sigtap-termo" name="termo" defaultValue={filtros.termo} maxLength={300} />
           </Field>
@@ -96,7 +96,7 @@ export default async function RemuneracaoSus({
           <Field label="Modalidade" htmlFor="sigtap-modalidade">
             <Select id="sigtap-modalidade" name="modalidade" options={MODALIDADES} defaultValue={filtros.modalidade} />
           </Field>
-          <div className="flex items-end">
+          <div className="md:pt-6">
             <Button type="submit" icon="magnifying-glass">
               Consultar
             </Button>

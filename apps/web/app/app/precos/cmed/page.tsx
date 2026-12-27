@@ -101,7 +101,7 @@ export default async function TetoCmedPagina({
       />
 
       <Card divided title="Consultar a CMED">
-        <form method="get" className="grid gap-4 md:grid-cols-[3fr_1fr_1fr_auto]" data-testid="busca-cmed">
+        <form method="get" className="grid items-start gap-4 md:grid-cols-[3fr_1fr_1fr_auto]" data-testid="busca-cmed">
           <Field label="Medicamento" htmlFor="cmed-termo" optional help="Substância, produto, apresentação ou laboratório">
             <Input id="cmed-termo" name="termo" defaultValue={filtros.termo} maxLength={300} />
           </Field>
@@ -111,7 +111,7 @@ export default async function TetoCmedPagina({
           <Field label="Alíquota de ICMS" htmlFor="cmed-aliquota" help="A do estado de destino">
             <Select id="cmed-aliquota" name="aliquota" options={ALIQUOTAS} defaultValue={filtros.aliquota} />
           </Field>
-          <div className="flex items-end">
+          <div className="md:pt-6">
             <Button type="submit" icon="magnifying-glass">
               Consultar
             </Button>

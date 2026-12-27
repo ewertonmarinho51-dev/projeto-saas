@@ -74,7 +74,8 @@
 .gc-toolbar__spacer{flex:1}
 
 /* ——— Fields ——— */
-.gc-field{display:grid;gap:6px;min-width:0}
+/* align-content: numa linha de campos, a ajuda do vizinho não desalinha rótulo e caixa. */
+.gc-field{display:grid;align-content:start;gap:6px;min-width:0}
 .gc-label{display:flex;align-items:center;gap:4px;font:var(--type-label);color:var(--text-primary)}
 .gc-label__req{color:var(--error-fg)}
 .gc-label__opt{font-weight:400;color:var(--text-tertiary)}
@@ -207,6 +208,14 @@
 .gc-step__btn:focus-visible{outline:var(--space-0-5) solid var(--focus-ring-color);outline-offset:var(--space-0-5)}
 .gc-step__btn .gc-step__label{color:var(--accent-strong-text);text-decoration:underline;text-underline-offset:var(--space-0-5)}
 .gc-step__btn:hover .gc-step__label{text-decoration-thickness:var(--space-0-5)}
+/* Seis etapas ou mais no celular: só a atual mostra o nome. Espremidos, os
+   rótulos quebravam letra a letra. Os demais seguem para o leitor de tela. */
+@media (max-width:640px){
+  .gc-stepper:has(.gc-step:nth-child(6)){padding-inline:var(--space-8)}
+  .gc-stepper:has(.gc-step:nth-child(6)) .gc-step:not([data-state="current"]) .gc-step__label{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .gc-stepper:has(.gc-step:nth-child(6)) .gc-step[data-state="current"] .gc-step__corpo{max-width:none}
+  .gc-stepper:has(.gc-step:nth-child(6)) .gc-step[data-state="current"] .gc-step__label{width:max-content;max-width:calc(var(--space-16) + var(--space-2));overflow-wrap:break-word}
+}
 
 /* ——— Content ——— */
 .gc-card{background:var(--surface-card);border:1px solid var(--border-subtle);border-radius:var(--gc-radius-lg);min-width:0}
@@ -349,6 +358,9 @@
 .gc-kpi__value{font:600 var(--gc-fs-4xl)/1.1 var(--gc-font-sans);letter-spacing:var(--gc-tracking-tighter);font-variant-numeric:tabular-nums;color:var(--text-primary)}
 .gc-kpi__value small{font-size:var(--gc-fs-lg);font-weight:500;color:var(--text-secondary);letter-spacing:0;margin-left:4px}
 .gc-kpi__foot{display:flex;align-items:center;gap:8px;flex-wrap:wrap;font:var(--type-caption);color:var(--text-secondary)}
+/* Selo longo quebra linha: em cartão estreito ele empurrava o conteúdo para fora da borda. */
+.gc-kpi{grid-template-columns:minmax(0,1fr)}
+.gc-kpi__foot .gc-badge{height:auto;min-height:22px;padding-block:3px;max-width:100%;white-space:normal;line-height:1.25}
 .gc-kpi__spark{height:36px;width:100%;display:block}
 .gc-kpi--compact{padding:16px;gap:6px}
 .gc-kpi--compact{container-type:inline-size}
@@ -759,6 +771,8 @@ a.gc-source:hover{border-color:var(--info-border);color:inherit}
   .gc-table tr[data-clickable]{cursor:pointer}
   /* Aba como link de navegação (aria-current), não só como botão de tablist. */
   a.gc-tab{text-decoration:none}
+  /* O link de voltar acima do título fica à esquerda, não no meio da coluna. */
+  .gc-page-head__titles>.gc-btn{justify-self:start}
   .gc-page-head__actions{display:flex;gap:var(--space-2);flex-wrap:wrap}
   /* Descrição de item sem espaço (código de catálogo, nome de arquivo) quebra em vez de alargar a página. */
   .gc-page-head__titles,.gc-pref__main{overflow-wrap:anywhere}

@@ -4,7 +4,11 @@
 -- ##  uma de SELECT) para linhas SEM processo. Não muda as que existem,
 -- ##  não mexe em grant, coluna, índice ou dado.
 -- ##
--- ##  ESTADO: APLICÁVEL. Ainda não aplicada em produção.
+-- ##  ESTADO: APLICADA EM PRODUÇÃO em 27/12/2026 como
+-- ##    `m0069_geracoes_sem_processo`, por `apply_migration`, com autorização
+-- ##    ampla do dono; o bloco de conferência passou.
+-- ##    antes:  2 políticas, 1.349 linhas, última de 09/11/2026
+-- ##    depois: 4 políticas; uma pergunta real ao GovBot gravou a 1.350ª linha
 --
 -- ## O achado (medido em produção, 27/12/2026)
 --
