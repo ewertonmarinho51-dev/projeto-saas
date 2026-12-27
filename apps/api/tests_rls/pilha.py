@@ -449,6 +449,16 @@ def semear_emissao(pilha: Pilha, dono: str = "a1", *, concluida: bool = False) -
     return pid
 
 
+def semear_externa(pilha: Pilha, dono: str = "cotador_a") -> str:
+    """Pesquisa em revisão com a cotação externa (0068) ligada — só no E2E."""
+    import psycopg
+
+    with psycopg.connect(pilha.dsn, autocommit=True) as c:
+        c.execute("insert into public.config_app (chave, valor) values ('flag_precos_cotacao_externa', 'on') "
+                  "on conflict (chave) do update set valor = 'on'")
+    return semear_emissao(pilha, dono=dono)
+
+
 def semear_aplicacao(pilha: Pilha, dono: str = "a1") -> dict:
     """Processo de `dono` com planilha de um item e DFD/ETP gerados (DFD
     aprovado), e uma pesquisa CONCLUÍDA vinculada a ele com o mesmo item
@@ -922,6 +932,7 @@ def principal() -> int:
                   "escrita": semear_emissao(pilha, dono="admin_a"),
                   "planilha": str(gravar_planilha_e2e(args.estado.parent)),
                   "aplicacao": semear_aplicacao(pilha, dono="admin_a"),
+                  "externa": semear_externa(pilha),
                   "demandas": gravar_demandas_e2e(args.estado.parent),
                   "editor": semear_editor(pilha),
                   "elaboracao": semear_elaboracao(pilha),

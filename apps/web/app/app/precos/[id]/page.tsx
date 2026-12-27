@@ -5,6 +5,7 @@ import { notFound } from "next/navigation";
 import { ColetaDaPesquisa } from "@/components/coleta";
 import { PainelDeEmissao, ProgressoDoRelatorio } from "@/components/emissao";
 import { AplicarAoProcesso } from "@/components/aplicar-processo";
+import { CotacaoExterna } from "@/components/cotacao-externa";
 import { DestinatarioDaPesquisa } from "@/components/destinatario";
 import { etapasDaPesquisa, SECAO } from "@/components/etapas-da-pesquisa";
 import { FechamentoDaPesquisa, GestaoDaPesquisa, NovaRevisao, NovoItem } from "@/components/gestao-cotacao";
@@ -36,6 +37,7 @@ import {
   chamarApi,
   ErroDaApi,
   precosHabilitado,
+  type ConvitesDaPesquisa,
   type Job,
   type OrgaoDoMunicipio,
   type PesquisaDePrecos,
@@ -106,16 +108,19 @@ export default async function Pesquisa({
   // Aplicar ao processo: a prévia só faz sentido com a pesquisa concluída
   // (ou já aplicada, para dizer isso). Erro na prévia não derruba a página.
   // A emissão também não derruba: sem preparo, a seção diz que não deu.
-  const [previa, preparo, orgaos] = await Promise.all([
+  const [previa, preparo, orgaos, externa] = await Promise.all([
     p.estado === "completed" || p.estado === "applied"
       ? chamarApi<PreviaDaAplicacao>(`/precos/pesquisas/${id}/aplicacao`).then((r) => r.dados).catch(() => null)
       : null,
     EMITIVEIS.has(p.estado) && p.itens.length > 0
-      ? chamarApi<PreparoDaEmissao>(`/precos/pesquisas/${id}/emissao`).then((r) => r.dados).catch(() => null)
+      ? chamarApi<PreparoDaEmissao>(`/precos/pesquisas/${id}/emissao`, { tempoMs: 60_000 }).then((r) => r.dados).catch(() => null)
       : null,
     p.itens.length > 0
       ? chamarApi<OrgaoDoMunicipio[]>("/precos/orgaos-destinatarios").then((r) => r.dados).catch(() => [])
       : [],
+    p.itens.length > 0
+      ? chamarApi<ConvitesDaPesquisa>(`/precos/pesquisas/${id}/convites`).then((r) => r.dados).catch(() => null)
+      : null,
   ]);
 
   const aviso =
@@ -356,6 +361,29 @@ export default async function Pesquisa({
           )}
         </div>
       </section>
+
+      {externa?.ligada && (!FECHADAS.has(p.estado) || externa.convites.length > 0) && (
+        <section aria-labelledby="titulo-externa" className={`gc-card ${ALVO}`}>
+          <div className="gc-card__header gc-card__header--divided">
+            <div className="gc-card__titles">
+              <h2 id="titulo-externa" className="gc-card__title">
+                Cotação com fornecedores
+              </h2>
+              <p className="gc-card__subtitle">
+                O fornecedor responde por um endereço próprio, sem conta. Só entra na cesta o preço que você aceitar.
+              </p>
+            </div>
+          </div>
+          <div className="gc-card__body">
+            <CotacaoExterna
+              pesquisa={p.id}
+              convites={externa.convites}
+              podeAlterar={p.pode_alterar && !FECHADAS.has(p.estado)}
+              itens={p.itens.map((i) => ({ id: i.id, numero: i.numero, descricao: i.descricao, semPreco: !i.preco_estimado }))}
+            />
+          </div>
+        </section>
+      )}
 
       {/* Concluir cotação no RODAPÉ da pesquisa, depois dos itens (UX-02). */}
       <FechamentoDaPesquisa

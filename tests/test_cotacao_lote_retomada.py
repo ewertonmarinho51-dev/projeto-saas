@@ -368,3 +368,38 @@ def test_falha_ao_gravar_a_sonda_nao_derruba_a_rodada(monkeypatch):
 
     monkeypatch.setattr(repo, "registrar_evento", quebra)
     assert sorted(cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte])) == sorted([i1, i2])
+
+
+def _contar_idas(monkeypatch, cliente):
+    """Quantas vezes o repositório vai ao banco."""
+    idas = []
+    tipo = type(cliente.table("pesquisa_preco_itens"))
+    real = tipo.execute
+    monkeypatch.setattr(tipo, "execute", lambda s: (idas.append(s.nome), real(s))[1])
+    return idas
+
+
+def test_cotacao_grande_conclui_e_le_referencias_em_poucas_idas(monkeypatch):
+    """Produção, 26/12/2026: uma ida ao banco por item estourava o tempo da
+    tela já na emissão de 6 itens; com 380, concluir levaria minutos."""
+    cliente, cid, ids = _cotacao(monkeypatch, n=120)
+    for linha in cliente.tabelas["pesquisa_preco_itens"]:
+        linha.update(estado="review", preco_estimado="10.00", estatisticas={}, desfechos={})
+    refs = cliente.tabelas["pesquisa_preco_referencias"]
+    refs += [{"id": f"r{i}-{n}", "item_id": i, "score": "1", "status": "selected"}
+             for i in ids for n in range(3)]
+    um_a_um = {i: repo.listar_referencias(i) for i in ids}
+
+    idas = _contar_idas(monkeypatch, cliente)
+    assert repo.referencias_dos_itens(ids, pagina=40) == um_a_um   # atravessa páginas
+    idas.clear()
+    assert repo.referencias_dos_itens(ids) == um_a_um
+    assert len(idas) <= 3
+
+    idas.clear()
+    cotacoes.concluir_cotacao(CTX, cid, aceitar_aptas=True)
+    assert len(idas) < 20
+    assert {i["estado"] for i in cliente.tabelas["pesquisa_preco_itens"]} == {"complete"}
+    aceites = [e for e in cliente.tabelas["pesquisa_preco_eventos"] if e["tipo"] == "item_concluido"]
+    assert sorted(e["item_id"] for e in aceites) == sorted(ids)
+    assert {e["ator"] for e in aceites} == {CTX.auth_user_id}

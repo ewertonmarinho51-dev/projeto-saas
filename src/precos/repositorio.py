@@ -977,9 +977,62 @@ def confirmar_item(item_id: str, *, atual: EstadoItem | str = EstadoItem.EM_REVI
         raise db._traduzir_erro(exc) from exc  # noqa: SLF001
 
 
+def confirmar_itens(ids: list[str]) -> list[str]:
+    """
+    REVISÃO → COMPLETO de vários itens (a conclusão da cotação), sem
+    justificativa. Devolve os que mudaram: item que saiu da revisão no
+    meio do caminho fica como está. Um a um, 380 itens levavam minutos.
+    """
+    estados.transitar_item(EstadoItem.EM_REVISAO, EstadoItem.COMPLETO)
+    feitos: list[str] = []
+    try:
+        for i in range(0, len(ids), LOTE_DE_IDS):
+            resposta = (_cliente().table(TABELA_ITENS)
+                        .update({"estado": EstadoItem.COMPLETO.value})
+                        .in_("id", ids[i:i + LOTE_DE_IDS])
+                        .eq("estado", EstadoItem.EM_REVISAO.value).execute())
+            feitos += [str(linha["id"]) for linha in resposta.data or []]
+        return feitos
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise db._traduzir_erro(exc) from exc  # noqa: SLF001
+
+
 # ---------------------------------------------------------------------------
 # Referências
 # ---------------------------------------------------------------------------
+# Ids num `in.(…)`: a URL do PostgREST tem limite.
+LOTE_DE_IDS = 50
+
+
+def referencias_dos_itens(ids: list[str], pagina: int = 1000) -> dict[str, list[dict]]:
+    """
+    `listar_referencias` de vários itens, em poucas idas ao banco. Uma ida
+    por item custava quase um segundo cada: com 380 itens, a emissão do
+    relatório não abria.
+    """
+    saida: dict[str, list[dict]] = {str(i): [] for i in ids}
+    try:
+        for i in range(0, len(ids), LOTE_DE_IDS):
+            lidas = 0
+            while True:
+                linhas = (_cliente().table(TABELA_REFERENCIAS).select("*")
+                          .in_("item_id", ids[i:i + LOTE_DE_IDS])
+                          .order("score", desc=True).order("id")
+                          .range(lidas, lidas + pagina - 1).execute()).data or []
+                for linha in linhas:
+                    saida[str(linha["item_id"])].append(linha)
+                lidas += len(linhas)
+                if len(linhas) < pagina:
+                    break
+        return saida
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise db._traduzir_erro(exc) from exc  # noqa: SLF001
+
+
 def registrar_referencias(
         item_id: str, coletadas: list[Referencia] | list[tuple],
         ) -> list[dict]:
@@ -1119,6 +1172,24 @@ def registrar_evento(pesquisa_id: str, tipo: str, *,
             return None
         db.registrar_incidente(exc, contexto="trilha da pesquisa de preços")
         return None
+
+
+def registrar_eventos_dos_itens(pesquisa_id: str, tipo: str, ids: list[str], *,
+                                ator: str | None, descricao: str) -> None:
+    """O mesmo ato em vários itens: um evento por item, numa escrita só.
+    Falha vira incidente, como em `registrar_evento`."""
+    registros = [{"pesquisa_id": pesquisa_id, "tenant_id": db.tenant_atual(),
+                  "item_id": i, "ator": ator, "automatico": False, "tipo": tipo,
+                  "descricao": descricao, "payload": {}, "idempotency_key": ""}
+                 for i in ids]
+    if not registros:
+        return
+    try:
+        _cliente().table(TABELA_EVENTOS).insert(registros).execute()
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        db.registrar_incidente(exc, contexto="trilha da pesquisa de preços")
 
 
 TABELA_EMISSOES = "pesquisa_preco_emissoes"

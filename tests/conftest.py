@@ -370,10 +370,12 @@ class TabelaPrecosFalsa:
 
     def execute(self):
         if self._acao == "insert":
-            if self._colide(self._dados) is not None:
+            registros = (self._dados if isinstance(self._dados, list)
+                         else [self._dados])
+            if any(self._colide(r) is not None for r in registros):
                 raise RuntimeError(
                     'duplicate key value violates unique constraint')
-            return types.SimpleNamespace(data=[self._gravar(self._dados)])
+            return types.SimpleNamespace(data=[self._gravar(r) for r in registros])
 
         if self._acao == "upsert":
             registros = (self._dados if isinstance(self._dados, list)

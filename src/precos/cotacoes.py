@@ -394,14 +394,13 @@ def concluir_cotacao(ctx: Contexto, cotacao_id: str, *,
     cotacao = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
     itens = ativos(repo.listar_itens(cotacao_id))
     if aceitar_aptas:
+        feitos = repo.confirmar_itens(
+            [str(i["id"]) for i in itens if proposta_apta(i)])
+        repo.registrar_eventos_dos_itens(
+            cotacao_id, "item_concluido", feitos, ator=ctx.auth_user_id,
+            descricao="proposta apta aceita na conclusão da cotação")
         for item in itens:
-            if proposta_apta(item):
-                repo.confirmar_item(str(item["id"]), justificativa="",
-                                    revisao_esperada=None)
-                repo.registrar_evento(
-                    cotacao_id, "item_concluido", ator=ctx.auth_user_id,
-                    item_id=str(item["id"]),
-                    descricao="proposta apta aceita na conclusão da cotação")
+            if str(item["id"]) in feitos:
                 item["estado"] = EstadoItem.COMPLETO.value
     faltam = [int(i.get("numero") or 0) for i in itens
               if str(i.get("estado")) != EstadoItem.COMPLETO.value]
