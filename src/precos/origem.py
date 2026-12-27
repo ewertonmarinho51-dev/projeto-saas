@@ -302,8 +302,15 @@ def decidir_preco_praticado(bruto: dict) -> DecisaoValor:
                  + " — não é preço utilizável",))
 
 
+# 27/12/2026: BLL e BNC mandam "0001-01-01T00:00:00" — a data VAZIA do sistema
+# delas — em todo resultado vigente (situação "Informado", total coerente).
+# Lida como cancelamento, recusava pregões inteiros.
+_DATA_VAZIA = "0001-01-01"
+
+
 def _cancelado(linha: dict) -> bool:
-    return bool(linha.get("dataCancelamento")) or "cancel" in str(
+    data = str(linha.get("dataCancelamento") or "")
+    return bool(data and not data.startswith(_DATA_VAZIA)) or "cancel" in str(
         linha.get("situacaoCompraItemResultadoNome") or "").lower()
 
 
