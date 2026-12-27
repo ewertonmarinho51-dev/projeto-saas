@@ -19,6 +19,7 @@ aceita sugestão: este arquivo só olha para dado de fonte oficial.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
@@ -35,7 +36,10 @@ from .modelo import Referencia
 # ---------------------------------------------------------------------------
 _CANONICAS = {
     "UNIDADE": ("UNIDADE", ("UN", "UND", "UNID", "UNIDADE", "PC", "PCA",
-                            "PECA", "PÇ")),
+                            "PECA", "PÇ",
+                            # plural e abreviação do PNCP (27/12/2026)
+                            "UNIDADES", "UNI", "UNIDAD", "UNDS", "UNIDS",
+                            "PECAS", "PCS")),
     "CAIXA": ("CAIXA", ("CX", "CAIXA", "CAIXAS")),
     # "PC." não está aqui: `canonizar` tira o ponto final antes da busca,
     # e "PC" é UNIDADE — a entrada nunca era alcançada. "PAC" é como
@@ -53,7 +57,9 @@ _CANONICAS = {
     "BLOCO": ("BLOCO", ("BL", "BLOCO", "BLOCOS")),
     "FOLHA": ("FOLHA", ("FL", "FLS", "FOLHA", "FOLHAS")),
     "METRO": ("METRO", ("M", "MT", "METRO", "METROS")),
-    "QUILOGRAMA": ("QUILOGRAMA", ("KG", "QUILO", "QUILOGRAMA", "QUILOS")),
+    "QUILOGRAMA": ("QUILOGRAMA", ("KG", "QUILO", "QUILOGRAMA", "QUILOS",
+                                  "QUILOGRAMAS", "KILO", "KILOS",
+                                  "KILOGRAMA", "KILOGRAMAS")),
     "GRAMA": ("GRAMA", ("G", "GR", "GRAMA", "GRAMAS")),
     "LITRO": ("LITRO", ("L", "LT", "LITRO", "LITROS")),
     "MILILITRO": ("MILILITRO", ("ML", "MILILITRO", "MILILITROS")),
@@ -292,7 +298,49 @@ def canonizar(sigla: str | None) -> str | None:
     texto = "".join(c for c in texto if not unicodedata.combining(c))
     # quebra de linha, tabulação e espaço duplo da planilha viram um espaço
     texto = " ".join(texto.split()).rstrip(".").strip()
+    return _exata(texto) or _escrita_composta(texto)
+
+
+def _exata(texto: str) -> str | None:
+    texto = texto.strip().rstrip(".").strip()
     return _POR_SIGLA.get(texto) or _POR_SIGLA_COLADA.get(texto.replace(" ", ""))
+
+
+# Como os sistemas de compra escrevem a mesma unidade no PNCP: "UNIDADE (UN)",
+# "UN - UNIDADE", "UNIDADE UND", "1,00 UNIDADE", "UNIDADE 0,00" (capacidade
+# não informada), "UNIDADE(S)", "EMBALAGEM 1.0 UNIDADE". Medido em 27/12/2026
+# na cotação de 383 itens: só "UNIDADE (UN)" tirou 220 referências de 46 dos
+# 109 itens que ficaram sem preço.
+_PLURAL = re.compile(r"\((?:S|ES)\)")
+_QUANTIDADE_UM = re.compile(r"^1(?:[.,]0+)?\s+(?=[A-Z])")
+_CAPACIDADE_ZERO = re.compile(r"\s+0(?:[.,]0+)?$")
+_AVULSO = re.compile(r"^(?:EMBALAGEM|AVULSO)\s+1(?:[.,]0+)?\s+(.+)$")
+_SEPARADOR = re.compile(r"[()]|\s[-/]\s")
+
+
+def _escrita_composta(texto: str) -> str | None:
+    """
+    A unidade escrita mais de uma vez na mesma célula. TODAS as partes têm de
+    dizer a MESMA unidade: "UNIDADE (CX)" se contradiz e "CAIXA 100 UN" traz
+    quantidade — as duas seguem desconhecidas.
+    """
+    texto = _PLURAL.sub("", texto)
+    avulso = _AVULSO.match(texto)
+    if avulso:
+        # embalagem com exatamente UMA unidade de contagem é a própria unidade
+        return "UNIDADE" if _unica(avulso.group(1)) == "UNIDADE" else None
+    return _unica(_CAPACIDADE_ZERO.sub("", _QUANTIDADE_UM.sub("", texto)))
+
+
+def _unica(texto: str) -> str | None:
+    achadas: set[str | None] = set()
+    for parte in _SEPARADOR.split(texto):
+        parte = parte.strip(" -/")
+        if parte:
+            inteira = _exata(parte)
+            achadas.update([inteira] if inteira
+                           else [_exata(p) for p in parte.split()])
+    return achadas.pop() if len(achadas) == 1 else None
 
 
 def conteudo_declarado(descricao: str | None) -> Decimal | None:
@@ -303,8 +351,6 @@ def conteudo_declarado(descricao: str | None) -> Decimal | None:
     Só o que está escrito: sem a frase, `None`, e nenhuma conversão entre
     embalagens é tentada.
     """
-    import re
-
     texto = unicodedata.normalize("NFKD", str(descricao or "").upper())
     texto = "".join(c for c in texto if not unicodedata.combining(c))
     achado = re.search(
