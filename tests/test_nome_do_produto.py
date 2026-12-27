@@ -101,3 +101,17 @@ def test_mesmo_codigo_dispensa_o_nome_e_redacao_distante_segue_com_o_matching():
 
 def test_divergencia_de_atributo_continua_prevalecendo():
     assert _classe(TUBO, "LUVA PARA TUBO SOLDÁVEL DE PVC 50MM") == eqv.INCOMPATIVEL
+
+
+@pytest.mark.parametrize("um, varios", [
+    ("MOTOR", "MOTORES"), ("ANEL", "ANÉIS"), ("TUBO", "TUBOS"), ("CONEXÃO", "CONEXÕES"),
+    ("LENÇOL", "LENÇÓIS"), ("FUNIL", "FUNIS"), ("BOMBOM", "BOMBONS"), ("GIZ", "GIZES"),
+    ("LUMINÁRIA", "LUMINÁRIAS"), ("PÃO", "PÃES"), ("MURAL", "MURAIS"), ("GÁS", "GASES")])
+def test_singular_e_plural_sao_o_mesmo_nome(um, varios):
+    assert nome.oferecido(f"{um} 220 V", f"{varios} 220 V")
+    assert nome.oferecido(f"{varios} 220 V", f"{um} 220 V")
+
+
+def test_nomes_curtos_parecidos_continuam_diferentes():
+    assert not nome.oferecido("PORTA 220 V", "PORTAL 220 V")
+    assert not nome.oferecido("LUVA 20 MM", "LUA 20 MM")

@@ -57,17 +57,21 @@ def _palavras(texto: str) -> list[str]:
             if len(p) > 2 and p.isalpha() and p not in _VAZIAS]
 
 
-def _singular(palavra: str) -> str:
-    for plural, singular in (("OES", "AO"), ("EIS", "EL"), ("AIS", "AL")):
-        if len(palavra) > 5 and palavra.endswith(plural):
-            return palavra[:-3] + singular
-    return palavra[:-1] if len(palavra) > 4 and palavra.endswith("S") else palavra
+_PLURAIS = (("OES", "AO"), ("AES", "AO"), ("RES", "R"), ("ZES", "Z"), ("SES", "S"),
+            ("EIS", "EL"), ("AIS", "AL"), ("OIS", "OL"), ("IS", "IL"), ("NS", "M"),
+            ("S", ""))
+
+
+def _formas(palavra: str) -> set[str]:
+    """A palavra e os singulares possíveis: MOTORES → MOTOR, ANEIS → ANEL."""
+    return {palavra} | {palavra[:-len(fim)] + troca for fim, troca in _PLURAIS
+                        if len(palavra) > 3 and palavra.endswith(fim)}
 
 
 def _mesmo(a: str, b: str) -> bool:
-    a, b = sorted((_singular(a), _singular(b)), key=len)
-    if a == b:
+    if _formas(a) & _formas(b):
         return True
+    a, b = sorted((min(_formas(a), key=len), min(_formas(b), key=len)), key=len)
     if len(a) < 6:
         return False
     # "DISJUNTO" (planilha real) e "DISJUNTOR"; "AUTOMÁTICO" e "AUTOMÁTICA"
