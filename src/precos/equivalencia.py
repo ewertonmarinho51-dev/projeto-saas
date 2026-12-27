@@ -32,8 +32,9 @@ from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
 from . import atributos_tecnicos as tecnicos
+from . import nome_do_produto
 
-VERSAO = "2026-12-27.equivalencia.7"
+VERSAO = "2026-12-27.equivalencia.8"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -137,7 +138,14 @@ _PRODUTO_PELO_QUALIFICADOR = {
     # na cesta da bota de PVC e da bota de segurança
     "BOTA": frozenset({"UNNA", "PVC", "SEGURANCA", "BORRACHA", "COURO",
                        "ORTOPEDICA", "IMOBILIZADORA", "CIRURGICA"}),
+    # cotação de 383 itens (27/12/2026): forro de PVC × forro de gesso, massa
+    # acrílica (externa) × massa corrida (interna)
+    "FORRO": frozenset({"PVC", "GESSO", "MINERAL", "ISOPOR", "MADEIRA"}),
+    "MASSA": frozenset({"ACRILICA", "CORRIDA", "PLASTICA", "EPOXI", "MODELAR"}),
 }
+
+# "Forro Mesa … cor: branca" (toalha) na cesta do forro de PVC branco
+_FORRO_DE_MESA = re.compile(r"(?<![A-Z])FORROS?\s+(?:(?:DE|PARA|P/)\s*)?MESAS?(?![A-Z])")
 
 # A vírgula só impede a leitura quando separa casas de um número: em
 # `VEDACAO,1"` (planilha real) ela pontua, e a polegada tem de ser lida.
@@ -303,6 +311,10 @@ def conflito_de_objeto(descricao_item, descricao_fonte, *, unidade_item="",
     da_fonte = natureza_do_objeto(descricao_fonte, unidade_fonte)
     if do_item != da_fonte:
         return f"objeto diferente: {da_fonte} na fonte, {do_item} no item"
+    if (_norm(descricao_item).lstrip().startswith("FORRO")
+            and _FORRO_DE_MESA.search(_norm(descricao_fonte))
+            and not _FORRO_DE_MESA.search(_norm(descricao_item))):
+        return "produto diferente: forro de mesa na fonte, não no item"
     nome_item, qual_item = _nome_e_qualificador(descricao_item)
     nome_fonte, qual_fonte = _nome_e_qualificador(descricao_fonte)
     exclusivos = _PRODUTO_PELO_QUALIFICADOR.get(nome_item or "")
@@ -633,6 +645,8 @@ def classificar(descricao_item: str, descricao_fonte: str, *,
         descricao_item, descricao_fonte, unidade_item=unidade_item,
         unidade_fonte=unidade_fonte, mesmo_codigo=mesmo_codigo,
         semelhanca=semelhanca, convertida=convertida)
+    base = _exigir_o_produto(base, descricao_item, descricao_fonte,
+                             mesmo_codigo=mesmo_codigo, semelhanca=semelhanca)
     avaliacao = req.avaliar(descricao_item, descricao_fonte)
     if avaliacao.decisao == req.VETO:
         divergem = tuple(avaliacao.motivos[:1] if base is None
@@ -648,6 +662,24 @@ def classificar(descricao_item: str, descricao_fonte: str, *,
             avaliacao.motivos)
         return Equivalencia(SIMILAR, conferidos, faltam)
     return base
+
+
+def _exigir_o_produto(base: Equivalencia | None, descricao_item: str,
+                      descricao_fonte: str, *, mesmo_codigo: bool,
+                      semelhanca: Decimal) -> Equivalencia | None:
+    """Atributo igual só prova equivalência do MESMO produto: a fonte que não
+    oferece o que o item nomeia fica para revisão (`nome_do_produto`)."""
+    if mesmo_codigo or (base is not None and base.classe == INCOMPATIVEL):
+        return base
+    if base is None and semelhanca < Decimal("0.3"):
+        return None                    # o matching por descrição já recusa
+    if nome_do_produto.oferecido(descricao_item, descricao_fonte):
+        return base
+    procurado = nome_do_produto.nome(descricao_item).lower()
+    falta = f"que o produto é {procurado} (a fonte não o nomeia ou só o cita como uso)"
+    if base is None:
+        return Equivalencia(SIMILAR, (), (falta,))
+    return Equivalencia(SIMILAR, base.conferidos, (*base.faltam, falta))
 
 
 def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
