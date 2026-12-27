@@ -46,7 +46,7 @@ from . import pncp_integral as pi
 FONTE = "pncp_contratacao"
 # menor = antes; `urgente` (dia novo, correção) é -1
 PRIORIDADE_AGORA = -20           # item mexido há pouco: a cotação em execução
-PRIORIDADE_ITEM = -10
+PRIORIDADE_ITEM = pi.PRIORIDADE_ITEM
 JANELA_AGORA = timedelta(hours=2)
 DIAS_ITENS = 30
 RENOVAR_S = 60.0                 # de quanto em quanto relê os itens sem preço

@@ -45,7 +45,7 @@ from typing import Callable, Iterable, Protocol
 
 from . import pncp_indice
 
-VERSAO = "2026-12-27.pncp-integral.8"
+VERSAO = "2026-12-27.pncp-integral.9"
 FONTES = ("comprasgov_lote", "pncp_descoberta", "pncp_contratacao")
 ESTADOS_FINAIS = ("pendente", "concluida", "parcial", "falha", "quarentena")
 DADOS_ABERTOS = "https://dadosabertos.compras.gov.br/modulo-contratacoes"
@@ -1328,6 +1328,7 @@ class Fila(Protocol):
     def lidas(self, campanha: str, fonte: str, particoes: list[str]) -> dict[str, datetime]: ...
     def adiantar(self, campanha: str, fonte: str, particoes: list[str],
                  prioridade: int) -> int: ...
+    def itens_na_fila(self) -> tuple[int, int]: ...
 
 
 def _agora() -> datetime:
@@ -1488,6 +1489,13 @@ class FilaEmMemoria:
                              proxima_em=_agora())
                     n += 1
         return n
+
+    def itens_na_fila(self):
+        agora = _agora()
+        estados = [t["estado"] for t in self.tarefas if t["fonte"] == "pncp_contratacao"
+                   and t["prioridade"] <= PRIORIDADE_ITEM and t["proxima_em"] <= agora]
+        lendo = estados.count("em_execucao")
+        return estados.count("pendente") + estados.count("parcial"), lendo
 
     def reabrir(self, campanha, estados, fonte):
         n = 0
@@ -1676,6 +1684,17 @@ class FilaSupabase:
                       .execute()).data or [])
         return n
 
+    def itens_na_fila(self):
+        """(esperando, em leitura): contratações adiantadas por item sem preço
+        (`pncp_prioridade`). Pelo índice da fila: 0,7 ms em 27/12/2026. A conta
+        para em 200 — ao regulador basta saber se há."""
+        linhas = (self._c.table("precos_pncp_tarefas").select("estado")
+                  .eq("fonte", "pncp_contratacao").lte("prioridade", PRIORIDADE_ITEM)
+                  .in_("estado", ["pendente", "parcial", "em_execucao"])
+                  .lte("proxima_em", _agora().isoformat()).limit(200).execute()).data or []
+        lendo = sum(linha["estado"] == "em_execucao" for linha in linhas)
+        return len(linhas) - lendo, lendo
+
     def recentes(self, minutos: int) -> list[dict]:
         """Tarefas tocadas na janela, pelo índice `(atualizado_em, id)` da 0062.
 
@@ -1731,6 +1750,9 @@ class FilaSupabase:
 # ---------------------------------------------------------------------------
 PASSO_DA_FAIXA = {"urgente": 0, "recente": 1, "atualizacao": 2, "historico": 4}
 PRIORIDADE_URGENTE = -1
+# contratação que pode ter o preço de um item cotado e sem preço: desta para
+# baixo (`pncp_prioridade`; o item da cotação em execução é -20)
+PRIORIDADE_ITEM = -10
 # Publicação com menos de 30 dias quase nunca tem resultado ainda (a
 # homologação vem semanas depois) — medido em produção (14/11/2026): 1.357
 # contratações de ontem na frente, 0 gravadas. É a faixa `atualizacao`:
@@ -2439,10 +2461,21 @@ def sinal_saude_do_banco(fila, *, limite_disco_gb: float, fracao_pausa: float = 
     return ler
 
 
+# Cotação rodando E contratações dos itens sem preço na fila (27/12/2026): 1
+# executor a 30% do ritmo (1,8 req/s) entregou os preços só depois que a busca
+# acabou. Um executor já gastava quase o ritmo inteiro (0,23 s por chamada), por
+# isso sobem os DOIS, e só para o PNCP. Os 30% que sobram ficam para a cotação,
+# que consulta o mesmo portal. Qualquer sinal de pressão volta a 1 e 30%.
+EXECUTORES_NA_COTACAO = 4
+FATOR_ITENS_NA_COTACAO = 0.7
+HOST_PNCP = urllib.parse.urlsplit(PNCP_API).netloc
+
+
 @dataclass
 class Regulador:
     fila: object
     concorrencia: int = 1
+    executores_na_cotacao: int = 1     # >1 acelera os itens sem preço; 1 = regra antiga
     # fator sobre o ritmo configurado, por modo
     fator: dict = field(default_factory=lambda: {
         MODO_COTACAO: 0.3, MODO_BANCO_LENTO: 0.3, MODO_DIA: 1.0, MODO_NOITE: 2.0})
@@ -2463,6 +2496,7 @@ class Regulador:
     _motivos: list = field(default_factory=list)
     _teto_controle: int = 0
     _avaliado_em: float = float("-inf")
+    _itens: tuple = (0, 0)             # (esperando, em leitura), só com cotação viva
     _lento_ate: float = float("-inf")
     _e429: dict = field(default_factory=dict)      # host -> deque de instantes
     _etimeout: collections.deque = field(default_factory=collections.deque)
@@ -2545,6 +2579,7 @@ class Regulador:
     def _avaliar(self) -> tuple[str, list]:
         motivos: list[str] = []
         pausa: list[str] = []
+        self._itens = (0, 0)
         for sinal in self.sinais:
             try:
                 leitura = sinal()
@@ -2573,6 +2608,10 @@ class Regulador:
         if latencia > self.latencia_lenta_s:
             motivos.append(f"latencia_banco {latencia:.1f}s")
         if ativas > 0:
+            if not motivos:
+                self._itens = self._itens_da_cotacao()
+            if any(self._itens):
+                motivos.append("itens_sem_preco")
             return MODO_COTACAO, [f"cotacoes {ativas}", *motivos]
         if self.relogio() < self._lento_ate:
             motivos.append("gravacao_lenta")
@@ -2590,8 +2629,32 @@ class Regulador:
         noturno = hora >= self.noite_de or hora < self.noite_ate
         return (MODO_NOITE if noturno else MODO_DIA), []
 
-    def executores(self, host: str | None = None) -> int:
+    def _itens_da_cotacao(self) -> tuple[int, int]:
+        """O que há na fila para os itens sem preço, ou (0, 0) quando não é
+        hora de acelerar: banco ou CPU sob pressão, ou o recurso desligado."""
+        cpu = self.adaptativo.cpu_media if self.adaptativo is not None else None
+        if (self.executores_na_cotacao <= 1
+                or self.relogio() < self._lento_ate
+                or self._recentes(self._etimeout, 600)
+                or (cpu is not None and cpu > self.adaptativo.cpu_alto)):
+            return 0, 0
+        try:
+            return self.fila.itens_na_fila()
+        except Exception:  # noqa: BLE001 — sem leitura, a regra antiga
+            return 0, 0
+
+    def lendo_itens(self) -> bool:
+        """Cotação viva com contratação de item sem preço esperando na fila."""
+        return self.modo() == MODO_COTACAO and self._itens[0] > 0
+
+    def executores(self, host: str | None = None, *, contratacoes: bool = False) -> int:
+        """`contratacoes`: a pista que lê as contratações, a única acelerada
+        durante a cotação."""
         base = self._executores(self.modo())
+        if contratacoes and self.lendo_itens():
+            nivel = self.adaptativo.nivel if self.adaptativo is not None else 0
+            base = max(1, min(self.executores_na_cotacao, self.teto(),
+                              nivel or self.concorrencia))
         if self.ritmo is not None:
             # adaptativo: o 429 é da TAXA da fonte (`RitmoAdaptativo`), não
             # da concorrência — não derruba a pista a 1 executor
@@ -2634,6 +2697,10 @@ class Regulador:
             fator = 1.0     # a pressão já desce a concorrência; a taxa é do 429
         else:
             fator = float(self.fator.get(modo, 1.0))
+        if modo == MODO_COTACAO and host == HOST_PNCP and any(self._itens):
+            # também com a fila vazia e contratações ainda em leitura: sem
+            # isto, as últimas se arrastariam a 30%
+            fator = max(fator, FATOR_ITENS_NA_COTACAO)
         if self.ritmo is not None:
             return fator * (self.ritmo.fator(host) if host else 1.0)
         if host and self.rajada(host):
@@ -2777,7 +2844,8 @@ class Servico:
             # cotação de usuário rodando: menos executores e ritmo menor; de
             # madrugada, todos e mais rápido (o regulador decide, por minuto)
             host = (self._hosts() or [None])[0]
-            if self.executor >= self.regulador.executores(host):
+            if self.executor >= self.regulador.executores(
+                    host, contratacoes="pncp_contratacao" in self.fontes):
                 return 0
             fator = self.regulador.fator_de_ritmo(host)
         proprio = self.req_por_s
@@ -2817,6 +2885,10 @@ class Servico:
         limite = max(1, self.reserva)
         if "pncp_contratacao" not in self.fontes:
             return self.fila.reservar(self.dono, self.fontes, limite, LEASE_S)
+        if self.regulador is not None and self.regulador.lendo_itens():
+            # item sem preço na cotação em curso: sem a fatia da atualização, e
+            # uma por vez — em lote, a 2ª e a 3ª esperariam a 1ª acabar
+            return self.fila.reservar(self.dono, self.fontes, 1, LEASE_S)
         self._reservas += 1
         if (self._reservas - 1) % FATIA_ATUALIZACAO == 0:
             tarefas = self.fila.reservar_banda(self.dono, self.fontes, limite, LEASE_S,
@@ -3065,6 +3137,9 @@ def main(argv=None) -> int:
     s.add_argument("--sem-itens", action="store_true",
                    help="não busca no portal os itens cotados que estão sem preço "
                         "(sem eles, a fila segue só a ordem do calendário)")
+    s.add_argument("--executores-na-cotacao", type=int, default=EXECUTORES_NA_COTACAO,
+                   help="executores que leem as contratações dos itens sem preço enquanto "
+                        "uma cotação roda, com o banco folgado; 1 volta à regra antiga")
     s.add_argument("--limite-disco-gb", type=float,
                    default=float(os.environ.get("GOVCONECT_DB_DISCO_LIMITE_GB",
                                                 str(LIMITE_DISCO_PADRAO_GB))),
@@ -3124,7 +3199,8 @@ def main(argv=None) -> int:
         regulador = None
         if not a.sem_regulador:
             if a.sem_adaptativo:
-                regulador = Regulador(fila, concorrencia=a.concorrencia, sinais=[
+                regulador = Regulador(fila, concorrencia=a.concorrencia,
+                                      executores_na_cotacao=a.executores_na_cotacao, sinais=[
                     sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb),
                     sinal_disco_local(),
                     sinal_carga_do_host(),
@@ -3135,6 +3211,7 @@ def main(argv=None) -> int:
                 # ficam para a pressão do banco e para o CRÍTICO (pausa na hora)
                 regulador = Regulador(
                     fila, concorrencia=a.concorrencia, reavaliar_s=REAVALIAR_ADAPTATIVO_S,
+                    executores_na_cotacao=a.executores_na_cotacao,
                     adaptativo=Adaptativo(), ritmo=RitmoAdaptativo(), cpu=cpu_do_host(),
                     sinais=[
                         sinal_saude_do_banco(fila, limite_disco_gb=a.limite_disco_gb,
