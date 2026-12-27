@@ -34,7 +34,7 @@ from decimal import Decimal, InvalidOperation
 from . import atributos_tecnicos as tecnicos
 from . import nome_do_produto
 
-VERSAO = "2026-12-27.equivalencia.9"
+VERSAO = "2026-12-27.equivalencia.10"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -169,6 +169,11 @@ _PAR_DE_DIAMETROS = re.compile(
 _DIAMETRO_UNICO = re.compile(
     r"(?:DIAMETRO(?:\s+NOMINAL)?\s*:?\s*|(?<![A-Z])DN\s*:?\s*)(\d{2,3}(?:[.,]\d)?)(?!\s*X)"
     r"|(?<![\d,.X])(?<!X )(\d{2,3})\s*MM(?![\d2X])(?!\s*X)")
+# "Comprimento Bolsa: 32 MM" é o encaixe, não o tubo: um tubo de 25 mm com bolsa
+# de 32 mm entrou na cesta do tubo de 32 mm (produção, 27/12/2026).
+_MEDIDA_DO_ENCAIXE = re.compile(
+    r"(?:(?:COMPRIMENTO|PROFUNDIDADE)\s+(?:D[AE]\s+)?BOLSA|ESPESSURA\s+(?:D[AE]\s+)?PAREDES?)"
+    r"\s*:?\s*\d+(?:[.,]\d+)?\s*(?:MM)?")
 _REDUCAO = re.compile(r"(?<![A-Z])REDUC")
 _CURTA_LONGA = re.compile(r"(?<![A-Z])(CURTA|LONGA)(?![A-Z])")
 
@@ -431,7 +436,8 @@ def atributos(*textos) -> dict[str, frozenset]:
                     saida.setdefault("diametro", set()).add(
                         f"{_texto(maior)} × {_texto(menor)} mm")
             if not pares:
-                for rotulado, solto in _DIAMETRO_UNICO.findall(limpo):
+                for rotulado, solto in _DIAMETRO_UNICO.findall(
+                        _MEDIDA_DO_ENCAIXE.sub(" ; ", limpo)):
                     numero = _numero(rotulado or solto)
                     if numero and numero > 0:
                         saida.setdefault("diametro", set()).add(f"{_texto(numero)} mm")
