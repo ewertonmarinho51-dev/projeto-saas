@@ -80,7 +80,7 @@ def test_termo_nomeia_o_item_e_a_medida(descricao, termo):
 
 
 def test_termo_nao_leva_documento_nem_email():
-    termo = pp.termo_de_busca("Serviço para 12345678901 fulano@orgao.gov.br reforma")
+    termo = pp.termo_de_busca("Serviço para 12345678901 fulano@example.com reforma")
     assert "12345678901" not in termo and "@" not in termo and "fulano" not in termo
 
 
