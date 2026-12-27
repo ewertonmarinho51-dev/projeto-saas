@@ -29,7 +29,7 @@ _ANGULOS = frozenset({"11", "15", "22", "30", "45", "60", "87", "90", "135", "18
 
 # --- corrente nominal --------------------------------------------------------
 _ELETRICO = re.compile(
-    r"(?<![A-Z])(DISJUNTOR(?:ES)?|INTERRUPTOR(?:ES)?|TOMADAS?|PLUGUES?|CONTATOR(?:ES)?|"
+    r"(?<![A-Z])(DISJUNTO(?:R(?:ES)?)?|INTERRUPTOR(?:ES)?|TOMADAS?|PLUGUES?|CONTATOR(?:ES)?|"
     r"FUSIVE(?:L|IS)|RELES?|SECCIONADORAS?|BOIAS?|CHAVE ELETRICA)(?![A-Z])")
 _AMP = r"(?:AMPERES?|AMPS?|A)(?![A-Z0-9])"
 _FAIXA_A = re.compile(
@@ -42,7 +42,7 @@ _LIMITE = re.compile(r"(MINIM|SUPERIOR|INFERIOR|IGUAL|APROX|MAIOR|MENOR|ATE)[A-Z
 # --- protetor de surto e polos -----------------------------------------------
 _DPS = re.compile(r"(?<![A-Z])(DPS|PROTE[A-Z]+ (?:CONTRA|DE) SURTOS?)(?![A-Z])")
 _KA = re.compile(r"(?<![\d.,])(\d{1,3}(?:,\d)?)\s*KA(?![A-Z])")
-_COM_POLOS = re.compile(r"(?<![A-Z])(DISJUNTOR(?:ES)?|DPS|CONTATOR(?:ES)?|DIFERENCIA(?:L|IS)|"
+_COM_POLOS = re.compile(r"(?<![A-Z])(DISJUNTO(?:R(?:ES)?)?|DPS|CONTATOR(?:ES)?|DIFERENCIA(?:L|IS)|"
                         r"SECCIONADORAS?)(?![A-Z])")
 _POLOS = {"MONOPOLAR": 1, "UNIPOLAR": 1, "MONOFASICO": 1, "BIPOLAR": 2, "BIFASICO": 2,
           "TRIPOLAR": 3, "TRIFASICO": 3, "TETRAPOLAR": 4}
@@ -59,6 +59,12 @@ _SECAO = re.compile(
     r"INTERRUPTOR(?:ES)?\s+((?:BIPOLAR(?:ES)?\s+)?(?:SIMPLES|PARALELOS?|INTERMEDIARIOS?))"
     r"|TOMADAS?\s*(?:\(?(\d)\s*(?:MODULOS?\s*\)|(?=\(\s*2P))\s*\(?\s*)?(?:PADRAO|2P\s*\+\s*T))(?![A-Z])"
     r"(?:\s*\(\s*(\d)\s*(?:MODULOS?|TECLAS?|SECOES)\s*\))?")
+# "Interruptor tipo: paralelo_(three-way), quantidade seções: 2": o catálogo dá
+# o tipo e a quantidade em campos (27/12/2026: duas seções paralelas passavam
+# por interruptor simples)
+_SECAO_EM_CAMPOS = re.compile(
+    r"INTERRUPTOR\W+TIPO\s*:?\s*((?:BIPOLAR\s+)?(?:SIMPLES|PARALELO|INTERMEDIARIO))(?![A-Z])"
+    r"[^,]*,\s*QUANTIDADE SECOES\s*:?\s*([1-6])(?!\d)(?:\s*UN(?![A-Z]))?")
 # o que pode haver entre duas seções do MESMO conjunto: corrente, tensão e a
 # ligação ("+", "E", "COM", "CONJUGADO COM")
 _LIGACAO = re.compile(r"(?:[^A-Z+]|(?<![A-Z])(?:CORRENTE|TENSAO|DE|A|V)(?![A-Z]))*"
@@ -169,12 +175,16 @@ def ler(limpo: str) -> dict[str, set]:
         saida["corrente"] = _correntes(limpo)
     if _DPS.search(limpo):
         saida["corrente_surto"] = {_dec(v) for v in _KA.findall(limpo)}
-    if _COM_POLOS.search(limpo) and "QUADRO" not in limpo:
+    # o quadro PARA disjuntores não tem polos; o disjuntor "compatível com
+    # quadros de distribuição" tem
+    com_polos = _COM_POLOS.search(limpo)
+    if com_polos and "QUADRO" not in limpo[:com_polos.start()]:
         polos = {_POLOS[p] for p in _POLO_NOME.findall(limpo)}
         polos |= {int(a or b or c) for a, b, c in _POLO_NUMERO.findall(limpo)}
         saida["polos"] = {f"{n} polo(s)" for n in polos}
     if ("INTERRUPTOR" in limpo or "TOMADA" in limpo) and not _SEM_COMPOSICAO.search(limpo):
-        saida["composicao"] = _composicoes(_MAIS_TOMADA.sub(r"\1 2P+T", limpo))
+        saida["composicao"] = _composicoes(_SECAO_EM_CAMPOS.sub(
+            r"\2 INTERRUPTOR \1 ;", _MAIS_TOMADA.sub(r"\1 2P+T", limpo)))
         montado = _PARA_CAIXA.sub(" ", _SEM_PECA.sub(" ", limpo))
         if _APENAS_MODULO.search(limpo):
             saida["montagem"] = {SO_MODULO}
