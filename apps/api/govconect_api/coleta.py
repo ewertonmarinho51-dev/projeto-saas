@@ -414,7 +414,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     # (`verificador` faz isso na API). O lote não grava nada em nome dela —
     # conferido a cada aviso, ou seja, a cada fatia (contrato FL15).
     conta = rest.requisitar(credencial.token(), "GET", "usuarios", params={
-        "select": "ativo", "auth_user_id": f"eq.{auth_user_id}", "limit": "1"})
+        "select": "id,ativo,secretaria_id", "auth_user_id": f"eq.{auth_user_id}", "limit": "1"})
     if conta.status != 200 or not conta.dados or conta.dados[0].get("ativo") is not True:
         atualizar_job(rest, credencial, job_id, estado="failed", erro_codigo="ACCOUNT_REVOKED",
                       concluido_em=_agora_iso(),
@@ -429,6 +429,10 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                   iniciado_em=job.get("iniciado_em") or _agora_iso(),
                   tentativas=int(job.get("tentativas") or 0) + 1)
 
+    # Quem pediu, para o registro de consumo de IA (`geracoes`, 0069).
+    vinculo = conta.dados[0]
+    usuario = {"id": vinculo.get("id"), "auth_user_id": auth_user_id,
+               "secretaria_id": vinculo.get("secretaria_id"), "nome": ""}
     ctx = cotacoes.Contexto(auth_user_id=auth_user_id, secretaria_id=secretaria_id)
     tentados: set[str] = set()
     desfechos: dict[str, str] = {}
@@ -437,7 +441,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     passo_extra = {"paralelo": paralelo} if paralelo > 1 else {}
     marca_do_prazo = None
     try:
-        with sessao_da_requisicao(credencial.token(), tenant_id):
+        with sessao_da_requisicao(credencial.token(), tenant_id, usuario):
             cotacoes._exigir_editavel(repo.obter_pesquisa(pesquisa_id))  # noqa: SLF001
             # A mesma estratégia de expansão no item avulso e no lote; a IA
             # só entra com a flag e motor disponível (`_motor_de_termos`).

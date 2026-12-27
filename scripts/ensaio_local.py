@@ -264,6 +264,8 @@ SEQUENCIA_EM_ENSAIO = (
     # Cotação externa: depende da 0021 e confere que `anon` só executa duas
     # funções dela.
     "0068_cotacao_externa.sql",
+    # A 0069 depende das funções da 0020 e das colunas da 0028.
+    "0069_geracoes_sem_processo.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

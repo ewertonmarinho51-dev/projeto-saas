@@ -776,3 +776,26 @@ def test_flag_do_prazo_ilegivel_fica_sem_prazo(banco, dominio, monkeypatch):
         "modo": "automatico", "item_ids": ["i1"]})])
     assert _processar(banco, _token(time.time() + 3600), fontes=[]) == "succeeded"
     assert vistos and set(vistos) == {None}
+
+
+def test_worker_diz_quem_pediu_no_registro_de_consumo(banco, dominio, monkeypatch):
+    """Sem o vínculo na sessão, `geracoes` fica sem `usuario_id` e o banco
+    recusa a linha (0069): o consumo de IA da cotação sumia."""
+    from src import contexto
+
+    visto = {}
+    original = cotacoes.pesquisar_em_lote
+
+    def passo(*a, **k):
+        visto.update(contexto.contexto_institucional())
+        return original(*a, **k)
+
+    monkeypatch.setattr(cotacoes, "pesquisar_em_lote", passo)
+    banco.usuarios = [{"id": "11111111-aaaa-4000-8000-000000000001", "ativo": True,
+                       "tenant_id": TENANT_A, "secretaria_id": "sec-1"}]
+    banco.responder("GET", "api_jobs", 200, [_job()])
+    assert _processar(banco, _token(time.time() + 3600), fontes=[]) == "succeeded"
+    assert visto["usuario_id"] == "11111111-aaaa-4000-8000-000000000001"
+    assert visto["auth_user_id"] == USUARIO_A
+    assert visto["secretaria_id"] == "sec-1"
+    assert visto["tenant_id"] == TENANT_A
