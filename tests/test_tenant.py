@@ -2,6 +2,8 @@
 
 import time
 
+import pytest
+
 from src import db, llm
 
 
@@ -57,3 +59,24 @@ def test_registro_engole_erro_de_tabela_ausente(monkeypatch):
     monkeypatch.setattr(db, "_cliente", lambda: _Explode())
     db.registrar_geracao_bd({"documento": "tr", "motor": "openai",
                              "status": "ok"})  # não levanta
+
+
+@pytest.mark.parametrize("codigo, tentativas", [("42501", 1), ("42703", 3)])
+def test_recusa_de_permissao_nao_e_repetida_com_menos_colunas(monkeypatch, codigo, tentativas):
+    """Coluna faltando desce o degrau; permissão negada, não: era a mesma
+    recusa três vezes por chamada de IA (27/12/2026)."""
+    idas = []
+
+    class _Recusa(Exception):
+        code = codigo
+
+    class _Cliente:
+        def table(self, nome):
+            idas.append(nome)
+            raise _Recusa()
+
+    monkeypatch.setattr(db, "disponivel", lambda: True)
+    monkeypatch.setattr(db, "_cliente", lambda: _Cliente())
+    db.registrar_geracao_bd({"documento": "tr", "motor": "openai", "status": "ok",
+                             "rag_trace": {"x": 1}})
+    assert len(idas) == tentativas
