@@ -163,6 +163,23 @@ def test_sem_ou_no_item_o_motivo_e_a_bitola_que_falta():
     assert classe.faltam == ("bitola do aço 12,5 mm",)
 
 
+@pytest.mark.parametrize("item, fonte", [
+    # as três da revisão do PR: medida em metros é da telha, não da borracha;
+    # largura escrita como largura não é espessura
+    ("BORRACHA BRANCA 4,00 X 2,00", "BORRACHA BRANCA 40 X 20 MM"),
+    ("TELHA CERAMICA COMPRIMENTO 40 CM LARGURA 15 CM", "TELHA CERAMICA 40 X 15 CM"),
+    ("TELHA CERAMICA COM 40 CM DE COMPRIMENTO E 15 CM DE LARGURA",
+     "TELHA CERAMICA 40 X 15 CM")])
+def test_a_medida_nova_nao_inventa_exigencia(item, fonte):
+    assert atributos.conflito(item, fonte, unidade_item="UNIDADE",
+                              unidade_fonte="UNIDADE") is None
+
+
+def test_arame_nao_recozido_nao_prova_o_cozido():
+    _, conflito = _decisao("ARAME COZIDO", "ARAME DE ACO NAO RECOZIDO", "QUILOGRAMA")
+    assert conflito is not None and conflito.tipo == atributos.AUSENTE
+
+
 def test_bucha_de_nylon_segue_pelo_tamanho():
     assert equivalencia.atributos("BUCHA DE NYLON SEM ABA S5")["tamanho"] == {"S5"}
     assert "tamanho" not in equivalencia.atributos("JOELHO COM BUCHA DE LATÃO 20 MM S 1/2\"")

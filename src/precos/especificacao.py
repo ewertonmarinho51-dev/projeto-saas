@@ -88,7 +88,7 @@ _OUTRO_NOME = {
 # A segunda palavra do nome escrita de outro jeito, ou que o produto já diz
 # sozinho ("" = nada a conferir): (produto, palavra) → como a fonte a escreve.
 _SEGUNDA_PALAVRA = {
-    ("ARAME", "COZIDO"): r"COZID",
+    ("ARAME", "COZIDO"): r"\b(?:RE)?COZID",
     # o disjuntor de trilho DIN é o termomagnético; "DISJUNTO" é da planilha real.
     # Não vale para "DISJUNTOR": lá só soltava fonte que se contradiz nos polos
     ("DISJUNTO", "TERMOMAGNETICO"): r"TERMOMAGNETIC|\bDIN\b|\bTERMIC\w*\b.*\bMAGNETIC",
@@ -259,6 +259,13 @@ def _com_outro_nome(cabeca: str, item: str, ref: str) -> bool:
                 and not re.search(nao_e, ref))
 
 
+def negada(ref: str, padrao: str) -> bool:
+    """Toda menção é uma negação: "não magnético", "sem depósito"."""
+    todas = len(re.findall(padrao, ref))
+    negadas = len(re.findall(rf"\b(?:NAO|SEM)\s+(?:E\s+)?(?:{padrao})", ref))
+    return todas > 0 and negadas >= todas
+
+
 def segunda_palavra(produto: str, palavra: str) -> str | None:
     """Como a fonte escreve essa palavra do nome; `None` = do mesmo jeito."""
     return _SEGUNDA_PALAVRA.get((singular(produto), singular(palavra)))
@@ -323,7 +330,9 @@ def _tipo(item: str, nome: str, ref: str) -> Achado | None:
         return (CONTRADIZ, "tipo", f"{cabeca.lower()} \"{achada.group(0).lower()}\" na "
                 f"fonte; o item pede {cabeca.lower()} {segunda.lower()}")
     escrita = segunda_palavra(cabeca, segunda)
-    if not (_tem(ref, raizes, segunda) if escrita is None else re.search(escrita, ref)):
+    dita = _tem(ref, raizes, segunda) if escrita is None else \
+        re.search(escrita, ref) and not (escrita and negada(ref, escrita))
+    if not dita:
         return (AUSENTE, "tipo", f"a fonte não diz se é {cabeca.lower()} "
                 f"{segunda.lower()}, como o item pede")
     return None
@@ -372,6 +381,10 @@ def _perto(a: Decimal, b: Decimal, folga: Decimal = _FOLGA) -> bool:
     return abs(a - b) <= max(a, b) * folga
 
 
+# telha e chapa são vendidas em metros; a borracha "4,00 X 2,00" é em cm
+_EM_METROS = re.compile(r"\bTELHA|\bMADEI?RITE|\bCOMPENSAD|\bCHAPA")
+
+
 def _conjuntos(texto: str) -> list[tuple[tuple[Decimal, ...], bool]]:
     """Cada A × B (× C) do texto, do maior para o menor, e se a unidade foi
     escrita (em mm). Sem unidade, a escala fica em aberto."""
@@ -381,8 +394,8 @@ def _conjuntos(texto: str) -> list[tuple[tuple[Decimal, ...], bool]]:
         if any(_dec(n) == 0 for n, _ in pares):
             continue
         ultima = next((u for _, u in reversed(pares) if u), "")
-        if not ultima and all(re.fullmatch(r"\d[.,]\d{2}", n) for n, _ in pares):
-            ultima = "M"             # "2.44X1.10": medida em metros
+        if not ultima and _EM_METROS.search(texto) and all(re.fullmatch(r"\d[.,]\d{2}", n) for n, _ in pares):
+            ultima = "M"             # "TELHA 2.44X1.10"
         valores = tuple(sorted((_dec(n) * _MM.get(u or ultima, Decimal(1))
                                 for n, u in pares), reverse=True))
         saida.append((valores, bool(ultima)))
@@ -410,6 +423,11 @@ _ESPESSURA_ROTULADA = re.compile(
     rf"(?:\bESPESSURA|\bALTURA|\bE\s*=|\bH\s*=)\s*:?\s*(?:DE\s+)?{_NUM}\s*{_UN}")
 
 
+_LADO_ROTULADO = re.compile(
+    rf"\b(?:COMPRIMENTO|LARGURA)\s*:?\s*(?:DE\s+)?{_NUM}\s*(?:{_UN})?"
+    rf"|{_NUM}\s*{_UN}\s*(?:DE\s+)?(?:COMPRIMENTO|LARGURA)")
+
+
 def _espessura_da_chapa(nome: str, ref: str) -> Achado | None:
     """Comprimento e largura iguais não fazem a mesma telha nem o mesmo piso:
     a espessura do nome também tem de estar na fonte. Vale o campo próprio;
@@ -417,7 +435,7 @@ def _espessura_da_chapa(nome: str, ref: str) -> Achado | None:
     if singular(_cabeca(nome)) not in _CHAPAS:
         return None
     def finas(texto):
-        livre = _DIMENSOES.sub(" ; ", texto)
+        livre = _LADO_ROTULADO.sub(" ; ", _DIMENSOES.sub(" ; ", texto))
         return [_dec(n) * _MM[u] for n, u in _COM_UNIDADE.findall(livre)
                 if 0 < _dec(n) * _MM[u] <= 150]
     pedidas = finas(nome)

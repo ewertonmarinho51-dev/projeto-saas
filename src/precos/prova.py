@@ -68,11 +68,7 @@ _EXIGIDAS = {
 }
 
 
-def _negada(ref: str, padrao: str) -> bool:
-    """Toda menção é uma negação: "não magnético", "sem depósito"."""
-    todas = len(re.findall(padrao, ref))
-    negadas = len(re.findall(rf"\b(?:NAO|SEM)\s+(?:E\s+)?(?:{padrao})", ref))
-    return todas > 0 and negadas >= todas
+_negada = esp.negada
 
 
 def _tem(ref: str, raizes: set[str], palavra: str, escrita: str | None = None) -> bool:
