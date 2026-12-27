@@ -31,7 +31,9 @@ import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-VERSAO = "2026-11-29.equivalencia.5"
+from . import atributos_tecnicos as tecnicos
+
+VERSAO = "2026-12-26.equivalencia.6"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -115,11 +117,11 @@ _CORES = {"BRANC": "branco", "PRET": "preto", "AZUL": "azul", "VERMELH": "vermel
           "LARANJ": "laranja", "ROX": "roxo", "ROSA": "rosa", "INCOLOR": "incolor"}
 _SORTIDAS = re.compile(r"(?<![A-Z])(SORTID|VARIAD|DIVERSAS CORES|CORES DIVERSAS|COLORID)")
 # dimensões que NÃO exigem prova na fonte — só a divergência declarada vale
-_SO_DIVERGENCIA = frozenset({"cor", "isolamento"})
+_SO_DIVERGENCIA = frozenset({"cor", "isolamento"}) | tecnicos.SO_DIVERGENCIA
 # dimensões que valem também AO CONTRÁRIO: a fonte tem, o item não pediu
 _REVERSAS = frozenset({"conjunto"})
 # folga relativa na comparação (medida nominal: fita "24 X 50" é a de 25 mm)
-_FOLGA = {"largura": Decimal("0.05"), "comprimento": Decimal("0.1")}
+_FOLGA = {"largura": Decimal("0.05"), "comprimento": Decimal("0.1"), **tecnicos.FOLGA}
 # Produto definido pelo QUALIFICADOR: "água sanitária" não é "água de coco".
 _PRODUTO_PELO_QUALIFICADOR = {
     "AGUA": frozenset({"SANITARIA", "MINERAL", "COCO", "DESTILADA", "OXIGENADA",
@@ -137,8 +139,10 @@ _PRODUTO_PELO_QUALIFICADOR = {
                        "ORTOPEDICA", "IMOBILIZADORA", "CIRURGICA"}),
 }
 
+# A vírgula só impede a leitura quando separa casas de um número: em
+# `VEDACAO,1"` (planilha real) ela pontua, e a polegada tem de ser lida.
 _POLEGADA = re.compile(
-    r"(?<![\d/.,])(?:(\d{1,2})(?:[.,\s-]+(\d{1,2})/(\d{1,2}))?|(\d{1,2})/(\d{1,2}))"
+    r"(?<![\d/])(?<!\d[.,])(?:(\d{1,2})(?:[.,\s-]+(\d{1,2})/(\d{1,2}))?|(\d{1,2})/(\d{1,2}))"
     r"\s*(?:\"|”|“|''|POLEGADAS?(?![A-Z])|POL(?![A-Z]))")
 
 
@@ -478,6 +482,12 @@ def atributos(*textos) -> dict[str, frozenset]:
                         else "rápida" if ("RAPIDA" in pega or "ACELERADOR" in pega)
                         else "normal")
                 saida.setdefault("pega", set()).add(tipo)
+        lidos = tecnicos.ler(limpo)
+        # `25 MM X 3/4"`: o lado soldável, que o par em mm não lê
+        for valor in lidos.pop("diametro_rosca", ()):
+            saida.setdefault("diametro", set()).add(f"{_texto(valor)} mm")
+        for dimensao, valores in lidos.items():
+            saida.setdefault(dimensao, set()).update(valores)
     return {k: frozenset(v) for k, v in saida.items()}
 
 
@@ -520,7 +530,7 @@ _NOME = {"gramatura": "gramatura", "massa": "massa", "volume": "volume",
          "tipo_reducao": "redução", "categoria_aco": "categoria do aço",
          "bitola_aco": "bitola do aço", "superficie": "superfície",
          "condutores": "condutores", "isolamento": "isolamento", "pega": "pega",
-         "base_lampada": "base"}
+         "base_lampada": "base", **tecnicos.NOME}
 
 
 def _texto(valor: Decimal) -> str:
@@ -528,6 +538,9 @@ def _texto(valor: Decimal) -> str:
 
 
 def _um(dimensao: str, valor) -> str:
+    if dimensao == "corrente":
+        de, ate = valor
+        return f"{_texto(de)} A" if de == ate else f"{_texto(de)}–{_texto(ate)} A"
     if not isinstance(valor, Decimal):
         return str(valor)
     if dimensao == "volume" and valor >= 1000:
@@ -538,7 +551,8 @@ def _um(dimensao: str, valor) -> str:
                "concentracao": " mg/ml", "potencia": " W", "tensao": " V",
                "percentual": "%", "folhas": " folhas", "doses": " un",
                "polegadas": "\"", "secao": " mm²", "largura": " mm",
-               "comprimento": " m"
+               "comprimento": " m", "corrente_surto": " kA",
+               "potencia_motor": " HP/CV"
                }.get(dimensao, "")
     return f"{_texto(valor)}{unidade}"
 
@@ -685,6 +699,13 @@ def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
                 continue                       # a fonte não diz: não pesa
             if valores & achados:
                 conferidos.append(f"{nome} {_exibir(dimensao, valores & achados)}")
+            else:
+                divergem.append(f"{nome} {_exibir(dimensao, achados)} na fonte, "
+                                f"{_exibir(dimensao, valores)} no item")
+            continue
+        if dimensao == "corrente" and achados is not None:
+            if tecnicos.corrente_atende(valores, achados):
+                conferidos.append(f"{nome} {_exibir(dimensao, valores)}")
             else:
                 divergem.append(f"{nome} {_exibir(dimensao, achados)} na fonte, "
                                 f"{_exibir(dimensao, valores)} no item")
