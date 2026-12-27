@@ -85,7 +85,7 @@ export default async function ReferenciasDeCusto({
       />
 
       <Card divided title="Consultar o SINAPI">
-        <form method="get" className="grid gap-4 md:grid-cols-[3fr_1fr_1fr]" data-testid="busca-sinapi">
+        <form method="get" className="grid items-start gap-4 md:grid-cols-[2fr_1fr_1fr]" data-testid="busca-sinapi">
           <Field label="Descrição" htmlFor="sinapi-termo" optional>
             <Input id="sinapi-termo" name="termo" defaultValue={filtros.termo} maxLength={300} />
           </Field>
@@ -101,7 +101,7 @@ export default async function ReferenciasDeCusto({
           <Field label="Tipo" htmlFor="sinapi-tipo">
             <Select id="sinapi-tipo" name="tipo" options={TIPOS} defaultValue={filtros.tipo} />
           </Field>
-          <div className="flex items-end">
+          <div className="self-end">
             <Button type="submit" icon="magnifying-glass">
               Consultar
             </Button>

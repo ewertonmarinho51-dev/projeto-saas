@@ -232,6 +232,7 @@ export default async function Pesquisa({
             pesquisa={p.id}
             chave={`web-coleta-${crypto.randomUUID()}`}
             jobId={jobId}
+            aoVoltar={!jobDaUrl}
             editavel={!FECHADAS.has(p.estado)}
             // Só o que o resumo lista: os itens sem referência compatível.
             itens={p.itens

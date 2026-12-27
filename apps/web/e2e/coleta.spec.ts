@@ -48,6 +48,9 @@ test("coletar preços acompanha o job até o fim, inclusive após recarregar", a
   await page.goto(`/app/precos/${estado.coleta}`);
   await expect(progresso).toHaveAttribute("data-job", "succeeded");
   await expect(progresso).toContainText("2 de 2 itens processados");
+  // E a página abre no título: quem voltou não é levado ao resumo antigo.
+  await expect(page.getByRole("heading", { level: 1 })).toBeInViewport();
+  await expect(progresso).not.toBeFocused();
 
   // Lote que esta conta não enxerga (404): não trava a coleta nem fica em
   // "Preparando" para sempre.

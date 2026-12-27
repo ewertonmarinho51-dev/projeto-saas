@@ -61,14 +61,14 @@ export default async function ReferenciasSeop({
       />
 
       <Card divided title="Consultar a Planilha Padrão">
-        <form method="get" className="grid gap-4 md:grid-cols-[3fr_1fr_auto]" data-testid="busca-seop">
+        <form method="get" className="grid items-start gap-4 md:grid-cols-[3fr_1fr_auto]" data-testid="busca-seop">
           <Field label="Descrição" htmlFor="seop-termo" optional>
             <Input id="seop-termo" name="termo" defaultValue={termo} maxLength={300} />
           </Field>
           <Field label="Código" htmlFor="seop-codigo" optional help="6 dígitos">
             <Input id="seop-codigo" name="codigo" defaultValue={codigo} inputMode="numeric" maxLength={6} />
           </Field>
-          <div className="flex items-end">
+          <div className="md:pt-6">
             <Button type="submit" icon="magnifying-glass">
               Consultar
             </Button>
