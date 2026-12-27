@@ -48,6 +48,8 @@ def test_mesmo_codigo_nao_contorna_a_instalacao():
     "APLICAÇÃO: INSTALAÇÃO ELÉTRICA", "DE FÁCIL INSTALAÇÃO", "PRONTO PARA INSTALAÇÃO",
     "INSTALAÇÃO: FIXA", "PARA SER INSTALADO EM PAREDE", "PARA MONTAGEM EM TRILHO DIN",
     "INSTALACAO PREDIAL AGUA FRIA", "FORNECIMENTO SEM INSTALAÇÃO",
+    "NÃO INCLUI MÃO DE OBRA", "NÃO INCLUI A INSTALAÇÃO", "SEM INSTALAÇÃO E MÃO DE OBRA",
+    "EXCLUSIVE FORNECIMENTO E INSTALAÇÃO", "INSTALAÇÃO NÃO INCLUSA",
     "PARA ARGAMASSAS DE ASSENTAMENTO", "FORNECIMENTO: INSTALAÇÕES ELÉTRICAS",
 ])
 def test_uso_do_produto_nao_e_instalacao_contratada(trecho):
@@ -59,6 +61,15 @@ def test_item_instalado_aceita_fonte_instalada_e_revisa_a_que_se_cala():
     fonte = "PORTA DE VIDRO TEMPERADO INCOLOR 10MM"
     assert eqv.elegivel_automatica(_classe(PORTA, fonte + ", FORNECIMENTO E INSTALAÇÃO"))
     assert _classe(PORTA, fonte) == eqv.SIMILAR
+
+
+def test_potencia_instalada_nao_pede_instalacao():
+    achada = _classe("BOMBA CENTRÍFUGA 3 HP, POTÊNCIA INSTALADA 3 HP", "BOMBA CENTRÍFUGA 3 HP")
+    assert eqv.elegivel_automatica(achada)
+
+
+def test_item_sem_instalacao_continua_so_material():
+    assert _classe(JOELHO + ", NÃO INCLUI INSTALAÇÃO", SINAPI + " FORNECIDO E INSTALADO") == eqv.INCOMPATIVEL
 
 
 def test_pedido_de_obra_nao_e_material():
@@ -81,6 +92,7 @@ def test_peca_montada_nao_e_o_modulo(fonte):
 
 @pytest.mark.parametrize("fonte", [
     "MÓDULO INTERRUPTOR SIMPLES 10A 250V",
+    "MÓDULO DE INTERRUPTOR SIMPLES 10A 250V PARA CAIXA 4X2, SEM PLACA E SUPORTE",
     "MÓDULO 1 INTERRUPTOR SIMPLES 10A - 250V, SEM PLACA, COR BRANCA.",
     "MÓDULO INTERRUPTOR SIMPLES 10A 250V, EXCLUSIVE PLACA E SUPORTE",
 ])

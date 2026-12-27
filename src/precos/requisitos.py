@@ -478,9 +478,16 @@ _INSTALADO = re.compile(
     r"|(?<![A-Z])AF[_ ]\d{2}[/_ -]\d{4}(?!\d)")
 # o pedido que já conta com a instalação (redação mais livre que a da fonte)
 _PEDE_INSTALACAO = re.compile(
-    r"(?<!SEM )(?<!PARA SER )(?<![A-Z])INSTALAD[OA]S?(?![A-Z])"
+    r"(?<!PARA SER )(?<!POTENCIA )(?<!CAPACIDADE )(?<!CARGA )(?<!TENSAO )(?<![A-Z])INSTALAD[OA]S?(?![A-Z])"
     r"|(?<![A-Z])(?:COM|INCLUINDO|INCLUSIVE|INCLUI|INCLUSA)\s+(?:A\s+)?(?:INSTALACAO|COLOCACAO|MONTAGEM)(?![A-Z])"
     r"|(?<![A-Z])(?:INSTALACAO|COLOCACAO)\s+(?:INCLUSA|INCLUIDA)")
+# "não inclui mão de obra", "sem instalação": o que NÃO vem não é prova de que vem
+_SEM_INSTALACAO = re.compile(
+    r"(?<![A-Z])(?:NAO\s+(?:ESTA\s+)?(?:INCLU[A-Z]*|CONTEMPLA[A-Z]*|ACOMPANHA[A-Z]*)|SEM|EXCLUSIVE|EXCETO)"
+    r"(?:(?:\s*[,/]\s*|\s+)(?:E|OU|A|O|SERVICOS?|DE|FORNECIMENTO|MATERIAL))*"
+    r"(?:\s*[,/]\s*|\s+)(?:INSTALAC(?:AO|OES)|INSTALAD[OA]S?|COLOCACAO|MONTAGEM|MAO[\s-]+DE[\s-]+OBRA)"
+    r"(?:(?:\s*[,/]\s*|\s+)(?:(?:E|OU|A)\s+)*(?:INSTALACAO|COLOCACAO|MONTAGEM|MAO[\s-]+DE[\s-]+OBRA))*"
+    r"|(?<![A-Z])(?:INSTALACAO|MAO[\s-]+DE[\s-]+OBRA)\s+NAO\s+INCLU[A-Z]*")
 # pedido de obra ou serviço: quem compara a natureza é a `equivalencia`
 _PEDIDO_DE_OBRA = re.compile(r"^(?:[\W\d]*)(?:EXECUCAO|REFORMA|CONSTRUCAO|SERVICOS?|CONTRATACAO)(?![A-Z])")
 
@@ -488,6 +495,7 @@ _PEDIDO_DE_OBRA = re.compile(r"^(?:[\W\d]*)(?:EXECUCAO|REFORMA|CONSTRUCAO|SERVIC
 def _instalacao(pedido: str, fonte: str) -> list[Requisito]:
     if _PEDIDO_DE_OBRA.search(pedido):
         return []
+    pedido, fonte = _SEM_INSTALACAO.sub(" ", pedido), _SEM_INSTALACAO.sub(" ", fonte)
     na_fonte = _INSTALADO.search(fonte)
     no_pedido = _INSTALADO.search(pedido) or _PEDE_INSTALACAO.search(pedido)
     if na_fonte and not no_pedido:

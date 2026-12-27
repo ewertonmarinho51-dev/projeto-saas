@@ -72,6 +72,8 @@ _CONJUNTO = re.compile(r"CONJUNTO MONTADO|(?<![A-Z])COM\s?PLACA|PLACA\s*\+|CONJU
 # "sem placa", "exclusive placa e suporte": a peça que NÃO vem
 _SEM_PECA = re.compile(r"(?<![A-Z])(?:SEM|EXCLUSIVE|EXCETO)\s+(?:PLACA|SUPORTE|ESPELHO|CAIXA)"
                        r"(?:\s*(?:E|OU|,|/)\s*(?:PLACA|SUPORTE|ESPELHO|CAIXA))*")
+# "para caixa 4x2": onde o módulo cabe, não o que vem junto
+_PARA_CAIXA = re.compile(r"(?<![A-Z])(?:PARA|P/|EM)\s*CAIXAS?(?:\s+(?:DE\s+)?[A-Z]+)?(?:\s*4\s*\"?\s*X\s*2\"?)?")
 # "+ 1 TOMADA 4X2": tomada ligada ao conjunto sem repetir o padrão 2P+T
 _MAIS_TOMADA = re.compile(r"(\+\s*(?:\d\s*)?TOMADAS?)(?=\s+(?:4\s*X\s*2|[12]0\s*A)(?![A-Z0-9]))")
 _INSTALACAO = re.compile(r"(?<![A-Z])(EMBUTIR|SOBREPOR)")
@@ -173,7 +175,7 @@ def ler(limpo: str) -> dict[str, set]:
         saida["polos"] = {f"{n} polo(s)" for n in polos}
     if ("INTERRUPTOR" in limpo or "TOMADA" in limpo) and not _SEM_COMPOSICAO.search(limpo):
         saida["composicao"] = _composicoes(_MAIS_TOMADA.sub(r"\1 2P+T", limpo))
-        montado = _SEM_PECA.sub(" ", limpo)
+        montado = _PARA_CAIXA.sub(" ", _SEM_PECA.sub(" ", limpo))
         if _APENAS_MODULO.search(limpo):
             saida["montagem"] = {SO_MODULO}
         elif _CONJUNTO.search(montado):
