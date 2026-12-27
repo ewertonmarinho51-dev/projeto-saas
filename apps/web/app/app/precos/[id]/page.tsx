@@ -8,7 +8,7 @@ import { AplicarAoProcesso } from "@/components/aplicar-processo";
 import { CotacaoExterna } from "@/components/cotacao-externa";
 import { DestinatarioDaPesquisa } from "@/components/destinatario";
 import { etapasDaPesquisa, SECAO } from "@/components/etapas-da-pesquisa";
-import { FechamentoDaPesquisa, GestaoDaPesquisa, NovaRevisao, NovoItem } from "@/components/gestao-cotacao";
+import { EditarDados, FechamentoDaPesquisa, GestaoDaPesquisa, NovaRevisao, NovoItem } from "@/components/gestao-cotacao";
 import { AreaRecolhivel } from "@/components/area-recolhivel";
 import { ImportarPlanilha } from "@/components/importar-planilha";
 import {
@@ -174,6 +174,9 @@ export default async function Pesquisa({
           // da concluída; Duplicar e Arquivar com os mesmos diálogos.
           <div className="flex flex-wrap items-start gap-2" data-testid="acoes-da-pesquisa">
             {EMITIVEIS.has(p.estado) && <NovaRevisao pesquisa={p.id} />}
+            {p.pode_alterar && !IMUTAVEIS.has(p.estado) && (
+              <EditarDados pesquisa={p.id} dataBase={p.data_base} responsavel={p.responsavel} />
+            )}
             <GestaoDaPesquisa pesquisa={p.id} editavel={!IMUTAVEIS.has(p.estado)} />
           </div>
         }

@@ -1549,6 +1549,28 @@
         "title": "CustoSeop",
         "type": "object"
       },
+      "DadosDaPesquisa": {
+        "additionalProperties": false,
+        "description": "Data-base e responsável, os dois juntos: a tela manda o que vê.",
+        "properties": {
+          "data_base": {
+            "format": "date",
+            "title": "Data Base",
+            "type": "string"
+          },
+          "responsavel": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Responsavel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data_base"
+        ],
+        "title": "DadosDaPesquisa",
+        "type": "object"
+      },
       "DadosDaPrefeitura": {
         "additionalProperties": false,
         "properties": {
@@ -11602,6 +11624,65 @@
         "tags": [
           "v1",
           "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/precos/pesquisas/{pesquisa_id}/dados": {
+      "put": {
+        "operationId": "editar_dados_api_v1_precos_pesquisas__pesquisa_id__dados_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pesquisa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pesquisa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DadosDaPesquisa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DadosDaPesquisa"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Só o dono ou o administrador"
+          },
+          "404": {
+            "description": "Inexistente ou fora do seu acesso"
+          },
+          "409": {
+            "description": "Cotação aplicada ou arquivada"
+          },
+          "422": {
+            "description": "Data ausente, inválida ou futura"
+          },
+          "503": {
+            "description": "Histórico indisponível: nada foi alterado"
+          }
+        },
+        "summary": "Editar Dados",
+        "tags": [
+          "v1",
+          "precos"
         ]
       }
     },

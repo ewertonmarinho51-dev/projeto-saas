@@ -266,6 +266,8 @@ SEQUENCIA_EM_ENSAIO = (
     "0068_cotacao_externa.sql",
     # A 0069 depende das funções da 0020 e das colunas da 0028.
     "0069_geracoes_sem_processo.sql",
+    # A 0070 refaz o CHECK de tipo da 0029: vem depois dela.
+    "0070_evento_cabecalho_editado.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

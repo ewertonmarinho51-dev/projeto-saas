@@ -11,6 +11,7 @@ import {
   criarRevisao,
   desfazerRetirada,
   duplicarPesquisa,
+  editarDados,
   editarItem,
   incluirItem,
   manterPreco,
@@ -79,6 +80,59 @@ export function GestaoDaPesquisa({ pesquisa, editavel }: { pesquisa: string; edi
           </>
         }
       />
+    </div>
+  );
+}
+
+/** Data-base e responsável de uma pesquisa já criada. Não muda os preços. */
+export function EditarDados({
+  pesquisa,
+  dataBase,
+  responsavel,
+}: {
+  pesquisa: string;
+  dataBase: string | null;
+  responsavel: string;
+}) {
+  const [aberto, setAberto] = useState(false);
+  const [estado, acao, enviando] = useActionState<EstadoDaGestao, FormData>(async (anterior, form) => {
+    const depois = await editarDados(pesquisa, anterior, form);
+    if (depois.ok) setAberto(false);
+    return depois;
+  }, INICIAL);
+  return (
+    <div className="grid gap-2">
+      <Button variant="secondary" icon="pencil-simple" onClick={() => setAberto(true)}>
+        Editar dados
+      </Button>
+      {!aberto && estado.ok && <Retorno estado={estado} />}
+      <Dialog
+        open={aberto}
+        onClose={() => setAberto(false)}
+        icon="pencil-simple"
+        title="Editar dados da pesquisa"
+        description="Os preços não mudam. A alteração fica no histórico, com quem fez e o valor anterior."
+        footer={
+          <>
+            <Button variant="ghost" onClick={() => setAberto(false)}>
+              Cancelar
+            </Button>
+            <Button type="submit" form="editar-dados" loading={enviando}>
+              Salvar dados
+            </Button>
+          </>
+        }
+      >
+        <form id="editar-dados" action={acao} className="grid gap-4">
+          <Field label="Data-base" htmlFor="editar-data-base" required>
+            <Input id="editar-data-base" name="data_base" type="date" required defaultValue={dataBase?.slice(0, 10) ?? ""} />
+          </Field>
+          <Field label="Responsável" htmlFor="editar-responsavel" optional>
+            <Input id="editar-responsavel" name="responsavel" maxLength={200} defaultValue={responsavel} />
+          </Field>
+          {estado.erro && <Retorno estado={estado} />}
+        </form>
+      </Dialog>
     </div>
   );
 }
