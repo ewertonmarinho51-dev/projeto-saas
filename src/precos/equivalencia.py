@@ -34,7 +34,7 @@ from decimal import Decimal, InvalidOperation
 from . import atributos_tecnicos as tecnicos
 from . import nome_do_produto
 
-VERSAO = "2026-12-27.equivalencia.11"
+VERSAO = "2026-12-28.equivalencia.12"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -110,7 +110,7 @@ _PERSONALIZADO = re.compile(
 _CIMENTO_CP = re.compile(r"(?<![A-Z])CP\s*-?\s*(III|II|IV|V|I)\s*-?\s*([EFZ])?"
                          r"\s*-?\s*(25|32|40)?(?![A-Z0-9])")
 # Fita: largura e comprimento ("25 MM X 50 M", "48X50"), com folga de medida.
-_FITA_MEDIDA = re.compile(r"(?<![\d,.])(\d{2})\s*(?:MM)?\s*X\s*(\d{2,3})(?:\s*M(?:TS|ETROS)?)?(?![\dX])")
+_FITA_MEDIDA = re.compile(r"(?<![\d,.])(\d{2})\s*(?:MM)?\s*X\s*(\d{2,3}(?:\s*M(?:TS|ETROS)?)?(?![\dX])|\d\s*M(?:TS|ETROS?)?(?![A-Z\d]))")
 # Cor declarada. Só DIVERGÊNCIA conta: a fonte que não diz a cor não perde
 # a elegibilidade por isso (o catálogo omite a cor em muita descrição).
 _CORES = {"BRANC": "branco", "PRET": "preto", "AZUL": "azul", "VERMELH": "vermelho",
@@ -120,7 +120,7 @@ _SORTIDAS = re.compile(r"(?<![A-Z])(SORTID|VARIAD|DIVERSAS CORES|CORES DIVERSAS|
 # dimensões que NÃO exigem prova na fonte — só a divergência declarada vale
 _SO_DIVERGENCIA = frozenset({"cor", "isolamento"}) | tecnicos.SO_DIVERGENCIA
 # dimensões que valem também AO CONTRÁRIO: a fonte tem, o item não pediu
-_REVERSAS = frozenset({"conjunto"})
+_REVERSAS = frozenset({"conjunto"}) | tecnicos.REVERSAS
 # folga relativa na comparação (medida nominal: fita "24 X 50" é a de 25 mm)
 _FOLGA = {"largura": Decimal("0.05"), "comprimento": Decimal("0.1"), **tecnicos.FOLGA}
 # Produto definido pelo QUALIFICADOR: "água sanitária" não é "água de coco".
@@ -426,9 +426,16 @@ def atributos(*textos) -> dict[str, frozenset]:
             if re.search(r"CIMENTO\s+(?:PORTLAND\s+)?BRANCO", limpo):
                 saida.setdefault("cimento_tipo", set()).add("branco")
         if "FITA" in limpo:
-            for largura, comprimento in _FITA_MEDIDA.findall(limpo):
+            pares = _FITA_MEDIDA.findall(limpo)
+            for largura, comprimento in pares:
                 saida.setdefault("largura", set()).add(Decimal(largura))
-                saida.setdefault("comprimento", set()).add(Decimal(comprimento))
+                saida.setdefault("comprimento", set()).add(
+                    Decimal(re.match(r"\d+", comprimento).group(0)))
+            if not pares:
+                for lado, valor in zip(("largura", "comprimento"),
+                                       tecnicos.medidas_da_fita(limpo)):
+                    if valor is not None:
+                        saida.setdefault(lado, set()).add(valor)
         if not _SORTIDAS.search(limpo):
             for palavra in re.findall(r"[A-Z]+", limpo):
                 for raiz, cor in _CORES.items():
