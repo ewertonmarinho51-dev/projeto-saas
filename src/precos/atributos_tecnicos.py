@@ -186,6 +186,9 @@ _MICRAS = re.compile(r"(?<![\d.,])(\d{2,4})\s*(?:MICRAS?|MICRONS?|MICROMETROS?)(
 _ESPESSURA_DA_LONA = re.compile(
     r"(?:ESPESSURA|(?<![A-Z])E\s*=)\s*:?\s*(?:DE\s+)?(\d{1,4}(?:[.,]\d{1,3})?)(?![\d.,]\d)"
     r"\s*(?:MM)?(?![A-Z])")
+_FILME_EM_MM = re.compile(r"(?<![\d.,])(0[.,]\d{1,3})\s*MM(?![A-Z0-9])")   # "LONA PRETA 0,15 MM"
+
+
 # Valor pedido que a fonte tem de COMPROVAR, ainda que a dimensão só conte na
 # divergência. Joelho "soldável" que não diz a rede é, na prática, o de água:
 # sem a prova, o de 40 mm para esgoto saía por R$ 21 em vez de R$ 2.
@@ -194,6 +197,7 @@ EXIGEM_PROVA = frozenset({SO_MODULO, "esgoto"})
 
 def _micragem(limpo: str) -> set[Decimal]:
     achadas = {_dec(n) for n in _MICRAS.findall(limpo)}
+    achadas |= {(v * 1000).normalize() for n in _FILME_EM_MM.findall(limpo) if (v := _dec(n))}
     for texto in _ESPESSURA_DA_LONA.findall(limpo):
         valor = _dec(texto)
         if valor and valor <= 5:        # só pode ser milímetro

@@ -60,6 +60,9 @@ def _classe(item, fonte):
            "1 CONDUTOR NEUTRO",
      "condutores 4 condutor"),
     (CABO, "CABO DE COBRE MULTIPLEX 16 MM2, ISOLADO, 750 V", "condutores 2 ou mais"),
+    (CABO, "CABO DE COBRE MULTIPLEX, 1 CONDUTOR NEUTRO, 16 MM2, ISOLADO, 750 V",
+     "condutores 2 ou mais"),
+    (LONA_150, "LONA PLASTICA PRETA 0,20 MM", "espessura 200 micra"),
     (LONA_150, "Lona Plástica espessura: 0,20, largura: 4, cor: preta, aplicação: proteção "
                "pisos e outros materiais em reformas.", "espessura 200 micra"),
     (LONA_150, "Lona plástica preta, 75 micras, com 6m de largura x 100 metros de comprimento",
@@ -101,6 +104,9 @@ def test_a_troca_de_produto_nao_vira_preco(item, fonte, motivo):
     (CABO, "CABO DE COBRE, ISOLACAO EM PVC ANTICHAMA, 1 CONDUTOR, CLASSE 1 KV, 450/750 V, "
            "16 MM2"),
     (LONA_150, "LONA PLASTICA PESADA PRETA, E = 150 MICRA - 4X1 MT"),
+    (LONA_150, "LONA PLASTICA PRETA 0,15 MM"),
+    ("CABO DE COBRE QUADRIPLEX 4 CONDUTORES 16 MM2 750 V",
+     "CABO DE COBRE MULTIPLEX 4 CONDUTORES 16 MM2 750 V"),
     (LONA_200, "Lona Plástica espessura: 0,20, largura: 4, cor: preta, aplicação: proteção "
                "pisos"),
     (LONA_200, "Lona Plástica espessura: 200, largura: 8, comprimento: 50, cor: preta e branca"),

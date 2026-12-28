@@ -501,7 +501,8 @@ def atributos(*textos) -> dict[str, frozenset]:
             # o nome do cabo prevalece: "1 neutro", "1 x 16 mm²" são a composição
             condutores = ({n for nome, n in _MULTIPLEX
                            if re.search(rf"(?<![A-Z]){nome}(?:[IU]PLEX)?(?![A-Z])", limpo)}
-                          or ({"2 ou mais"} if "MULTIPLEX" in limpo else condutores))
+                          or (condutores - {"1"} or {"2 ou mais"}
+                              if "MULTIPLEX" in limpo else condutores))
             for n in condutores:
                 saida.setdefault("condutores", set()).add(f"{n} condutor(es)")
             if _CABO_NU.search(limpo):
