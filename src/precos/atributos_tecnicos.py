@@ -91,15 +91,49 @@ _DISJUNTORES = re.compile(r"(?<![\d.,])(\d{1,2})\s*DISJUNTORES"
                           r"|QUANTIDADE\s+(?:DE\s+)?(?:DISJUNTORES|CIRCUITOS)\s*:?\s*(\d{1,2})(?!\d)")
 _PREGO = re.compile(r"(?<![\d.,/])(\d{2})\s*X\s*(\d{2})(?![\d])")
 
+# --- fita: largura e comprimento fora do "19 MM X 20 M" ------------------------
+_FITA_LARGURA = re.compile(
+    r"LARGURA(?:\s+(?:NOMINAL|DA FITA|MINIMA))?\s*[:-]?\s*(?:CERCA\s+)?(?:DE\s+)?(\d{1,3}(?:[.,]\d{1,2})?)(?!\d)\s*(MM|CM|M(?![A-Z]))?"
+    r"|(?<![\d.,])(\d{1,3}(?:[.,]\d{1,2})?)\s*(MM|CM)\s*(?:DE\s+)?LARGURA")
+_FITA_COMPRIMENTO = re.compile(
+    r"COMPRIMENTO(?:\s+(?:NOMINAL|DO ROLO|DA FITA|MINIMO))?\s*[:-]?\s*(?:DE\s+)?(\d{1,3}(?:[.,]\d{1,2})?)(?!\d)\s*(MM|CM|M(?![A-Z])|MTS?|METROS?)?"
+    r"|(?<![\d.,])(\d{1,3}(?:[.,]\d{1,2})?)\s*(CM|METROS?|MTS?|M)\s*(?:DE\s+)?COMPRIMENTO")
+
+# --- porta: medida do vão e portal ---------------------------------------------
+_PORTA = re.compile(r"^\W*(?:\d+\W+)?(?:KIT\s+(?:DE\s+)?)?PORTAS?(?![A-Z])")
+_N_PORTA = r"(\d{1,4}(?:[.,]\d{1,2})?)\s*(MM|CM|METROS?|MTS?|M)?(?![A-WYZ\d])"
+_LADO = r"\s*(?:\(?(?:DE\s+)?(?:ALTURA|ALT|LARGURA|LARG|A|L)\)?\.?)?\s*"
+_PORTA_PAR = re.compile(rf"(?<![\d.,]){_N_PORTA}{_LADO}X\s*{_N_PORTA}")
+_PORTA_CAMPO = {lado: re.compile(rf"{lado}\s*:?\s*(?:DE\s+)?{_N_PORTA}")
+                for lado in ("ALTURA", "LARGURA")}
+_PECA_DO_PORTAL = r"(?:PORTAL|PORTAIS|BATENTES?|MARCOS?|CAIXILHOS?|CAIXONETES?|ADUELAS?|FORRAMENTOS?)(?![A-Z])"
+_COM_PORTAL = re.compile(rf"(?<![A-Z]){_PECA_DO_PORTAL}|(?<![A-Z])PORTA PRONTA(?![A-Z])")
+_SEM_PORTAL = re.compile(
+    rf"(?<![A-Z])(?:SEM|EXCLUSIVE|EXCETO)\s+(?:O\s+|OS\s+)?{_PECA_DO_PORTAL}"
+    rf"|(?<![A-Z])NAO\s+(?:INCLUI|INCLUSO|ACOMPANHA)\s+(?:O\s+|OS\s+)?{_PECA_DO_PORTAL}")
+
+# --- tinta: base e uso viário --------------------------------------------------
+_TINTA = re.compile(r"(?<![A-Z])(TINTAS?|ESMALTES?|VERNIZ|VERNIZES|PRIMER)(?![A-Z])")
+_BASE_AGUA = re.compile(
+    r"BASE\s*(?:DE\s+)?:?\s*AGUA(?![A-Z])|(?:EMULSIONAD|DISPERS)[AO]S?\s+EM\s+(?:MEIO\s+)?(?:AGUA|AQUOSO)"
+    r"|DISPERSAO\s+AQUOSA|(?:DILUIVEL|DILUICAO|SOLUVEL)\s+(?:EM|COM)\s+AGUA")
+_BASE_SOLVENTE = re.compile(r"BASE\s*(?:DE\s+)?:?\s*SOLVENTE|ESTIRENAD")
+_USO_VIARIO = re.compile(
+    r"(?:SINALIZACAO|DEMARCACAO)\s+(?:HORIZONTAL|VIARIA|RODOVIARIA|SINALIZACAO|DE\s+(?:TRANSITO|RODOVIAS?|VIAS?|TRAFEGO))")
+
 # diâmetro soldável com rosca em polegada: `25 MM X 3/4"`
 _MM_POR_FRACAO = re.compile(r"(?<![\d.,/])(\d{2,3})\s*(?:MM)?\s*X\s*(?:\d\s*[.\s]\s*)?\d/\d{1,2}")
 
 NOME = {"angulo": "ângulo", "corrente": "corrente", "corrente_surto": "corrente de surto",
         "polos": "polos", "composicao": "composição", "montagem": "montagem",
         "instalacao": "instalação", "potencia_motor": "potência do motor",
-        "disjuntores": "capacidade do quadro", "prego": "bitola do prego"}
+        "disjuntores": "capacidade do quadro", "prego": "bitola do prego",
+        "medida_porta": "medida da porta", "portal": "portal",
+        "base_tinta": "base da tinta", "uso_tinta": "uso da tinta"}
 # só a divergência declarada pesa: a fonte costuma omitir
-SO_DIVERGENCIA = frozenset({"montagem", "instalacao"})
+SO_DIVERGENCIA = frozenset({"montagem", "instalacao", "base_tinta"})
+# a fonte tem, o item não pediu: tinta de demarcação viária não é a de parede
+REVERSAS = frozenset({"uso_tinta"})
 # …menos o pedido expresso de "apenas o módulo": a fonte que se cala costuma
 # ser a peça completa, e aí falta a prova
 SO_MODULO = "só o módulo"
@@ -164,6 +198,53 @@ def _composicoes(limpo: str) -> set[str]:
             for c in cadeias if sum(c.values()) == maior}
 
 
+def medidas_da_fita(limpo: str) -> tuple[Decimal | None, Decimal | None]:
+    """(largura em mm, comprimento em m) escritos por extenso ou em campos:
+    "18 mm de largura por 20 metros de comprimento", "Largura Nominal:12 MM"."""
+    def _um(padrao, fatores):
+        m = padrao.search(limpo)
+        if not m:
+            return None
+        valor = _dec(m.group(1) or m.group(3))
+        unidade = (m.group(2) or m.group(4) or "")
+        return (valor * fatores.get(unidade[:2] if unidade in ("MM", "CM") else unidade[:1],
+                                    Decimal(1))).normalize() if valor else None
+
+    return (_um(_FITA_LARGURA, {"CM": Decimal(10), "M": Decimal(1000)}),
+            _um(_FITA_COMPRIMENTO, {"MM": Decimal("0.001"), "CM": Decimal("0.01")}))
+
+
+def _em_cm(numero: str, unidade: str) -> int | None:
+    """Lado da porta em centímetros. Sem unidade, a escala sai do tamanho:
+    2,10 é metro, 210 é centímetro e 2100 é milímetro."""
+    valor = _dec(numero)
+    if valor is None:
+        return None
+    if not unidade:
+        unidade = "M" if valor < 10 else "CM" if valor < 400 else "MM"
+    fator = {"MM": Decimal("0.1"), "CM": Decimal(1)}.get(unidade, Decimal(100))
+    centimetros = round(valor * fator)
+    return centimetros if 40 <= centimetros <= 500 else None
+
+
+def _medida_da_porta(limpo: str) -> str | None:
+    """O vão ("70 × 210 cm"). O campo repetido vale pelo ÚLTIMO: o catálogo
+    abre com o padrão e o comprador escreve depois a medida que comprou."""
+    lados = []
+    for padrao in _PORTA_CAMPO.values():
+        lidos = [cm for n, u in padrao.findall(limpo) if (cm := _em_cm(n, u))]
+        lados.append(lidos[-1] if lidos else None)
+    if None in lados:
+        for a, ua, b, ub in _PORTA_PAR.findall(limpo):
+            par = [_em_cm(a, ua), _em_cm(b, ub)]
+            if None not in par:
+                lados = par
+                break
+    if None in lados:
+        return None
+    return f"{min(lados)} × {max(lados)} cm"
+
+
 def ler(limpo: str) -> dict[str, set]:
     """Dimensão → valores. `limpo` já vem em maiúsculas e sem acento."""
     limpo = limpo.replace("*", "")
@@ -199,6 +280,19 @@ def ler(limpo: str) -> dict[str, set]:
         saida["instalacao"] = {i.lower() for i in _INSTALACAO.findall(limpo)}
     if "PREGO" in limpo:
         saida["prego"] = {f"{a} × {b}" for a, b in _PREGO.findall(limpo)}
+    if _PORTA.search(limpo):
+        medida = _medida_da_porta(limpo)
+        saida["medida_porta"] = {medida} if medida else set()
+        if _SEM_PORTAL.search(limpo):
+            saida["portal"] = {"não incluso"}
+        elif _COM_PORTAL.search(limpo):
+            saida["portal"] = {"incluso"}
+    if _TINTA.search(limpo):
+        saida["base_tinta"] = {nome for nome, padrao in
+                               (("água", _BASE_AGUA), ("solvente", _BASE_SOLVENTE))
+                               if padrao.search(limpo)}
+        if _USO_VIARIO.search(limpo):
+            saida["uso_tinta"] = {"sinalização viária"}
     potencias = set()
     for m in _MOTOR.finditer(limpo):
         antes = limpo[max(0, m.start() - 25):m.start()]

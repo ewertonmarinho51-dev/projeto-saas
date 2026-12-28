@@ -584,6 +584,7 @@ class ResultadoPesquisa:
     unicas: int = 0
     elegiveis: int = 0
     novas: int = 0
+    reaproveitadas: int = 0       # já gravadas, relidas da fonte (`gravadas`)
     preservadas: int = 0
     consideradas: int = 0
     desfechos: dict = field(default_factory=dict)
@@ -977,6 +978,31 @@ def _ao_buscar(item_id: str, atual: EstadoItem) -> None:
         repo.mover_item(item_id, EstadoItem.BUSCANDO, atual, erro="")
 
 
+def _releitura_das_gravadas(item_id: str):
+    """O `gravadas` de `busca.coletar`: lê as linhas do item e o índice UMA
+    vez, e refaz as referências a cada fase da expansão."""
+    from . import gravadas
+    from .fontes import com_memoria
+
+    linhas = com_memoria(repo.listar_referencias)
+    ler_indice = com_memoria(repo.resultados_do_indice_pncp)
+
+    def reler(consulta, fontes, ocorrencias):
+        return gravadas.reler(linhas(item_id), consulta, fontes, ler_indice,
+                              ocorrencias)
+
+    return reler
+
+
+def _amostra_fragil(valores: list[Decimal], teto: int) -> bool:
+    """Alcança o mínimo legal, mas não dá uma cesta: menos comparáveis que o
+    teto, ou nenhum grupo de preços vizinhos abaixo do limite do CV."""
+    minimo = estatistica.MINIMO_COERENTE
+    return len(valores) < teto or not any(
+        estatistica.cv_abaixo_do_limite(valores[i:i + minimo])
+        for i in range(len(valores) - minimo + 1))
+
+
 def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
                    modo: str = "manual", filtros: dict | None = None,
                    termo: str = "", fontes=None, motor_semantico=None,
@@ -1055,23 +1081,37 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if modo == "automatico":
         politica_triagem = (triagem if triagem is not None
                             else politica_saneamento())
+    # O que o item já tem gravado concorre junto com o que a busca trouxer
+    # (`gravadas`): sem isto, a referência boa que a busca de hoje não devolve
+    # saía da cesta e o item perdia o preço (28/12/2026). "Apenas o meu termo"
+    # é pedido expresso do servidor: aí vale só a busca.
+    ja_gravadas = None
+    if politica is not None and not filtros_efetivos.get("literal"):
+        ja_gravadas = _releitura_das_gravadas(item_id)
     coleta = busca.coletar(item, fontes, filtros=filtros_efetivos,
-                           termos=termos, politica=politica)
+                           termos=termos, politica=politica, gravadas=ja_gravadas)
     piso_auto = estatistica.PISO_COMPARABILIDADE
-    plano.registrar_rendimento(coleta.elegiveis(piso_auto), coleta.unicas)
+    plano.registrar_rendimento(coleta.elegiveis_da_busca(piso_auto), coleta.unicas)
     # Amostra curta: a próxima fase, com TODOS os termos até ali. Fica a
     # coleta que rendeu mais elegíveis; falha técnica numa fase extra não
-    # apaga o que a anterior trouxe.
-    while not coleta.erro and coleta.elegiveis(piso_auto) < perfil.minimo_referencias:
-        proximos = plano.proxima_fase()
+    # apaga o que a anterior trouxe. A amostra que alcança o mínimo mas não
+    # sustenta uma cesta também amplia, só com as variantes locais (sem IA).
+    while not coleta.erro:
+        curta = coleta.elegiveis_da_busca(piso_auto) < perfil.minimo_referencias
+        if not curta and not (politica is not None
+                              and _amostra_fragil(coleta.valores_elegiveis(piso_auto),
+                                                  politica.teto)):
+            break
+        proximos = plano.proxima_fase(ia=curta)
         if proximos is None:
             break
         ampliada = busca.coletar(item, fontes, filtros=filtros_efetivos,
-                                 termos=proximos, politica=politica)
-        plano.registrar_rendimento(ampliada.elegiveis(piso_auto), ampliada.unicas)
+                                 termos=proximos, politica=politica,
+                                 gravadas=ja_gravadas)
+        plano.registrar_rendimento(ampliada.elegiveis_da_busca(piso_auto), ampliada.unicas)
         if ampliada.erro:
             break
-        if ampliada.elegiveis(piso_auto) >= coleta.elegiveis(piso_auto):
+        if ampliada.elegiveis_da_busca(piso_auto) >= coleta.elegiveis_da_busca(piso_auto):
             coleta, termos = ampliada, proximos
     # A cotação pode ter sido arquivada ENQUANTO as fontes respondiam: nada
     # do que veio é gravado (contrato FL06). O item, que já estava buscando,
@@ -1085,7 +1125,7 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         raise
     resultado = ResultadoPesquisa(
         item_id=item_id, modo=modo, diagnostico="", brutas=coleta.brutas,
-        unicas=coleta.unicas,
+        unicas=coleta.unicas, reaproveitadas=len(coleta.reaproveitadas),
         elegiveis=coleta.elegiveis(estatistica.PISO_COMPARABILIDADE),
         desfechos=dict(coleta.desfechos), ocorrencias=list(coleta.ocorrencias),
         tempos_s=dict(coleta.tempos_s), coleta_s=round(coleta.duracao_s, 3),
@@ -1468,6 +1508,7 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                  "brutas": resultado.brutas, "unicas": resultado.unicas,
                  "elegiveis": resultado.elegiveis, "novas": resultado.novas,
                  "preservadas": resultado.preservadas,
+                 "reaproveitadas": resultado.reaproveitadas,
                  "consideradas": resultado.consideradas,
                  "politica": resultado.politica,
                  "nao_gravadas": resultado.nao_gravadas,
