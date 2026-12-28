@@ -109,6 +109,10 @@ def oferecido(descricao_item, descricao_fonte) -> bool:
     item, fonte = _norm(descricao_item), _norm(descricao_fonte)
     a_venda = _CITADO.sub(" ; ", _INDICACAO.sub(" ; ", fonte))
     palavras = _palavras(a_venda)
+    # a tinta que cita a massa como superfície ("em reboco, repintura e massa")
+    # virou preço de massa acrílica (28/12/2026)
+    if {procurado, *_palavras(_ABERTURA.sub("", fonte))[:1]} == {"MASSA", "TINTA"}:
+        return False
     # "BLOQUETE/PISO INTERTRAVADO": os dois nomes valem
     inicio = re.match(r"\W*([A-Z]+(?:\s*/\s*[A-Z]+)+)", item)
     nomes = _palavras(inicio.group(1)) if inicio else [procurado]
