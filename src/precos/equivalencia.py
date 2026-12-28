@@ -34,7 +34,7 @@ from decimal import Decimal, InvalidOperation
 from . import atributos_tecnicos as tecnicos
 from . import nome_do_produto
 
-VERSAO = "2026-12-28.equivalencia.12"
+VERSAO = "2026-12-28.equivalencia.13"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -211,6 +211,9 @@ _CONDUTORES = re.compile(
     r"|QUANTIDADE\s+(?:DE\s+)?CONDUTORES\s*:?\s*(\d)"
     r"|(?<![\d,.])(\d)\s*X\s*\d{1,3}(?:[.,]\d+)?\s*MM2")
 _UNIPOLAR = re.compile(r"(?<![A-Z])(UNIPOLAR|1 CONDUTOR|SINGELO)(?![A-Z])")
+# cabo de ligação aérea: "MULTIPLEX QUADRIPLEX 3 FASES X 1 NEUTRO 16 MM²" não é
+# o cabo de um condutor de 16 mm² (28/12/2026)
+_MULTIPLEX = (("QUADR", "4"), ("TRIPLEX", "3"), ("DUPLEX", "2"))
 _CABO_NU = re.compile(r"(?<![A-Z])(NU|NUS)(?![A-Z])")
 _ISOLADO = re.compile(r"(?<![A-Z])(ISOLAC|ISOLAD|ANTICHAMA|ANTI-CHAMA|BWF|PVC)")
 _LARGURA_CADEADO = re.compile(
@@ -495,6 +498,10 @@ def atributos(*textos) -> dict[str, frozenset]:
                     condutores.add(n)
             if _UNIPOLAR.search(limpo):
                 condutores.add("1")
+            # o nome do cabo prevalece: "1 neutro", "1 x 16 mm²" são a composição
+            condutores = ({n for nome, n in _MULTIPLEX
+                           if re.search(rf"(?<![A-Z]){nome}(?:[IU]PLEX)?(?![A-Z])", limpo)}
+                          or ({"2 ou mais"} if "MULTIPLEX" in limpo else condutores))
             for n in condutores:
                 saida.setdefault("condutores", set()).add(f"{n} condutor(es)")
             if _CABO_NU.search(limpo):
@@ -595,7 +602,7 @@ def _um(dimensao: str, valor) -> str:
                "percentual": "%", "folhas": " folhas", "doses": " un",
                "polegadas": "\"", "secao": " mm²", "largura": " mm",
                "comprimento": " m", "corrente_surto": " kA",
-               "potencia_motor": " HP/CV"
+               "potencia_motor": " HP/CV", "micragem": " micra"
                }.get(dimensao, "")
     return f"{_texto(valor)}{unidade}"
 
@@ -759,7 +766,7 @@ def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
             continue
         if dimensao in _SO_DIVERGENCIA:
             if achados is None:
-                if tecnicos.SO_MODULO in valores:
+                if valores & tecnicos.EXIGEM_PROVA:
                     faltam.append(f"{nome} {_exibir(dimensao, valores)}")
                 continue                       # a fonte não diz: não pesa
             if valores & achados:

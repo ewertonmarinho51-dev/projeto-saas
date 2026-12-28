@@ -125,13 +125,16 @@ _USO_VIARIO = re.compile(
 _MM_POR_FRACAO = re.compile(r"(?<![\d.,/])(\d{2,3})\s*(?:MM)?\s*X\s*(?:\d\s*[.\s]\s*)?\d/\d{1,2}")
 
 NOME = {"angulo": "ângulo", "corrente": "corrente", "corrente_surto": "corrente de surto",
+        "rede": "rede", "ponta": "encaixe", "flexibilidade": "condutor",
+        "micragem": "espessura",
         "polos": "polos", "composicao": "composição", "montagem": "montagem",
         "instalacao": "instalação", "potencia_motor": "potência do motor",
         "disjuntores": "capacidade do quadro", "prego": "bitola do prego",
         "medida_porta": "medida da porta", "portal": "portal",
         "base_tinta": "base da tinta", "uso_tinta": "uso da tinta"}
 # só a divergência declarada pesa: a fonte costuma omitir
-SO_DIVERGENCIA = frozenset({"montagem", "instalacao", "base_tinta"})
+SO_DIVERGENCIA = frozenset({"montagem", "instalacao", "base_tinta",
+                            "rede", "ponta", "flexibilidade"})
 # a fonte tem, o item não pediu: tinta de demarcação viária não é a de parede
 REVERSAS = frozenset({"uso_tinta"})
 # …menos o pedido expresso de "apenas o módulo": a fonte que se cala costuma
@@ -146,6 +149,58 @@ def _dec(texto: str) -> Decimal | None:
     except InvalidOperation:
         return None
     return valor.normalize() if valor > 0 else None
+
+
+# --- trocas de produto achadas nas cestas (28/12/2026) -----------------------
+# Conexão de esgoto × de água: o joelho de 75 mm de água fria custa dez vezes o
+# de esgoto, e sozinho puxou a mediana do item. Marrom é a linha soldável de
+# água, ainda que o catálogo diga "para rede hidráulica e esgoto".
+_CONEXAO_PVC = re.compile(
+    r"(?<![A-Z])(?:JOELHOS?|COTOVELOS?|CURVAS?|LUVAS?|CAPS?|TAMPAO|TAMPOES|BUCHAS?|"
+    r"TES?|TUBOS?|JUNC(?:AO|OES)|REDUC(?:AO|OES)|CONEX(?:AO|OES)|ADAPTADOR(?:ES)?)(?![A-Z])")
+# luva de couro marrom e tubo coletor de amostra não são da rede hidráulica
+_HIDRAULICO = re.compile(r"(?<![A-Z])(?:PVC|SOLDAVE|ROSCAVE|HIDRAULIC|ESGOTO|ESG(?![A-Z])|DEFOFO|"
+                         r"AGUA FRIA)")
+_REDE_ESGOTO = re.compile(
+    r"(?<![A-Z])(?:ESGOTOS?|ESG|SERIE (?:R|NORMAL)|OCRE|COLETOR(?:A|ES|AS)?|"
+    r"AGUAS? PLUVIA(?:L|IS))(?![A-Z])|(?<!\d)(?:5688|7362|10569)(?!\d)")
+_REDE_AGUA = re.compile(
+    r"(?<![A-Z])AGUA\s+(?:FRIA|QUENTE|POTAVEL)|HIDRAULICA E ESGOTO|DEFOFO|(?<!\d)5648(?!\d)|"
+    r"(?<![A-Z])(?:REDES?|PRUMADAS?|PRUMAS?|RAMA(?:L|IS)|DISTRIBUICAO|CONDUCAO)"
+    r"\s+(?:PREDIA(?:L|IS)\s+)?(?:DE\s+)?AGUA(?!S?\s+PLUVIA)(?![A-Z])|"
+    r"APLICACAO\s*:?\s*AGUA(?![A-Z])")
+_MARROM = re.compile(r"(?<![A-Z])MARROM(?![A-Z])")
+# as pontas da conexão: ponta e bolsa (PB) × duas bolsas (BB)
+_PONTA_E_BOLSA = re.compile(r"(?<![A-Z])(?:PB|PONTA\s*(?:E|X|/|-)?\s*BOLSA)(?![A-Z])")
+_DUAS_BOLSAS = re.compile(r"(?<![A-Z])(?:BB|BOLSA\s*(?:E|X|/|-)\s*BOLSA)(?![A-Z])")
+# condutor flexível (classes 4 a 6 da NBR NM 280) × rígido (1 e 2)
+_CONDUTOR = re.compile(r"(?<![A-Z])(?:CABOS?|FIOS?)(?![A-Z])")
+_FLEXIVEL = re.compile(r"(?<![A-Z])FLEXIVE(?:L|IS)(?![A-Z])|"
+                       r"(?<![A-Z])CLASSE\s*:?\s*[456](?!\d|[.,]\d|\s*KV)")
+_RIGIDO = re.compile(r"(?<![A-Z])RIGID[OA]S?(?![A-Z])|"
+                     r"(?<![A-Z])CLASSE\s*:?\s*[12](?!\d|[.,]\d|\s*KV)")
+# espessura do filme da lona, em micra: "150 MICRA", "0,20 mm" e o campo do
+# catálogo sem unidade ("espessura: 200", "espessura: 0,20")
+_LONA = re.compile(r"(?<![A-Z])LONAS?(?![A-Z])")
+_MICRAS = re.compile(r"(?<![\d.,])(\d{2,4})\s*(?:MICRAS?|MICRONS?|MICROMETROS?)(?![A-Z])")
+_ESPESSURA_DA_LONA = re.compile(
+    r"(?:ESPESSURA|(?<![A-Z])E\s*=)\s*:?\s*(?:DE\s+)?(\d{1,4}(?:[.,]\d{1,3})?)(?![\d.,]\d)"
+    r"\s*(?:MM)?(?![A-Z])")
+# Valor pedido que a fonte tem de COMPROVAR, ainda que a dimensão só conte na
+# divergência. Joelho "soldável" que não diz a rede é, na prática, o de água:
+# sem a prova, o de 40 mm para esgoto saía por R$ 21 em vez de R$ 2.
+EXIGEM_PROVA = frozenset({SO_MODULO, "esgoto"})
+
+
+def _micragem(limpo: str) -> set[Decimal]:
+    achadas = {_dec(n) for n in _MICRAS.findall(limpo)}
+    for texto in _ESPESSURA_DA_LONA.findall(limpo):
+        valor = _dec(texto)
+        if valor and valor <= 5:        # só pode ser milímetro
+            achadas.add((valor * 1000).normalize())
+        elif valor and valor >= 20:     # entre os dois, a unidade é incerta
+            achadas.add(valor)
+    return {v for v in achadas if v}
 
 
 def _correntes(limpo: str) -> set[tuple[Decimal, Decimal]]:
@@ -278,6 +333,22 @@ def ler(limpo: str) -> dict[str, set]:
         saida["disjuntores"] = {f"{int(a or b)} disjuntores"
                                 for a, b in _DISJUNTORES.findall(limpo)}
         saida["instalacao"] = {i.lower() for i in _INSTALACAO.findall(limpo)}
+    if _CONEXAO_PVC.search(limpo) and _HIDRAULICO.search(limpo):
+        if _MARROM.search(limpo):
+            saida["rede"] = {"água"}
+        else:
+            saida["rede"] = {rede for rede, padrao in
+                             (("água", _REDE_AGUA), ("esgoto", _REDE_ESGOTO))
+                             if padrao.search(limpo)}
+        saida["ponta"] = {ponta for ponta, padrao in
+                          (("ponta e bolsa", _PONTA_E_BOLSA), ("duas bolsas", _DUAS_BOLSAS))
+                          if padrao.search(limpo)}
+    if _CONDUTOR.search(limpo):
+        saida["flexibilidade"] = {tipo for tipo, padrao in
+                                  (("flexível", _FLEXIVEL), ("rígido", _RIGIDO))
+                                  if padrao.search(limpo)}
+    if _LONA.search(limpo):
+        saida["micragem"] = _micragem(limpo)
     if "PREGO" in limpo:
         saida["prego"] = {f"{a} × {b}" for a, b in _PREGO.findall(limpo)}
     if _PORTA.search(limpo):
