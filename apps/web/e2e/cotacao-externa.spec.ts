@@ -97,7 +97,7 @@ test("convite → resposta sem conta → conferência → aceite; outro municíp
   const analise = page.url();
   const anexo = (await page.getByRole("link", { name: "Baixar PDF original" }).getAttribute("href")) ?? "";
   expect((await page.request.get(anexo)).headers()["content-type"]).toBe("application/pdf");
-  await expect(page.getByText("R$ 2,40")).toBeVisible();
+  await expect(page.getByText("R$ 2,40").first()).toBeVisible();
   // Receber não é verificar: sem conferência, nada se aceita.
   await expect(page.getByRole("button", { name: /^Aceitar item/ })).toBeDisabled();
   await expect(page.getByRole("button", { name: /^Recusar item/ })).toBeEnabled();
@@ -118,12 +118,12 @@ test("convite → resposta sem conta → conferência → aceite; outro municíp
   await page.getByLabel("Os preços da tela são os do PDF").check();
   await page.getByLabel("Li os avisos de cada item").check();
   await page.getByRole("button", { name: "Registrar conferência" }).click();
-  await expect(page.getByText("Proposta conferida")).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Proposta conferida" })).toBeVisible();
   await expect(page.getByText("Assinatura não verificada pelo sistema")).toBeVisible();
   await page.getByRole("button", { name: /^Aceitar item/ }).click();
   // Sem observação: a justificativa não é obrigatória.
   await page.getByRole("dialog").getByRole("button", { name: "Aceitar", exact: true }).click();
-  await expect(page.getByText("Aceito na cesta")).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByRole("table").getByText("Aceito na cesta")).toBeVisible({ timeout: 30_000 });
 });
 
 test("endereço sem convite não diz por quê", async ({ page }) => {

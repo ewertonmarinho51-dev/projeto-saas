@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
+import { Button } from "../design-system/components/actions/Button";
 import { ASSINATURA, consultaDasCotacoes, enderecoDasCotacoes, lerFiltrosDeCotacoes } from "../components/cotacoes-url";
 import { IndicadoresDeProcessos } from "../components/indicadores-processos";
 import { consultaDaApi, endereco, filtrosAtivos, lerFiltros, paginaAnterior, proximaPagina, semFiltros, temFiltro } from "../components/processos-url";
@@ -55,6 +56,13 @@ describe("processos: o estado mora na URL", () => {
     expect(links[0]).toContain("situacao=andamento");
     expect([...html.matchAll(/gc-kpi__value">(\d+)/g)].map((m) => m[1])).toEqual(["7", "4", "2", "2"]);
   });
+});
+
+it("botão que é link mantém o nome acessível", () => {
+  for (const reloadDocument of [false, true]) {
+    const html = renderToStaticMarkup(createElement(Button, { href: "/x", reloadDocument, "aria-label": "Analisar Fornecedor A" }, "Analisar"));
+    expect(html).toContain('aria-label="Analisar Fornecedor A"');
+  }
 });
 
 describe("cotações: filtros na URL", () => {
