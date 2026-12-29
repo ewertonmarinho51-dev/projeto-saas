@@ -28,13 +28,22 @@ export const SEM_DADOS: DadosDaEmpresa = {
 };
 type Guarda = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
+/** Só de tocar em `localStorage`, o navegador que o bloqueia lança. */
+export function armazenamento(): Guarda | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
 const chaveDo = (p: Pedido) => `govconect-cotacao:${p.fornecedor}:${p.expira_em}:${p.itens[0]?.id ?? ""}`;
 const texto = (v: unknown, maximo: number) => (typeof v === "string" ? v.slice(0, maximo) : "");
 
 /** Navegador que bloqueia o armazenamento não impede ninguém de responder. */
-export function lerRascunho(guarda: Guarda, pedido: Pedido): Rascunho | null {
+export function lerRascunho(guarda: Guarda | null, pedido: Pedido): Rascunho | null {
   try {
-    const bruto = JSON.parse(guarda.getItem(chaveDo(pedido)) ?? "null") as Record<string, Record<string, unknown>> | null;
+    const bruto = JSON.parse(guarda?.getItem(chaveDo(pedido)) ?? "null") as Record<string, Record<string, unknown>> | null;
     if (!bruto?.empresa || !bruto.precos) return null;
     const empresa = { ...SEM_DADOS };
     for (const k of Object.keys(empresa) as (keyof DadosDaEmpresa)[]) empresa[k] = texto(bruto.empresa[k], 1000);
@@ -56,7 +65,8 @@ export function lerRascunho(guarda: Guarda, pedido: Pedido): Rascunho | null {
 }
 
 /** false: não deu para guardar (cota, modo privado). */
-export function guardarRascunho(guarda: Guarda, pedido: Pedido, { empresa, precos }: Rascunho): boolean {
+export function guardarRascunho(guarda: Guarda | null, pedido: Pedido, { empresa, precos }: Rascunho): boolean {
+  if (!guarda) return false;
   try {
     guarda.setItem(chaveDo(pedido), JSON.stringify({ empresa, precos }));
     return true;
@@ -65,9 +75,9 @@ export function guardarRascunho(guarda: Guarda, pedido: Pedido, { empresa, preco
   }
 }
 
-export function apagarRascunho(guarda: Guarda, pedido: Pedido): void {
+export function apagarRascunho(guarda: Guarda | null, pedido: Pedido): void {
   try {
-    guarda.removeItem(chaveDo(pedido));
+    guarda?.removeItem(chaveDo(pedido));
   } catch {
     // Sem armazenamento não há o que apagar.
   }

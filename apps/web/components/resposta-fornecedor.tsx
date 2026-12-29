@@ -10,7 +10,7 @@ import { baixarNoNavegador } from "./baixar-no-navegador";
 import { CamposDePreco } from "./campos-de-preco";
 import { PlanilhaDoFornecedor } from "./planilha-do-fornecedor";
 import { defeitoDoPdf, itensParaEnviar, quantidadeLida, resumir, totalDoItem, type Precos } from "./proposta";
-import { apagarRascunho, guardarRascunho, lerRascunho, SEM_DADOS, type DadosDaEmpresa } from "./rascunho";
+import { apagarRascunho, armazenamento, guardarRascunho, lerRascunho, SEM_DADOS, type DadosDaEmpresa } from "./rascunho";
 import { emReais, valorDigitado } from "./valor-digitado";
 
 const ETAPAS = ["Pedido", "Empresa", "Preços", "Proposta assinada", "Revisão"];
@@ -58,7 +58,7 @@ function JaRespondido({ protocolo, recebida_em }: { protocolo: string; recebida_
 }
 
 function Preenchimento({ segredo, convite }: { segredo: string; convite: ConviteAberto }) {
-  const [achado] = useState(() => lerRascunho(window.localStorage, convite));
+  const [achado] = useState(() => lerRascunho(armazenamento(), convite));
   // Uma por CONTEÚDO: reenviar a mesma proposta devolve o mesmo recibo; mudou
   // algo depois de uma queda, é outro envio, e o banco diz se já havia um.
   const envio = useRef({ conteudo: "", chave: "" });
@@ -79,7 +79,7 @@ function Preenchimento({ segredo, convite }: { segredo: string; convite: Convite
   const defeitoDoArquivo = defeitoDoPdf(pdf);
 
   useEffect(() => {
-    if (guardar && !recibo) guardarRascunho(window.localStorage, convite, { empresa, precos });
+    if (guardar && !recibo) guardarRascunho(armazenamento(), convite, { empresa, precos });
   }, [guardar, recibo, convite, empresa, precos]);
 
   // Etapa nova: o foco vai ao título dela, para quem usa leitor de tela ou teclado.
@@ -95,7 +95,7 @@ function Preenchimento({ segredo, convite }: { segredo: string; convite: Convite
   }
   function mudarRascunho(ligado: boolean) {
     setGuardar(ligado);
-    if (!ligado) apagarRascunho(window.localStorage, convite);
+    if (!ligado) apagarRascunho(armazenamento(), convite);
   }
   const dado = (nome: keyof DadosDaEmpresa) => ({
     id: nome,
@@ -138,7 +138,7 @@ function Preenchimento({ segredo, convite }: { segredo: string; convite: Convite
       try {
         const { dados, erro: falha } = await enviarResposta(form);
         if (dados) {
-          apagarRascunho(window.localStorage, convite);
+          apagarRascunho(armazenamento(), convite);
           setRecibo(dados);
         }
         setErro(falha);

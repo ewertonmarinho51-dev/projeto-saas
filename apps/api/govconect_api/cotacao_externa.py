@@ -742,7 +742,16 @@ def rotas() -> APIRouter:
                 "p_resposta_item": str(preco_id), "p_decisao": pedido.decisao,
                 "p_motivo": pedido.motivo or None, "p_referencia": referencia})
         except ErroApi:
-            # Sem decisão gravada, o preço não pode ficar na cesta.
+            # A resposta pode ter se perdido DEPOIS de o banco gravar: quem diz
+            # é o banco. Tirar da cesta um preço aceito não teria conserto (a
+            # decisão não se refaz); deixar um pendente tem: basta repetir.
+            try:
+                gravada = ler()["decisao"]
+            except ErroApi:
+                raise ErroApi(503, "DATABASE_UNAVAILABLE", "Não deu para confirmar a decisão. "
+                              "Atualize a página e confira este preço antes de seguir.") from None
+            if gravada == pedido.decisao:
+                return Feito(situacao=gravada)
             if referencia:
                 _retirar(eu, preco, convite, referencia)
             raise
