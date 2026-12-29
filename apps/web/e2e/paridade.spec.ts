@@ -172,6 +172,14 @@ test("casca e painel: menu por papel, trilha, recolher e gaveta", async ({ page 
   await page.getByRole("link", { name: "Limpar busca" }).click();
   await expect(page).toHaveURL(/\/app\/processos$/);
 
+  // Indicador filtra pelo banco, fica na URL e o segundo clique desfaz.
+  const concluidos = page.getByTestId("indicadores").getByRole("link", { name: /^Concluídos/ });
+  await concluidos.click();
+  await expect(page).toHaveURL(/situacao=concluido/);
+  await expect(concluidos).toHaveAttribute("aria-current", "true");
+  await concluidos.click();
+  await expect(page).toHaveURL(/\/app\/processos$/);
+
   await tabela.getByRole("link").first().click();
   await expect(page.getByTestId("titulo-processo")).toBeVisible();
   const editar = page.getByRole("link", { name: "Editar dados do processo" });

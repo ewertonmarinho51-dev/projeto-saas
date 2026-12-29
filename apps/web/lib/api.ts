@@ -39,6 +39,20 @@ export type Processo = {
   criado_em: string;
   atualizado_em: string;
   versao: string;
+  /** Só na lista: a secretaria do processo, e se foi a própria pessoa que abriu. */
+  unidade?: string;
+  meu?: boolean;
+};
+
+/** Contagem no banco, sob o RLS, de todos os processos que a pessoa pode ver. */
+export type PainelDeProcessos = {
+  total: number;
+  andamento: number;
+  em_elaboracao: number;
+  em_revisao: number;
+  aguardando_precos: number;
+  concluido: number;
+  unidades: { id: string; nome: string }[];
 };
 
 export type Pagina<T> = { itens: T[]; proximo_cursor: string | null };
@@ -546,37 +560,72 @@ export type RespostaDoGovBot = {
   pendencias: string[];
 };
 
-/** Convite de cotação a um fornecedor e o que ele respondeu (0068). */
+/** Cotação de um fornecedor na pesquisa: convite pelo portal ou registro manual (0068). */
 export type ConviteDeCotacao = {
   id: string;
+  origem: "convite" | "manual";
   fornecedor: string;
   cnpj: string;
   solicitacao: string;
   criado_em: string;
   expira_em: string;
-  situacao: "aguardando" | "vencido" | "cancelado" | "respondido";
+  situacao: "aguardando" | "vencida" | "cancelada" | "pendente" | "aceita" | "recusada";
   itens: number;
-  resposta_id: string | null;
+  cotados: number;
+  pendentes: number;
+  aceitos: number;
+  recusados: number;
   protocolo: string;
   recebida_em: string;
-  respondente: string;
-  anexo_nome: string;
-  precos: {
-    id: string;
-    item_id: string;
-    numero: number | null;
-    descricao: string;
-    /** Decimal como texto, exato. */
-    valor_unitario: string;
-    unidade: string;
-    valida_ate: string;
-    marca: string;
-    observacao: string;
-    decisao: "pendente" | "aceita" | "recusada";
-    motivo: string;
-  }[];
 };
-export type ConvitesDaPesquisa = { ligada: boolean; convites: ConviteDeCotacao[] };
+export type ConvitesDaPesquisa = {
+  ligada: boolean;
+  /** `todas` e uma por situação, sobre todas as cotações, não sobre a página. */
+  contadores: Record<string, number>;
+  convites: ConviteDeCotacao[];
+  total: number;
+  pagina: number;
+  paginas: number;
+};
+export type AssinaturaConferida = "manuscrita" | "digital_nao_validada" | "nao_localizada";
+export type PrecoRecebido = {
+  id: string;
+  item_id: string;
+  numero: number | null;
+  descricao: string;
+  unidade_pedida: string;
+  quantidade: string | null;
+  /** Decimal como texto, exato. */
+  valor_unitario: string;
+  total: string | null;
+  unidade: string;
+  valida_ate: string;
+  marca: string;
+  observacao: string;
+  avisos: string[];
+  decisao: "pendente" | "aceita" | "recusada";
+  motivo: string;
+  decidido_em: string;
+  decidido_por_mim: boolean;
+};
+export type PropostaRecebida = ConviteDeCotacao & {
+  pesquisa_id: string;
+  pode_alterar: boolean;
+  resposta_id: string | null;
+  respondente: string;
+  cargo: string;
+  email: string;
+  telefone: string;
+  condicoes: string;
+  data_proposta: string;
+  anexo_nome: string;
+  anexo_sha256: string;
+  motivo_cancelamento: string;
+  total_cotado: string | null;
+  precos: PrecoRecebido[];
+  nao_cotados: { numero: number | null; descricao: string }[];
+  conferencias: { assinatura: AssinaturaConferida; observacao: string; criado_em: string; por_mim: boolean }[];
+};
 
 export type Job = {
   id: string;
@@ -665,6 +714,8 @@ export type PreparoDaEmissao = {
   pode_registrar_ciencia: boolean;
   opcoes: OpcaoDeRelatorio[];
   total_referencias: number;
+  /** Propostas aceitas que podem ir como anexo; vazia para quem só lê a pesquisa. */
+  propostas?: { resposta_id: string; fornecedor: string; protocolo: string }[];
 };
 
 /**

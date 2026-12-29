@@ -100,6 +100,8 @@ CONTAS = (
     ("admin_larguras", "A", "A1", "admin", True),
     # cotação automática de ponta a ponta (importar → cotar → aceitar → PDF)
     ("cotador_a", "A", "A1", "usuario", True),
+    # Só da prova de que outro município não vê a cotação (cotacao-externa.spec.ts).
+    ("cotador_b", "B", "B1", "usuario", True),
     # Só do E2E do lote com o navegador fechado (cotacao-sem-navegador.spec.ts).
     ("cotador_sessao", "A", "A1", "usuario", True),
     ("larguras_b", "B", "B1", "usuario", True),
