@@ -25,11 +25,18 @@ const NOMES = ["Definir itens", "Coletar preços", "Triagem", "Mapa de preços",
  * arquivada, elas somem, e "Definir itens"/"Coletar preços" levam à
  * tabela de itens, que continua lá.
  */
-export function etapasDaPesquisa(estado: string, itens: number, concluidos: number, editavel: boolean): StepItem[] {
+export function etapasDaPesquisa(
+  estado: string,
+  itens: number,
+  concluidos: number,
+  editavel: boolean,
+  /** Algum item já saiu de "pendente". Sem isso, "Coletar preços" é a etapa ATUAL, não uma concluída. */
+  coletou = true,
+): StepItem[] {
   const atual =
     itens === 0
       ? 0
-      : estado === "queued" || estado === "running"
+      : estado === "queued" || estado === "running" || (!coletou && concluidos === 0 && editavel)
         ? 1
         : concluidos < itens
           ? 2

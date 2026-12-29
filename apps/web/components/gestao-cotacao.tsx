@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState, useTransition } from "react";
+import { useState } from "react";
 
 import { Alert, Button, Card, Dialog, Field, Icon, Input, Select, Textarea } from "@/design-system";
 import {
@@ -18,23 +18,30 @@ import {
   type EstadoDaGestao,
 } from "@/app/app/precos/gestao";
 import { useJob } from "@/components/acompanhar-job";
+import { SEM_RESPOSTA, useAtoSeguro, useFormularioSeguro } from "@/components/formulario-seguro";
 import { JANELA_PADRAO_DIAS, JANELAS_DA_BUSCA } from "@/components/precos";
 import type { AlertaDePreco, ItemDePesquisa } from "@/lib/api";
 
 const INICIAL: EstadoDaGestao = { erro: null, ok: null };
 
-function Retorno({ estado }: { estado: EstadoDaGestao }) {
-  if (estado.erro) return <Alert variant="error" compact>{estado.erro}</Alert>;
+/**
+ * `conferir`: para ato que CRIA registro sem chave de idempotência na API. Se
+ * só a resposta se perdeu, repetir grava de novo (QA-12): a tela avisa.
+ */
+function Retorno({ estado, conferir }: { estado: EstadoDaGestao; conferir?: string }) {
+  if (estado.erro) {
+    return (
+      <Alert variant="error" compact>
+        {estado.erro}
+        {conferir && estado.erro === SEM_RESPOSTA ? ` ${conferir}` : null}
+      </Alert>
+    );
+  }
   if (estado.ok) return <Alert variant="success" compact>{estado.ok}</Alert>;
   return null;
 }
 
-/** Ato de um clique que redireciona no sucesso; no erro, a mensagem fica ao lado. */
-function useAto() {
-  const [estado, setEstado] = useState<EstadoDaGestao>(INICIAL);
-  const [ocupado, executar] = useTransition();
-  return { estado, ocupado, rodar: (f: () => Promise<EstadoDaGestao>) => executar(async () => setEstado(await f())) };
-}
+const useAto = () => useAtoSeguro<EstadoDaGestao>(INICIAL);
 
 // ---------------------------------------------------------------------------
 // Cotação: duplicar e arquivar
@@ -54,7 +61,10 @@ export function GestaoDaPesquisa({ pesquisa, editavel }: { pesquisa: string; edi
           </Button>
         )}
       </div>
-      <Retorno estado={ato.estado} />
+      <Retorno
+        estado={ato.estado}
+        conferir="Antes de tentar de novo, confira na lista de pesquisas se a operação já foi concluída."
+      />
       <Dialog
         open={confirmar}
         onClose={() => setConfirmar(false)}
@@ -119,12 +129,20 @@ function CamposDoItem({ prefixo, item }: { prefixo: string; item?: ItemDePesquis
 }
 
 export function NovoItem({ pesquisa }: { pesquisa: string }) {
-  const [estado, acao, enviando] = useActionState(incluirItem.bind(null, pesquisa), INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaGestao>(
+    incluirItem.bind(null, pesquisa),
+    INICIAL,
+    // Incluído: campos limpos para o próximo. Recusado: tudo continua lá.
+    (e) => Boolean(e.ok),
+  );
   return (
-    <form action={acao} className="grid gap-4 md:grid-cols-4" data-testid="novo-item">
+    <form {...props} className="grid gap-4 md:grid-cols-4" data-testid="novo-item">
       <CamposDoItem prefixo="novo" />
       <div className="grid gap-3 md:col-span-4">
-        <Retorno estado={estado} />
+        <Retorno
+          estado={estado}
+          conferir="O item pode já ter sido incluído: antes de repetir, abra a pesquisa em outra aba e confira a lista."
+        />
         <Button type="submit" variant="secondary" icon="plus" loading={enviando} className="justify-self-start">
           Incluir item
         </Button>
@@ -150,7 +168,7 @@ export function EdicaoDoItem({
    */
   emCotacao?: boolean;
 }) {
-  const [estado, acao, enviando] = useActionState(editarItem.bind(null, pesquisa, item.id, item.revisao), INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaGestao>(editarItem.bind(null, pesquisa, item.id, item.revisao), INICIAL);
   const [retirar, setRetirar] = useState(false);
   const [motivo, setMotivo] = useState("");
   const ato = useAto();
@@ -179,13 +197,13 @@ export function EdicaoDoItem({
           </p>
           <p className="text-[length:var(--gc-fs-sm)] text-secundario">
             Travadas durante a cotação: mudar a unidade ou a descrição invalidaria a cesta formada para este item. Para
-            alterar, atualize a planilha da pesquisa ou crie uma nova revisão.
+            alterar, atualize a planilha da pesquisa; com a cotação já concluída, use Nova revisão.
           </p>
           <Retorno estado={ato.estado} />
           <div className="flex flex-wrap gap-2">{botaoRetirar}</div>
         </div>
       ) : (
-      <form action={acao} className="grid gap-4 md:grid-cols-4" data-testid="edicao-item">
+      <form {...props} className="grid gap-4 md:grid-cols-4" data-testid="edicao-item">
         <CamposDoItem prefixo="item" item={item} />
         <div className="grid gap-3 md:col-span-4">
           <Retorno estado={estado} />
@@ -303,7 +321,7 @@ export function AlertaDoPreco({
         {alerta.faixa_min && alerta.faixa_max
           ? `Os demais preços usados estão entre ${alerta.faixa_min.exibicao} e ${alerta.faixa_max.exibicao}. Pode haver diferença de especificação, embalagem ou condição de fornecimento.`
           : "Este preço destoa da régua da emissão. Confira a especificação e a origem."}{" "}
-        Para tirá-lo do cálculo, use “Tirar da cesta”.
+        Para tirá-lo do cálculo, use “Retirar da cesta”.
       </Alert>
       <Retorno estado={ato.estado} />
     </div>
@@ -425,7 +443,7 @@ export function BuscaDoItem({
   uf: string;
   chave: string;
 }) {
-  const [estado, acao, enviando] = useActionState(buscarItem.bind(null, pesquisa, item, chave), INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaGestao>(buscarItem.bind(null, pesquisa, item, chave), INICIAL);
   return (
     <Card
       title="Pesquisar preços deste item"
@@ -437,7 +455,7 @@ export function BuscaDoItem({
           Termo, período e UF numa linha quando cabem; senão o termo ganha a
           linha e período e UF vão para a de baixo; no estreito, um por linha.
           `items-end` alinha os controles pela base mesmo se um rótulo quebrar. */}
-      <form action={acao} className="@container grid gap-4" data-testid="busca-item">
+      <form {...props} className="@container grid gap-4" data-testid="busca-item">
         <div
           className="grid items-end gap-4 @sm:grid-cols-[minmax(calc(var(--space-16)*3),1fr)_calc(var(--space-16)*1.75)] @2xl:grid-cols-[minmax(0,1fr)_calc(var(--space-16)*3)_calc(var(--space-16)*1.75)]"
           data-testid="busca-campos"
