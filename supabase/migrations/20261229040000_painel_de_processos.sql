@@ -1,8 +1,8 @@
 -- ## Painel de processos: situação e etapa calculadas no banco.
 -- ##
--- ## ESTADO: escrita e ensaiada em PostgreSQL local. NÃO aplicada em
--- ## produção. Aplicar ANTES da imagem que filtra por elas: o PostgREST
--- ## recusa coluna que não conhece.
+-- ## ESTADO: APLICADA em produção em 29/12/2026, com o nome
+-- ## `painel_de_processos`. Em outro ambiente, ANTES da imagem que filtra por
+-- ## elas: o PostgREST recusa coluna que não conhece.
 --
 -- O QUE FAZ
 -- Quatro campos calculados de `processos` e uma contagem, para a tela filtrar

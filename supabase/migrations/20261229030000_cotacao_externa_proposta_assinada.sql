@@ -1,8 +1,8 @@
 -- ## Cotação externa, segunda parte: proposta assinada, conferência e registro
 -- ## manual pelo órgão.
 -- ##
--- ## ESTADO: escrita e ensaiada em PostgreSQL local. NÃO aplicada em
--- ## produção (medido em 29/12/2026: nem a 0068 está lá). Aplicar a 0068 e
+-- ## ESTADO: APLICADA em produção em 29/12/2026, logo depois da 0068, com
+-- ## o nome `cotacao_externa_proposta_assinada`. Em outro ambiente: a 0068 e
 -- ## esta JUNTAS, nesta ordem, antes da imagem que as usa.
 --
 -- O QUE FAZ

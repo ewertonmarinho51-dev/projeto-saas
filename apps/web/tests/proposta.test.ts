@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from "vitest";
 
 import { cnpjFormatado, conflitos, defeitoDoPdf, itensParaEnviar, quantidadeLida, resumir, totalDoItem, VAZIO, type ItemPedido } from "../components/proposta";
-import { apagarRascunho, guardarRascunho, lerRascunho, SEM_DADOS } from "../components/rascunho";
+import { apagarRascunho, armazenamento, guardarRascunho, lerRascunho, SEM_DADOS } from "../components/rascunho";
 import { lerProposta } from "../lib/proposta-recebida";
 
 const ID = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, "0")}`;
@@ -94,6 +94,20 @@ describe("rascunho local", () => {
     };
     expect(guardarRascunho({ getItem: recusa, setItem: recusa, removeItem: recusa }, pedido, dados)).toBe(false);
   });
+});
+
+it("navegador que bloqueia até o acesso ao armazenamento não derruba o formulário", () => {
+  const pedido = { fornecedor: "A", expira_em: "x", itens: [item(1)] };
+  vi.stubGlobal("window", {
+    get localStorage() {
+      throw new DOMException("bloqueado", "SecurityError");
+    },
+  });
+  expect(armazenamento()).toBeNull();
+  vi.unstubAllGlobals();
+  expect(lerRascunho(null, pedido)).toBeNull();
+  expect(guardarRascunho(null, pedido, { empresa: SEM_DADOS, precos: {} })).toBe(false);
+  expect(() => apagarRascunho(null, pedido)).not.toThrow();
 });
 
 describe("a proposta conferida no servidor", () => {

@@ -321,8 +321,22 @@ def test_decisao_nao_gravada_tira_o_preco_da_cesta(emissor, cesta_falsa):
     b = _pesquisa(PostgrestFalso())
     b.responder("GET", "cotacao_resposta_itens", 200, [_linha()])
     b.responder("POST", "cotacao_resposta_decidir", 400, {"code": "22023"})
+    b.responder("GET", "cotacao_resposta_itens", 200, [_linha()])
     assert _decidir(emissor, b).status_code == 422
     assert len(cesta_falsa["incluidas"]) == 1 and cesta_falsa["retiradas"] == [("r1", False)]
+
+
+@pytest.mark.parametrize("depois,status,retiradas", [
+    ((200, [_linha("aceita")]), 200, []),           # gravou e a volta se perdeu
+    ((200, [_linha()]), 503, [("r1", False)]),      # não gravou
+    ((503, None), 503, [])])                        # não dá para saber: não mexe
+def test_resposta_perdida_quem_diz_a_decisao_e_o_banco(emissor, cesta_falsa, depois, status, retiradas):
+    b = _pesquisa(PostgrestFalso())
+    b.responder("GET", "cotacao_resposta_itens", 200, [_linha()])
+    b.responder("POST", "cotacao_resposta_decidir", 504, None)
+    b.responder("GET", "cotacao_resposta_itens", *depois)
+    assert _decidir(emissor, b).status_code == status
+    assert cesta_falsa["retiradas"] == retiradas
 
 
 def test_registro_manual_conta_os_seis_meses_da_data_do_documento(emissor, cesta_falsa):
