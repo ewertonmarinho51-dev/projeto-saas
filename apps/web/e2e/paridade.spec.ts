@@ -165,7 +165,7 @@ test("casca e painel: menu por papel, trilha, recolher e gaveta", async ({ page 
   await page.getByRole("searchbox", { name: "Buscar processos" }).fill(palavra);
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect(page).toHaveURL(/[?&]q=/);
-  await expect(tabela.getByRole("link", { name: primeiro })).toBeVisible();
+  await expect(tabela.getByRole("link", { name: primeiro, exact: true })).toBeVisible();
   await page.getByRole("searchbox", { name: "Buscar processos" }).fill("zzqx-sem-processo");
   await page.getByRole("button", { name: "Buscar", exact: true }).click();
   await expect(page.getByText("Nenhum processo com “zzqx-sem-processo”.")).toBeVisible();
@@ -173,7 +173,7 @@ test("casca e painel: menu por papel, trilha, recolher e gaveta", async ({ page 
   await expect(page).toHaveURL(/\/app\/processos$/);
 
   // Indicador filtra pelo banco, fica na URL e o segundo clique desfaz.
-  const concluidos = page.getByTestId("indicadores").getByRole("link", { name: /^Concluídos/ });
+  const concluidos = page.getByTestId("indicadores").getByRole("link", { name: /Concluídos/ });
   await concluidos.click();
   await expect(page).toHaveURL(/situacao=concluido/);
   await expect(concluidos).toHaveAttribute("aria-current", "true");
