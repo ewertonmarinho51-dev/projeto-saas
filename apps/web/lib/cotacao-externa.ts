@@ -4,9 +4,9 @@ import { ErroDaApi } from "@/lib/api";
 
 /**
  * A única conversa com a API SEM sessão: o fornecedor com o segredo do
- * convite (0068). Dois caminhos, e só eles. O segredo vai no corpo.
+ * convite (0068). Quatro caminhos, e só eles. O segredo vai no corpo.
  */
-export async function chamarSemConta<T>(caminho: "convite" | "resposta", corpo: unknown): Promise<T> {
+async function pedir(caminho: "convite" | "resposta" | "planilha" | "planilha/leitura", corpo: unknown): Promise<Response> {
   const base = process.env.GOVCONECT_API_URL;
   if (!base) throw new ErroDaApi(503, "API_NAO_CONFIGURADA", "");
   let resposta: Response;
@@ -21,7 +21,16 @@ export async function chamarSemConta<T>(caminho: "convite" | "resposta", corpo: 
   } catch {
     throw new ErroDaApi(503, "API_INDISPONIVEL", "");
   }
-  const dados = (await resposta.json().catch(() => ({}))) as T & { code?: string; message?: string };
-  if (!resposta.ok) throw new ErroDaApi(resposta.status, dados.code ?? "ERRO", "", String(dados.message ?? "").slice(0, 300));
-  return dados;
+  if (resposta.ok) return resposta;
+  const dados = (await resposta.json().catch(() => ({}))) as { code?: string; message?: string };
+  throw new ErroDaApi(resposta.status, dados.code ?? "ERRO", "", String(dados.message ?? "").slice(0, 300));
+}
+
+export async function chamarSemConta<T>(caminho: "convite" | "resposta" | "planilha/leitura", corpo: unknown): Promise<T> {
+  return (await (await pedir(caminho, corpo)).json()) as T;
+}
+
+/** O modelo XLSX em base64: volta por server action, sem o segredo em endereço nenhum. */
+export async function baixarPlanilhaSemConta(segredo: string): Promise<string> {
+  return Buffer.from(await (await pedir("planilha", { segredo })).arrayBuffer()).toString("base64");
 }

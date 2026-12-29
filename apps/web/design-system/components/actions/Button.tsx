@@ -65,14 +65,14 @@ export function Button({
   );
   if (href && reloadDocument) {
     return (
-      <a href={href} className={classes} aria-disabled={disabled || undefined}>
+      <a href={href} className={classes} aria-label={rest["aria-label"]} aria-disabled={disabled || undefined}>
         {miolo}
       </a>
     );
   }
   if (href) {
     return (
-      <LinkPorIntencao href={href} className={classes} aria-disabled={disabled || undefined}>
+      <LinkPorIntencao href={href} className={classes} aria-label={rest["aria-label"]} aria-disabled={disabled || undefined}>
         {miolo}
       </LinkPorIntencao>
     );

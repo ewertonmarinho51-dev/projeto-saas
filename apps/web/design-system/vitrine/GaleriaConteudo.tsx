@@ -44,11 +44,12 @@ interface LinhaItem {
   preco: string;
   status: ProcessStatus;
   _muted?: boolean;
+  _attention?: boolean;
 }
 
 const LINHAS: LinhaItem[] = [
   { id: 1, n: "01", desc: "Papel A4 75 g/m², caixa com 10 resmas", unidade: "CX", preco: "R$ 229,90", status: "concluido" },
-  { id: 2, n: "02", desc: "Caneta esferográfica azul", unidade: "UN", preco: "R$ 1,35", status: "em_revisao" },
+  { id: 2, n: "02", desc: "Caneta esferográfica azul", unidade: "UN", preco: "R$ 1,35", status: "em_revisao", _attention: true },
   { id: 3, n: "03", desc: "Grampeador de mesa 26/6", unidade: "UN", preco: "R$ 38,00", status: "pendente" },
   { id: 4, n: "04", desc: "Toner compatível (fora do cálculo)", unidade: "UN", preco: "R$ 410,00", status: "arquivado", _muted: true },
 ];
@@ -287,6 +288,7 @@ export function GaleriaConteudo({ tema }: { tema: string }) {
                 <Tag key={f} keyLabel="Fonte" label={f} onRemove={() => setFiltros((l) => l.filter((x) => x !== f))} />
               ))}
               <Tag label="Últimos 12 meses" active onRemove={() => undefined} />
+              <Tag label="Removível por endereço" removeHref="#feedback" />
               <Tag>Estática</Tag>
             </Linha>
           </Exemplo>
@@ -341,7 +343,13 @@ export function GaleriaConteudo({ tema }: { tema: string }) {
             }
           />
         </div>
-        <Exemplo rotulo="DataTable — selecionável, ordenável, linha apagada">
+        <Exemplo rotulo="KpiCard — indicador que filtra (link; o segundo está ligado)">
+          <div className="grid gap-4 md:grid-cols-2">
+            <KpiCard label="Em andamento" value="24" icon="folder-open" footnote="Clique para filtrar" href="#data" />
+            <KpiCard label="Aguardando revisão" value="3" icon="eye" footnote="Filtro ligado" href="#data" active />
+          </div>
+        </Exemplo>
+        <Exemplo rotulo="DataTable — selecionável, ordenável, linha apagada, linha com atenção">
           <TableContainer>
             <DataTable
               selectable

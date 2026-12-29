@@ -1,5 +1,5 @@
 """
-A 0068: o fornecedor responde por um convite, sem conta e sem ver mais nada.
+A 0068 e a 20261229030000 (o esquema que vale): o fornecedor responde por um convite, sem conta e sem ver mais nada.
 
 Fornecedor FICTÍCIO, banco descartável com o schema real. O que precisa valer:
 convite de uso único, com prazo e revogação; envio repetido não duplica; `anon`
@@ -25,6 +25,7 @@ from ensaio_local import claims  # noqa: E402
 pytestmark = pytest.mark.usefixtures("ensaio_sql")
 CNPJ = "11222333000181"
 ANEXO = b"%PDF-1.4 proposta ficticia"
+CONTATO = {"cargo": "Vendas", "email": "vendas@exemplo.invalid"}
 
 
 def como(cursor, jwt, papel="authenticated"):
@@ -96,15 +97,22 @@ def _abrir(c, segredo):
     return c.fetchone()[0]
 
 
-def _responder(c, m, segredo, chave=None, cnpj=CNPJ, itens=None, dias=30, anexo=ANEXO):
+def _responder(c, m, segredo, chave=None, cnpj=CNPJ, itens=None, dias=30, anexo=ANEXO,
+               contato=CONTATO, confirmado=True):
     _anon(c)
     itens = itens or m["itens"][:1]
-    c.execute("select cotacao_externa_responder(%s, %s, %s, 'Pessoa Fictícia', "
+    c.execute("select cotacao_externa_responder(%s, %s, %s, 'Pessoa Fictícia', %s, null, %s, "
               "(select jsonb_agg(jsonb_build_object('item_id', i, 'valor_unitario', '12.34', "
               "'unidade', 'UNIDADE', 'valida_ate', current_date + %s)) from unnest(%s::uuid[]) i), "
               "'proposta.pdf', %s)",
-              (segredo, chave or uuid.uuid4(), cnpj, dias, [str(i) for i in itens],
+              (segredo, chave or uuid.uuid4(), cnpj, json.dumps(contato), confirmado, dias, [str(i) for i in itens],
                base64.b64encode(anexo).decode() if anexo else None))
+    return c.fetchone()[0]
+
+
+def conferir(c, resposta, assinatura="manuscrita", anexo=ANEXO):
+    c.execute("select cotacao_resposta_conferir(%s, %s, null, %s)",
+              (resposta, assinatura, hashlib.sha256(anexo).hexdigest()))
     return c.fetchone()[0]
 
 
@@ -234,27 +242,39 @@ def test_segredo_anexo_e_tabelas_fechados(c, m):
     _recusa(c, "42501", "select cotacao_externa_ligada()")
 
 
-def test_decisao_unica_com_motivo_e_aceite_so_com_referencia_na_cesta(c, m):
+def test_decisao_unica_e_aceite_so_conferido_e_na_cesta(c, m):
     convite, segredo = _convidar(c, m)
     _responder(c, m, segredo, itens=m["itens"])
     voltar_a_ser_servidor(c)
-    c.execute("select id, item_id from cotacao_resposta_itens where convite_id = %s", (convite,))
-    (um, item), (dois, _) = c.fetchall()
-    como(c, m["dono"])
-    _recusa(c, "22023", "select cotacao_resposta_decidir(%s, 'recusada', '')", (dois,))
-    _recusa(c, "22023", "select cotacao_resposta_decidir(%s, 'aceita', 'preço compatível', 'cot-x')", (um,))
-    voltar_a_ser_servidor(c)
+    c.execute("select id, item_id, resposta_id from cotacao_resposta_itens where convite_id = %s", (convite,))
+    (um, item, resposta), (dois, _, _) = c.fetchall()
     c.execute("insert into pesquisa_preco_referencias (item_id, tenant_id, fonte_id, id_externo, "
               "raw_hash) values (%s, %s, 'cotacao_direta', 'cot-x', 'h')", (item, m["a"]))
+    aceitar = "select cotacao_resposta_decidir(%s, 'aceita', null, %s)"
     como(c, m["dono"])
-    c.execute("select cotacao_resposta_decidir(%s, 'aceita', 'preço compatível', 'cot-x')", (um,))
+    _recusa(c, "22023", aceitar, (um, "cot-x"))                       # sem conferência
+    conferir(c, resposta, "nao_localizada")
+    _recusa(c, "22023", aceitar, (um, "cot-x"))                       # sem assinatura no PDF
+    conferir(c, resposta)
+    _recusa(c, "22023", aceitar, (um, "cot-de-outro"))                # fora da cesta
+    c.execute(aceitar, (um, "cot-x"))
     assert c.fetchone()[0] is True
     c.execute("select cotacao_resposta_decidir(%s, 'recusada', 'mudei de ideia')", (um,))
     assert c.fetchone()[0] is False                      # a decisão não se reescreve
-    c.execute("select decisao, motivo from cotacao_resposta_itens where id = %s", (um,))
-    assert c.fetchone() == ("aceita", "preço compatível")
+    c.execute("select decisao, motivo, decidido_por::text, decidido_em is not null "
+              "from cotacao_resposta_itens where id = %s", (um,))
+    assert c.fetchone() == ("aceita", None, m["dono_id"], True)
     c.execute("select cotacao_convite_revogar(%s, 'tarde demais')", (convite,))
     assert c.fetchone()[0] is False                      # respondido não se revoga
+
+
+def test_recusa_nao_depende_de_conferencia_nem_de_motivo(c, m):
+    convite, segredo = _convidar(c, m)
+    _responder(c, m, segredo)
+    como(c, m["dono"])
+    c.execute("select cotacao_resposta_decidir(id, 'recusada', '') from cotacao_resposta_itens "
+              "where convite_id = %s", (convite,))
+    assert c.fetchone()[0] is True
 
 
 def test_respostas_simultaneas_viram_uma(banco, c, m):

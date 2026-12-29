@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { ColetaDaPesquisa } from "@/components/coleta";
 import { PainelDeEmissao, ProgressoDoRelatorio } from "@/components/emissao";
 import { AplicarAoProcesso } from "@/components/aplicar-processo";
-import { CotacaoExterna } from "@/components/cotacao-externa";
 import { DestinatarioDaPesquisa } from "@/components/destinatario";
 import { etapasDaPesquisa, SECAO } from "@/components/etapas-da-pesquisa";
 import { FechamentoDaPesquisa, GestaoDaPesquisa, NovaRevisao, NovoItem } from "@/components/gestao-cotacao";
@@ -386,27 +385,28 @@ export default async function Pesquisa({
         </div>
       </section>
 
-      {externa?.ligada && (!FECHADAS.has(p.estado) || externa.convites.length > 0) && (
-        <section aria-labelledby="titulo-externa" className={`gc-card ${ALVO}`}>
-          <div className="gc-card__header gc-card__header--divided">
-            <div className="gc-card__titles">
-              <h2 id="titulo-externa" className="gc-card__title">
-                Cotação com fornecedores
-              </h2>
-              <p className="gc-card__subtitle">
-                O fornecedor responde por um endereço próprio, sem conta. Só entra na cesta o preço que você aceitar.
-              </p>
-            </div>
-          </div>
-          <div className="gc-card__body">
-            <CotacaoExterna
-              pesquisa={p.id}
-              convites={externa.convites}
-              podeAlterar={p.pode_alterar && !FECHADAS.has(p.estado)}
-              itens={p.itens.map((i) => ({ id: i.id, numero: i.numero, descricao: i.descricao, semPreco: !i.preco_estimado }))}
-            />
-          </div>
-        </section>
+      {externa?.ligada && (!FECHADAS.has(p.estado) || externa.contadores.todas > 0) && (
+        <Card
+          title="Cotação com fornecedores"
+          subtitle="O fornecedor responde por um endereço próprio, sem conta. Só entra na cesta o preço que você aceitar."
+          divided
+          className={ALVO}
+          actions={
+            <Button
+              size="sm"
+              variant={externa.contadores.pendente > 0 && p.pode_alterar ? "primary" : "secondary"}
+              href={`/app/precos/${p.id}/fornecedores${externa.contadores.pendente > 0 ? "?situacao=pendente" : ""}`}
+            >
+              {externa.contadores.pendente > 0 && p.pode_alterar ? "Analisar respostas" : "Abrir fornecedores"}
+            </Button>
+          }
+        >
+          <p data-testid="cotacao-externa">
+            {externa.contadores.todas === 0
+              ? "Nenhum fornecedor convidado. A lei pede no mínimo três na pesquisa direta."
+              : `Cotações: ${externa.contadores.todas}. Pendentes de análise: ${externa.contadores.pendente}. Aceitas: ${externa.contadores.aceita}. Aguardando resposta: ${externa.contadores.aguardando}.`}
+          </p>
+        </Card>
       )}
 
       {/* Concluir cotação no RODAPÉ da pesquisa, depois dos itens (UX-02). */}

@@ -133,6 +133,10 @@ def _filho() -> None:
     _sem_numpy()
     from . import arquivo_seguro as seguro
 
+    def proposta(funcao: str):
+        from . import proposta_fornecedor
+        return getattr(proposta_fornecedor, funcao)
+
     operacoes = {
         "abas": seguro.ler_abas,
         "pdf": seguro.ler_texto_pdf,
@@ -140,6 +144,8 @@ def _filho() -> None:
         "paginas": seguro.ler_paginas_pdf,
         "modelo": lambda d: seguro.primeira_pagina(d, int(sys.argv[2])),
         "anexo": lambda d: seguro.conferir_anexo(sys.argv[2], d),
+        "planilha_da_proposta": lambda d: proposta("ler_planilha")(d),
+        "anexar_propostas": lambda d: proposta("compilar")(d),
     }
     # As bibliotecas às vezes escrevem no stdout; a resposta tem canal próprio.
     saida = os.fdopen(os.dup(1), "wb")

@@ -2,9 +2,10 @@
 
 import { headers } from "next/headers";
 
-import { valorDigitado } from "@/components/valor-digitado";
+import type { ItemPedido } from "@/components/proposta";
 import { ErroDaApi } from "@/lib/api";
-import { chamarSemConta } from "@/lib/cotacao-externa";
+import { baixarPlanilhaSemConta, chamarSemConta } from "@/lib/cotacao-externa";
+import { campo, lerProposta } from "@/lib/proposta-recebida";
 import { LimiteDeTentativas } from "@/lib/seguranca";
 
 /**
@@ -18,16 +19,22 @@ export type ConviteAberto = {
   fornecedor: string;
   solicitacao: string;
   expira_em: string;
-  itens: { id: string; numero: number | null; descricao: string; unidade: string; quantidade: string | null }[];
+  itens: ItemPedido[];
   protocolo: string;
   recebida_em: string;
 };
 export type Recibo = { estado: "recebido" | "respondido"; protocolo: string; recebida_em: string };
+export type PlanilhaLida = {
+  precos: { item_id: string; valor_unitario: string }[];
+  nao_cotados: string[];
+  erros: { linha: number; numero: number | null; item_id: string | null; mensagem: string }[];
+};
 export type Retorno<T> = { dados: T; erro: null } | { dados: null; erro: string };
 
 const SEGREDO = /^[A-Za-z0-9_-]{43}$/;
 const UUID = /^[0-9a-f-]{36}$/i;
-const LIMITE_DO_ANEXO = 5 * 1024 * 1024;
+const LIMITE_DA_PLANILHA = 1024 * 1024;
+const MUITAS = "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
 const INDISPONIVEL = "Convite inexistente, vencido ou cancelado. Fale com o órgão que o enviou.";
 
 // Por IP, antes de qualquer ida à API. Processo único (ADR-007).
@@ -41,8 +48,8 @@ async function podeTentar(): Promise<boolean> {
 function mensagem(e: unknown): string {
   if (e instanceof ErroDaApi) {
     if (e.status === 404) return INDISPONIVEL;
-    if (e.status === 429) return "Muitas tentativas. Aguarde alguns minutos e tente de novo.";
-    if (e.status === 413) return "O anexo passa de 5 MB.";
+    if (e.status === 429) return MUITAS;
+    if (e.status === 413) return "O arquivo passa do limite.";
     if (e.codigo === "DOMAIN_RULE" && e.mensagem) return e.mensagem;
     if (e.status === 422) return "Confira os campos e envie de novo.";
   }
@@ -51,7 +58,7 @@ function mensagem(e: unknown): string {
 
 export async function abrirConvite(segredo: string): Promise<Retorno<ConviteAberto>> {
   if (typeof segredo !== "string" || !SEGREDO.test(segredo)) return { dados: null, erro: INDISPONIVEL };
-  if (!(await podeTentar())) return { dados: null, erro: "Muitas tentativas. Aguarde alguns minutos e tente de novo." };
+  if (!(await podeTentar())) return { dados: null, erro: MUITAS };
   try {
     return { dados: await chamarSemConta<ConviteAberto>("convite", { segredo }), erro: null };
   } catch (e) {
@@ -59,45 +66,55 @@ export async function abrirConvite(segredo: string): Promise<Retorno<ConviteAber
   }
 }
 
-export async function enviarResposta(form: FormData): Promise<Retorno<Recibo>> {
-  const texto = (nome: string, maximo: number) => String(form.get(nome) ?? "").trim().slice(0, maximo);
-  const segredo = texto("segredo", 60);
-  if (!SEGREDO.test(segredo) || !UUID.test(texto("chave", 36))) return { dados: null, erro: INDISPONIVEL };
-  if (!(await podeTentar())) return { dados: null, erro: "Muitas tentativas. Aguarde alguns minutos e tente de novo." };
-
-  const itens = [];
-  for (const [i, id] of form.getAll("item").map(String).slice(0, 300).entries()) {
-    const digitado = texto(`valor_${id}`, 30);
-    if (!digitado) continue;
-    const valor = valorDigitado(digitado);
-    if (!valor) {
-      return { dados: null, erro: `Não entendi o preço "${digitado}" (linha ${i + 1}). Escreva com vírgula: 12,34.` };
-    }
-    itens.push({
-      item_id: id,
-      valor_unitario: valor,
-      unidade: texto(`unidade_${id}`, 40),
-      valida_ate: texto("valida_ate", 10),
-      marca: texto(`marca_${id}`, 120),
-      observacao: texto(`observacao_${id}`, 1000),
-    });
+export async function baixarPlanilha(segredo: string): Promise<Retorno<string>> {
+  if (typeof segredo !== "string" || !SEGREDO.test(segredo)) return { dados: null, erro: INDISPONIVEL };
+  if (!(await podeTentar())) return { dados: null, erro: MUITAS };
+  try {
+    return { dados: await baixarPlanilhaSemConta(segredo), erro: null };
+  } catch (e) {
+    return { dados: null, erro: mensagem(e) };
   }
-  if (itens.length === 0) return { dados: null, erro: "Informe o preço de pelo menos um item." };
+}
 
-  const anexo = form.get("anexo");
-  const temAnexo = anexo instanceof File && anexo.size > 0;
-  if (temAnexo && anexo.size > LIMITE_DO_ANEXO) return { dados: null, erro: "O anexo passa de 5 MB." };
+/** Prévia da planilha preenchida: lê e confere, não grava nada. */
+export async function lerPlanilha(form: FormData): Promise<Retorno<PlanilhaLida>> {
+  const segredo = campo(form, "segredo", 60);
+  if (!SEGREDO.test(segredo)) return { dados: null, erro: INDISPONIVEL };
+  const planilha = form.get("planilha");
+  if (!(planilha instanceof File) || planilha.size === 0) return { dados: null, erro: "Escolha a planilha preenchida." };
+  if (!/\.xlsx$/i.test(planilha.name)) return { dados: null, erro: "Use o modelo em XLSX baixado desta página." };
+  if (planilha.size > LIMITE_DA_PLANILHA) return { dados: null, erro: "A planilha passa de 1 MB." };
+  if (!(await podeTentar())) return { dados: null, erro: MUITAS };
+  try {
+    const planilha_base64 = Buffer.from(await planilha.arrayBuffer()).toString("base64");
+    return { dados: await chamarSemConta<PlanilhaLida>("planilha/leitura", { segredo, planilha_base64 }), erro: null };
+  } catch (e) {
+    return { dados: null, erro: mensagem(e) };
+  }
+}
+
+export async function enviarResposta(form: FormData): Promise<Retorno<Recibo>> {
+  const segredo = campo(form, "segredo", 60);
+  const chave = campo(form, "chave", 36);
+  if (!SEGREDO.test(segredo) || !UUID.test(chave)) return { dados: null, erro: INDISPONIVEL };
+  if (form.get("confirmado") !== "1") return { dados: null, erro: "Confirme que a proposta representa a empresa." };
+  const proposta = await lerProposta(form);
+  if (proposta.erro !== null) return { dados: null, erro: proposta.erro };
+  if (!(await podeTentar())) return { dados: null, erro: MUITAS };
   try {
     return {
       dados: await chamarSemConta<Recibo>("resposta", {
         segredo,
-        chave: texto("chave", 36),
-        cnpj: texto("cnpj", 20),
-        respondente: texto("respondente", 200),
-        itens,
-        ...(temAnexo
-          ? { anexo_nome: anexo.name.slice(-120), anexo_base64: Buffer.from(await anexo.arrayBuffer()).toString("base64") }
-          : {}),
+        chave,
+        cnpj: campo(form, "cnpj", 20),
+        respondente: campo(form, "respondente", 200),
+        cargo: campo(form, "cargo", 120),
+        email: campo(form, "email", 200),
+        telefone: campo(form, "telefone", 40),
+        condicoes: campo(form, "condicoes", 1000),
+        confirmado: true,
+        itens: proposta.itens,
+        ...proposta.anexo,
       }),
       erro: null,
     };
