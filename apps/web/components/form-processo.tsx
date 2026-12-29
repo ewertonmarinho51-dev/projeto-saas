@@ -1,8 +1,7 @@
 "use client";
 
-import { useActionState } from "react";
-
 import type { EstadoDoFormulario } from "@/app/app/processos/acoes";
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { Alert, Button, Field, Input, Textarea } from "@/design-system";
 
 type Acao = (estado: EstadoDoFormulario, form: FormData) => Promise<EstadoDoFormulario>;
@@ -23,9 +22,9 @@ export function FormularioDeProcesso({
   ocultos: Record<string, string>;
   inicial?: { nome: string; orgao: string; objeto: string };
 }) {
-  const [estado, executar, enviando] = useActionState<EstadoDoFormulario, FormData>(acao, { erro: null });
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoFormulario>(acao, { erro: null });
   return (
-    <form action={executar} className="grid gap-5">
+    <form {...props} className="grid gap-5">
       {Object.entries(ocultos).map(([nome, valor]) => (
         <input key={nome} type="hidden" name={nome} value={valor} />
       ))}

@@ -1,13 +1,12 @@
 "use client";
 
-import { useActionState } from "react";
-
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { Alert, Button, Field, Input } from "@/design-system";
 
 import { pedirRecuperacao, type EstadoDaRecuperacao } from "../acoes";
 
-export function FormularioDeRecuperacao() {
-  const [estado, acao, enviando] = useActionState<EstadoDaRecuperacao, FormData>(
+export function FormularioDeRecuperacao({ aviso = null }: { aviso?: string | null }) {
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaRecuperacao>(
     pedirRecuperacao,
     { enviado: false, erro: null },
   );
@@ -17,7 +16,12 @@ export function FormularioDeRecuperacao() {
   }
 
   return (
-    <form action={acao} className="gc-auth__form" noValidate>
+    <form {...props} className="gc-auth__form" noValidate>
+      {aviso && !estado.erro && (
+        <Alert variant="warning" compact>
+          {aviso}
+        </Alert>
+      )}
       <Field label="E-mail institucional" htmlFor="email">
         <Input
           id="email"

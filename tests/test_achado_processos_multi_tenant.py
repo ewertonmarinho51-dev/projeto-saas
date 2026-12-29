@@ -48,9 +48,15 @@ apenas que a consulta carrega o filtro.
 from __future__ import annotations
 
 import os
+import sys
 import uuid
+from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+from ensaio_local import conectar_ensaio, exigir_http_local  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("GOVDOCS_DSN_HOMOLOGACAO"),
@@ -64,12 +70,12 @@ TENANT_B = "33333333-3333-3333-3333-333333333333"
 
 @pytest.fixture
 def dois_municipios():
-    import psycopg
-
+    # As provas apagam e renomeiam pelo `db.py`: o HTTP também é conferido.
+    exigir_http_local(os.environ.get("SUPABASE_URL", ""))
     dsn = os.environ["GOVDOCS_DSN_HOMOLOGACAO"]
     marca = uuid.uuid4().hex[:8]
     ids = {}
-    with psycopg.connect(dsn, autocommit=True) as conexao:
+    with conectar_ensaio(dsn) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
                 "insert into public.tenants (id, nome, slug) "
@@ -88,7 +94,7 @@ def dois_municipios():
     try:
         yield {"marca": marca, **ids}
     finally:
-        with psycopg.connect(dsn, autocommit=True) as conexao:
+        with conectar_ensaio(dsn) as conexao:
             with conexao.cursor() as cursor:
                 cursor.execute(
                     "delete from public.processos where objeto like %s",
@@ -109,9 +115,7 @@ def como_municipio_b(monkeypatch):
 
 
 def _uma_linha(dsn: str, sql: str, parametros: tuple):
-    import psycopg
-
-    with psycopg.connect(dsn) as conexao:
+    with conectar_ensaio(dsn) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(sql, parametros)
             return cursor.fetchone()

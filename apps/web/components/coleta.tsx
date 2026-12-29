@@ -1,10 +1,11 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, type RefObject } from "react";
+import { useEffect, useRef, type RefObject } from "react";
 
 import { iniciarColeta, retomarColeta, type EstadoDaColeta } from "@/app/app/precos/acoes";
 import { useJob } from "@/components/acompanhar-job";
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { DESFECHOS_DO_LOTE, RETOMAVEIS } from "@/components/precos";
 import { Alert, Badge, Button, Card, DataList, JobProgress } from "@/design-system";
 import type { ItemDePesquisa, Job } from "@/lib/api";
@@ -38,6 +39,7 @@ export function ColetaDaPesquisa({
   pesquisa,
   chave,
   jobId,
+  encerrado = false,
   aoVoltar = false,
   editavel,
   itens,
@@ -45,19 +47,22 @@ export function ColetaDaPesquisa({
   pesquisa: string;
   chave: string;
   jobId: string | null;
+  /** A página já foi montada com o lote terminado: não há o que reler. */
+  encerrado?: boolean;
   /** O lote veio da cotação, não do clique (`?job=`): quem abre a página lê o título primeiro. */
   aoVoltar?: boolean;
   editavel: boolean;
   itens: ItemResumido[];
 }) {
   if (!jobId) return editavel ? <BotaoDeColeta pesquisa={pesquisa} chave={chave} /> : null;
-  return <ColetaAcompanhada pesquisa={pesquisa} chave={chave} jobId={jobId} aoVoltar={aoVoltar} editavel={editavel} itens={itens} />;
+  return <ColetaAcompanhada pesquisa={pesquisa} chave={chave} jobId={jobId} encerrado={encerrado} aoVoltar={aoVoltar} editavel={editavel} itens={itens} />;
 }
 
 function ColetaAcompanhada({
   pesquisa,
   chave,
   jobId,
+  encerrado,
   aoVoltar,
   editavel,
   itens,
@@ -65,12 +70,15 @@ function ColetaAcompanhada({
   pesquisa: string;
   chave: string;
   jobId: string;
+  encerrado: boolean;
   aoVoltar: boolean;
   editavel: boolean;
   itens: ItemResumido[];
 }) {
   const router = useRouter();
-  const { job, erro, inacessivel } = useJob(jobId, () => router.refresh());
+  const { job, erro, inacessivel } = useJob(jobId, () => {
+    if (!encerrado) router.refresh();
+  });
   const painel = useRef<HTMLElement>(null);
   const retomada = useRef<string | null>(null);
   const feitosVistos = useRef<number | null>(null);
@@ -155,10 +163,10 @@ function ColetaAcompanhada({
 }
 
 function BotaoDeColeta({ pesquisa, chave, ocupado = false }: { pesquisa: string; chave: string; ocupado?: boolean }) {
-  const [estado, acao, enviando] = useActionState<EstadoDaColeta, FormData>(iniciarColeta, { erro: null });
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaColeta>(iniciarColeta, { erro: null });
   const carregando = enviando || ocupado;
   return (
-    <form action={acao} className="grid justify-items-start gap-2">
+    <form {...props} className="grid justify-items-start gap-2">
       <input type="hidden" name="pesquisa" value={pesquisa} />
       <input type="hidden" name="chave" value={chave} />
       {/* UMA entrada (pacote de 14/11/2026, UX-03): a coleta em lote é

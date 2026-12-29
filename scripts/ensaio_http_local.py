@@ -16,7 +16,7 @@ import uuid
 
 import homologacao_local
 import homologacao_stack
-from ensaio_local import descartar_banco, exigir_dsn_local
+from ensaio_local import conectar_ensaio, descartar_banco, exigir_dsn_local
 
 ROOT = Path(__file__).resolve().parent.parent
 HTTP_SELECTION = " or ".join([
@@ -59,7 +59,7 @@ def executar(*, dsn: str, postgrest: Path, work: Path, pg_bin: Path | None = Non
         import psycopg
         from psycopg import sql
         password = secrets.token_urlsafe(48)
-        with psycopg.connect(dsn, autocommit=True) as admin:
+        with conectar_ensaio(dsn) as admin:
             admin.execute(sql.SQL("create role {} login noinherit password {}").format(
                 sql.Identifier(login), sql.Literal(password)))
             login_created = True
@@ -97,7 +97,7 @@ def executar(*, dsn: str, postgrest: Path, work: Path, pg_bin: Path | None = Non
          homologacao_stack.PORTA_ADAPTADOR, os.environ["PATH"]) = previous
         descartar_banco(dsn, database)
         if login_created:
-            with psycopg.connect(dsn, autocommit=True) as admin:
+            with conectar_ensaio(dsn) as admin:
                 admin.execute(sql.SQL("drop role {}").format(sql.Identifier(login)))
         if homologacao_local._existe(dsn, database):
             raise RuntimeError("Rehearsal database cleanup failed")
