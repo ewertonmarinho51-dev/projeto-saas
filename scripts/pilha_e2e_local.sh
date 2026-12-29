@@ -7,15 +7,18 @@
 #   scripts/pilha_e2e_local.sh ambiente   # exports para rodar o Playwright
 #   scripts/pilha_e2e_local.sh parar      # derruba SÓ o que este script subiu
 #
-# Requisitos: Postgres 16 com pgvector em 127.0.0.1:5432 (usuário e senha
-# `postgres`, de teste), redis-server, LibreOffice, Node 24 e os binários
+# Requisitos: um Postgres 16 com pgvector DESCARTÁVEL, declarado por você em
+# GOVCONECT_RLS_PG_DSN, GOVDOCS_ENSAIO_PG_PORTA e GOVDOCS_ENSAIO_PG_DIRETORIO
+# (sem padrão: o ensaio confere os três antes de escrever), redis-server, LibreOffice, Node 24 e os binários
 # pinados do CI (GOVCONECT_GOTRUE_TAR e GOVCONECT_POSTGREST_BIN). A chave
 # anônima da pilha vale 1 h: rodada mais longa pede `parar` e `subir`.
 set -euo pipefail
 raiz="$(cd "$(dirname "$0")/.." && pwd)"
 d="${PILHA_DIR:-${TMPDIR:-/tmp}/govconect-pilha-e2e}"; mkdir -p "$d"
 py="${PILHA_PYTHON:-python3}"
-export GOVCONECT_RLS_PG_DSN="${GOVCONECT_RLS_PG_DSN:-host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres}"
+export GOVCONECT_RLS_PG_DSN="${GOVCONECT_RLS_PG_DSN:?declare o Postgres descartável}"
+export GOVDOCS_ENSAIO_PG_PORTA="${GOVDOCS_ENSAIO_PG_PORTA:?declare a porta do Postgres descartável}"
+export GOVDOCS_ENSAIO_PG_DIRETORIO="${GOVDOCS_ENSAIO_PG_DIRETORIO:?declare o diretório de dados do Postgres descartável}"
 export GOVCONECT_E2E_ESTADO="$d/pilha-e2e.json" PYTHONUTF8=1 NEXT_TELEMETRY_DISABLED=1 RUNNER_TEMP="$d"
 
 campo() { "$py" -c 'import json,sys;print(json.load(open(sys.argv[1]))[sys.argv[2]])' "$GOVCONECT_E2E_ESTADO" "$1"; }

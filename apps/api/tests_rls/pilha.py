@@ -200,7 +200,7 @@ def subir():
         dsn, banco = sql_harness.criar_banco_descartavel(dsn_admin)
         login_auth, login_rest = "auth_" + uuid.uuid4().hex, "rest_" + uuid.uuid4().hex
         senha_auth, senha_rest, segredo = (secrets.token_urlsafe(48) for _ in range(3))
-        with psycopg.connect(dsn, autocommit=True) as c:
+        with sql_harness.conectar_ensaio(dsn) as c:
             c.execute(sql_harness.PREAMBULO_ANTES_AUTH)
             for nome, senha in ((login_auth, senha_auth), (login_rest, senha_rest)):
                 c.execute(sql.SQL("create role {} login noinherit password {}")
@@ -224,7 +224,7 @@ def subir():
         migrou = subprocess.run([str(binario), "migrate"], env=amb_auth, cwd=trabalho,
                                 capture_output=True, timeout=90, check=False)
         assert migrou.returncode == 0, "GoTrue migrate falhou"
-        with psycopg.connect(dsn, autocommit=True) as c:
+        with sql_harness.conectar_ensaio(dsn) as c:
             c.execute(sql.SQL("revoke create on schema public from {}")
                       .format(sql.Identifier(login_auth)))
             c.execute(sql.SQL("alter role {} in database {} set search_path = auth, public")
@@ -267,7 +267,7 @@ def subir():
         if banco is not None:
             sql_harness.descartar_banco(dsn_admin, banco)
         if logins:
-            with psycopg.connect(dsn_admin, autocommit=True) as c:
+            with sql_harness.conectar_ensaio(dsn_admin) as c:
                 for nome in reversed(logins):
                     c.execute(sql.SQL("drop role if exists {}").format(sql.Identifier(nome)))
 

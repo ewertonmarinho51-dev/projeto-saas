@@ -26,22 +26,35 @@ def database_uri(authority, suffix="/db"):
     return "postgresql://u:p" + "@" + authority + suffix
 
 
+@pytest.fixture
+def declared_cluster(monkeypatch):
+    monkeypatch.setenv(ensaio_local.VAR_PORTA, "5432")
+    monkeypatch.setenv(ensaio_local.VAR_DIRETORIO, "/synthetic/cluster")
+    monkeypatch.delenv(ensaio_local.VAR_HOST, raising=False)
+
+
+@pytest.fixture
+def confirmed_cluster(declared_cluster, monkeypatch):
+    """The identity check has its own tests in test_cluster_descartavel.py."""
+    monkeypatch.setattr(ensaio_local, "confirmar_cluster", lambda *args: None)
+
+
 @pytest.mark.parametrize("dsn", [database_uri("example.com"), database_uri("localhost"),
     database_uri("127.0.0.1", "/db?hostaddr=198.51.100.10"), database_uri("127.0.0.1", "/db?service=prod"),
     database_uri("127.0.0.1", "/db?options=-csearch_path=external"),
     database_uri("127.0.0.1", "/db?options=-csearch_path%3Dexternal"), database_uri("", "/db?host=/tmp/pg")])
-def test_auth_stack_refuses_every_ambiguous_or_remote_database_before_mutation(dsn):
+def test_auth_stack_refuses_every_ambiguous_or_remote_database_before_mutation(declared_cluster, dsn):
     with pytest.raises((auth_real.AuthRealFailure, ensaio_local.EnsaioLocal)):
         auth_real._local_connection(dsn)
 
 
-def test_explicit_loopback_database_is_admitted_and_url_escapes_password():
+def test_explicit_loopback_database_is_admitted_and_url_escapes_password(declared_cluster):
     config = auth_real._local_connection("host=127.0.0.1 port=5432 dbname=postgres user=test password=test")
     value = auth_real._database_url(config, database="owned", user="own", password="p@ss:/?#")
     assert value == "postgresql://own:p%40ss%3A%2F%3F%23" + "@" + "127.0.0.1:5432/owned?sslmode=disable"
 
 
-def test_disposable_database_conninfo_retargets_keyword_dsn(monkeypatch):
+def test_disposable_database_conninfo_retargets_keyword_dsn(confirmed_cluster, monkeypatch):
     import psycopg
     executed = []
 
@@ -117,7 +130,7 @@ class Connection:
 
 
 @pytest.mark.parametrize("complete,migration", [(False, True), (True, False)])
-def test_real_auth_mode_refuses_fixture_or_missing_version_before_application_sql(monkeypatch, complete, migration):
+def test_real_auth_mode_refuses_fixture_or_missing_version_before_application_sql(confirmed_cluster, monkeypatch, complete, migration):
     monkeypatch.setattr(ensaio_local, "migracoes_do_schema", lambda: pytest.fail("must fail before app schema"))
     cursor = Cursor(complete=complete, migration=migration)
     connection = Connection(cursor)
@@ -127,7 +140,7 @@ def test_real_auth_mode_refuses_fixture_or_missing_version_before_application_sq
     assert not any("create" in query.lower() for query, _ in cursor.calls)
 
 
-def test_real_auth_checks_the_pinned_upstream_ledger_in_public(monkeypatch):
+def test_real_auth_checks_the_pinned_upstream_ledger_in_public(confirmed_cluster, monkeypatch):
     monkeypatch.setattr(ensaio_local, "migracoes_do_schema", lambda: [])
     monkeypatch.setattr(ensaio_local, "sequencia_em_ensaio", lambda: [])
     cursor = Cursor()
@@ -138,7 +151,7 @@ def test_real_auth_checks_the_pinned_upstream_ledger_in_public(monkeypatch):
 
 
 @pytest.mark.parametrize("real", [False, True])
-def test_preparation_selects_shared_sql_without_duplicating_application_migrations(monkeypatch, real):
+def test_preparation_selects_shared_sql_without_duplicating_application_migrations(confirmed_cluster, monkeypatch, real):
     monkeypatch.setattr(ensaio_local, "migracoes_do_schema", lambda: [])
     monkeypatch.setattr(ensaio_local, "sequencia_em_ensaio", lambda: [])
     cursor, connection = Cursor(), None

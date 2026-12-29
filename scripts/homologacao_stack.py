@@ -66,9 +66,13 @@ if str(SCRIPTS) not in sys.path:
     sys.path.insert(0, str(SCRIPTS))
 
 import homologacao_local  # noqa: E402
+from ensaio_local import ClusterEsperado  # noqa: E402
 
 SOCKET_PG = "/tmp/pgens"
-DSN_ADMIN = f"postgresql://postgres@/postgres?host={SOCKET_PG}"
+DADOS_PG = "/tmp/pgdata"
+DSN_ADMIN = f"postgresql://postgres@/postgres?host={SOCKET_PG}&port=5432"
+# O cluster que ESTE roteiro sobe. É conferido na conexão, antes de criar.
+CLUSTER = ClusterEsperado(SOCKET_PG, 5432, DADOS_PG)
 BANCO = "homologacao"
 
 PORTA_PGRST = 3000
@@ -162,7 +166,7 @@ def subir_postgres() -> None:
         with contextlib.suppress(OSError):
             resto.unlink()
     subprocess.run(
-        ["sudo", "-u", "pgtest", binario, "-D", "/tmp/pgdata",
+        ["sudo", "-u", "pgtest", binario, "-D", DADOS_PG,
          "-o", f"-k {SOCKET_PG} -h ''", "-l", "/tmp/pgens.log", "start"],
         capture_output=True)
     for _ in range(40):
@@ -348,9 +352,11 @@ def _encerrar(processo: subprocess.Popen | None) -> None:
 def pilha(recriar_banco: bool = False):
     """Sobe tudo, entrega os endereços, e derruba tudo no fim."""
     subir_postgres()
-    relatorio = homologacao_local.montar(DSN_ADMIN, BANCO, recriar_banco)
-    dsn_app = relatorio["dsn"].replace("postgresql://postgres@",
-                                       "postgresql://authenticator@")
+    relatorio = homologacao_local.montar(DSN_ADMIN, BANCO, recriar_banco,
+                                         esperado=CLUSTER)
+    from psycopg import conninfo
+
+    dsn_app = conninfo.make_conninfo(relatorio["dsn"], user="authenticator")
 
     segredo = secrets.token_urlsafe(48)
     info = Pilha(
@@ -409,6 +415,7 @@ def principal(argv: list[str] | None = None) -> int:
                 "GOVDOCS_EXIGIR_CREDENCIAL_SERVIDOR": "1",
                 "GOVDOCS_AMBIENTE": "homologacao",
                 "GOVDOCS_DSN_HOMOLOGACAO": info.dsn,
+                **CLUSTER.ambiente(),
             })
             concluido = subprocess.run(argumentos.executar, shell=True,
                                        cwd=str(RAIZ), env=ambiente)
