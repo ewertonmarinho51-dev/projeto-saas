@@ -134,7 +134,7 @@ export async function emitirRelatorio(_: EstadoDaEmissao, form: FormData): Promi
   let jobId: string;
   try {
     if (assinatura) {
-      await chamarApi(`/precos/pesquisas/${pesquisa}/ciencia`, { metodo: "POST", corpo: { assinatura } });
+      await chamarApi(`/precos/pesquisas/${pesquisa}/ciencia`, { metodo: "POST", corpo: { assinatura }, tempoMs: 60_000 });
     }
     const { dados } = await chamarApi<{ id: string }>(`/precos/pesquisas/${pesquisa}/relatorios`, {
       metodo: "POST",
@@ -290,6 +290,8 @@ export async function importarPlanilha(_: EstadoDaImportacao, form: FormData): P
     return { erro: null, plano: dados };
   } catch (e) {
     if (e instanceof ErroDaApi) {
+      // Arquivo recusado (macro, vínculo externo, tamanho): o motivo é do domínio.
+      if (e.status === 422 && e.codigo === "VALIDATION_ERROR" && e.mensagem) return { erro: e.mensagem, plano: null };
       const porCodigo: Record<string, string> = {
         PLANO_DESATUALIZADO: "A cotação mudou desde a conferência. Confira o plano de novo.",
         UNSUPPORTED_MEDIA_TYPE: "O arquivo não é uma planilha XLSX legível.",

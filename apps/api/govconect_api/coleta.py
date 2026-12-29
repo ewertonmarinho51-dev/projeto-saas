@@ -217,19 +217,26 @@ _SEM_DESFECHO = "."
 
 def registro_do_lote(desfechos: dict[str, str],
                      tentativas: dict[str, int] | None = None,
-                     ordem: list[str] | None = None) -> dict:
+                     ordem: list[str] | None = None,
+                     adiados: set[str] | None = None) -> dict:
     """O que o job do lote grava: o desfecho de CADA item (ponto de
     retomada), as tentativas e o resumo que conta cada item uma vez —
-    compacto, na `ordem` do recorte, para caber nos 4 KB da coluna."""
+    compacto, na `ordem` do recorte, para caber nos 4 KB da coluna. Em
+    minúscula, o item que ainda volta na rodada de recuperação (`adiados`)."""
     tentativas = tentativas or {}
+    adiados = adiados or set()
+
+    def codigo(item: str) -> str:
+        letra = _CODIGO.get(desfechos.get(item, ""), _SEM_DESFECHO)
+        return letra.lower() if item in adiados else letra
+
     resumo: dict[str, int] = {}
     for motivo in desfechos.values():
         resumo[motivo] = resumo.get(motivo, 0) + 1
     ordem = list(ordem or [])
     vistos = set(ordem)
     ordem += [i for i in desfechos if i not in vistos]
-    return {"progresso": "".join(_CODIGO.get(desfechos.get(i, ""), _SEM_DESFECHO)
-                                 for i in ordem),
+    return {"progresso": "".join(codigo(i) for i in ordem),
             "tentativas_por_item": "".join(str(min(9, int(tentativas.get(i, 0))))
                                            for i in ordem),
             "resumo": resumo,
@@ -248,7 +255,8 @@ def desfechos_do_registro(resultado, ordem: list[str]) -> tuple[dict[str, str], 
         cont = cont if isinstance(cont, str) else ""
         desfechos, tentativas = {}, {}
         for posicao, item in enumerate(ordem):
-            codigo = progresso[posicao] if posicao < len(progresso) else _SEM_DESFECHO
+            codigo = (progresso[posicao].upper() if posicao < len(progresso)
+                      else _SEM_DESFECHO)
             if codigo in _DESFECHO:
                 desfechos[item] = _DESFECHO[codigo]
             if posicao < len(cont) and cont[posicao].isdigit() and cont[posicao] != "0":
@@ -262,6 +270,15 @@ def desfechos_do_registro(resultado, ordem: list[str]) -> tuple[dict[str, str], 
                    if isinstance(v, int) and not isinstance(v, bool)}
                   if isinstance(gravadas, dict) else {})
     return desfechos, tentativas
+
+
+def adiados_do_registro(resultado, ordem: list[str]) -> set[str]:
+    """Itens cuja fonte foi cortada pelo prazo e que ainda serão refeitos."""
+    progresso = resultado.get("progresso") if isinstance(resultado, dict) else None
+    if not isinstance(progresso, str):
+        return set()
+    return {item for item, letra in zip(ordem, progresso)
+            if letra.islower() and letra.upper() in _DESFECHO}
 
 
 def _resultado_exibivel(bruto) -> dict:
@@ -352,6 +369,10 @@ CONTINUAR = "continuar"
 # do Celery, com folga para o passo em curso terminar. Antes, um lote longo
 # era morto pelo limite de 1 h no meio e ficava "running" sem ninguém.
 FATIA_S = 45 * 60
+# O worker faz uma tarefa por vez: com outro pedido na fila (um relatório,
+# outra cotação), o lote cede a vez depois deste tempo e volta em seguida.
+# Em 26/12/2026 um relatório de 6 itens esperou atrás de um lote de 383.
+CEDER_APOS_S = 60
 
 
 def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
@@ -360,9 +381,11 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                   agora: Callable[[], float] = time.time,
                   dormir: Callable[[float], None] = time.sleep,
                   credencial=None, paralelo: int = 1,
-                  fatia_s: float | None = None) -> str:
+                  fatia_s: float | None = None,
+                  ha_espera: Callable[[], bool] | None = None) -> str:
     """Executa (ou retoma) um job. Devolve o estado final gravado — ou
-    `CONTINUAR`, quando a fatia acabou e o lote segue em outro aviso.
+    `CONTINUAR`, quando a fatia acabou (ou `ha_espera`: outro pedido
+    aguarda o worker) e o lote segue em outro aviso.
 
     `credencial` (`sessao_lote.Credencial`): com sessão própria do lote, o
     token renova sozinho e o lote não depende do navegador nem da sessão
@@ -391,7 +414,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     # (`verificador` faz isso na API). O lote não grava nada em nome dela —
     # conferido a cada aviso, ou seja, a cada fatia (contrato FL15).
     conta = rest.requisitar(credencial.token(), "GET", "usuarios", params={
-        "select": "ativo", "auth_user_id": f"eq.{auth_user_id}", "limit": "1"})
+        "select": "id,ativo,secretaria_id", "auth_user_id": f"eq.{auth_user_id}", "limit": "1"})
     if conta.status != 200 or not conta.dados or conta.dados[0].get("ativo") is not True:
         atualizar_job(rest, credencial, job_id, estado="failed", erro_codigo="ACCOUNT_REVOKED",
                       concluido_em=_agora_iso(),
@@ -406,14 +429,19 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                   iniciado_em=job.get("iniciado_em") or _agora_iso(),
                   tentativas=int(job.get("tentativas") or 0) + 1)
 
+    # Quem pediu, para o registro de consumo de IA (`geracoes`, 0069).
+    vinculo = conta.dados[0]
+    usuario = {"id": vinculo.get("id"), "auth_user_id": auth_user_id,
+               "secretaria_id": vinculo.get("secretaria_id"), "nome": ""}
     ctx = cotacoes.Contexto(auth_user_id=auth_user_id, secretaria_id=secretaria_id)
     tentados: set[str] = set()
     desfechos: dict[str, str] = {}
     tentativas: dict[str, int] = {}
     opcoes = {} if fontes is None else {"fontes": fontes}
     passo_extra = {"paralelo": paralelo} if paralelo > 1 else {}
+    marca_do_prazo = None
     try:
-        with sessao_da_requisicao(credencial.token(), tenant_id):
+        with sessao_da_requisicao(credencial.token(), tenant_id, usuario):
             cotacoes._exigir_editavel(repo.obter_pesquisa(pesquisa_id))  # noqa: SLF001
             # A mesma estratégia de expansão no item avulso e no lote; a IA
             # só entra com a flag e motor disponível (`_motor_de_termos`).
@@ -472,7 +500,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
             tentados |= set(desfechos)
             # Compras.gov com prazo por item na passada principal (flag,
             # 14/12/2026); o que ficar adiado volta no fim, sem prazo.
-            adiados: set[str] = set()
+            adiados = adiados_do_registro(job.get("resultado"), item_ids)
             marca_do_prazo = (compras_gov.PRAZO_NO_LOTE.set(compras_gov.PRAZO_NO_LOTE_S)
                               if modo == "automatico" and _flag_lida(
                                   governanca.FLAG_COMPRAS_GOV_PRAZO_NO_LOTE) else None)
@@ -488,10 +516,13 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                                           resultado=registro_do_lote(desfechos, tentativas, item_ids))
                             return "failed"
                     else:
-                        if fatia_s is not None and agora() - inicio_da_fatia >= fatia_s:
-                            # a fatia acabou: o progresso está no job; outro
-                            # aviso da fila continua de onde parou
-                            return CONTINUAR
+                        if fatia_s is not None:
+                            corrido = agora() - inicio_da_fatia
+                            if corrido >= fatia_s or (corrido >= CEDER_APOS_S
+                                                      and ha_espera is not None and ha_espera()):
+                                # a fatia acabou: o progresso está no job; outro
+                                # aviso da fila continua de onde parou
+                                return CONTINUAR
                         # token renovado ANTES do passo: as threads do passo
                         # leem o mesmo estado da requisição
                         trocar_token(credencial.token())
@@ -508,7 +539,8 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                         tentativas[chave] = tentativas.get(chave, 0) + 1
                     feitos = min(len(desfechos), total) if total else len(desfechos)
                     atualizar_job(rest, credencial, job_id, feitos=feitos,
-                                  resultado=registro_do_lote(desfechos, tentativas, item_ids))
+                                  resultado=registro_do_lote(desfechos, tentativas, item_ids,
+                                                             adiados))
                     if restantes == 0 or not resultados:
                         return None
 
@@ -567,6 +599,11 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
         return "failed"
     except db.ErroBanco as exc:
         raise ErroTransitorio("banco") from exc
+    finally:
+        # O worker é o mesmo processo: o prazo do lote não pode sobrar para a
+        # próxima tarefa quando este sai no meio.
+        if marca_do_prazo is not None:
+            compras_gov.PRAZO_NO_LOTE.reset(marca_do_prazo)
     atualizar_job(rest, credencial, job_id, estado="succeeded", concluido_em=_agora_iso(),
                   feitos=total if total else len(tentados),
                   resultado=registro_do_lote(desfechos, tentativas, item_ids))

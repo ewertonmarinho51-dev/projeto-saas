@@ -20,6 +20,7 @@ import {
   Tabs,
   type ProcessStatus,
 } from "@/design-system";
+import { hojeEmBrasilia } from "@/components/data";
 import {
   adicionarMembro,
   alternarServidor,
@@ -154,7 +155,7 @@ const SITUACAO_PARA_STATUS: Record<string, ProcessStatus> = {
 
 export function NovaPortaria({ secretaria, tipos }: { secretaria: string; tipos: Opcao[] }) {
   const [estado, acao, enviando] = useActionState(registrarPortaria, INICIAL);
-  const ano = new Date().getFullYear();
+  const hoje = hojeEmBrasilia();
   return (
     <Card title="Nova portaria" subtitle="Nasce como RASCUNHO; ative-a quando estiver publicada." divided>
       <form action={acao} className="grid gap-4 md:grid-cols-3">
@@ -166,13 +167,13 @@ export function NovaPortaria({ secretaria, tipos }: { secretaria: string; tipos:
           <Input id="por-numero" name="numero" placeholder="Ex.: 003" maxLength={20} />
         </Field>
         <Field label="Ano" htmlFor="por-ano" required>
-          <Input id="por-ano" name="ano" type="number" min={2000} max={2100} defaultValue={ano} />
+          <Input id="por-ano" name="ano" type="number" min={2000} max={2100} defaultValue={hoje.slice(0, 4)} />
         </Field>
         <Field label="Publicação" htmlFor="por-pub" optional>
           <DateField id="por-pub" name="data_publicacao" />
         </Field>
         <Field label="Início da vigência" htmlFor="por-ini" required>
-          <DateField id="por-ini" name="data_inicio_vigencia" defaultValue={new Date().toISOString().slice(0, 10)} />
+          <DateField id="por-ini" name="data_inicio_vigencia" defaultValue={hoje} />
         </Field>
         <Field label="Fim da vigência" htmlFor="por-fim" optional>
           <DateField id="por-fim" name="data_fim_vigencia" />

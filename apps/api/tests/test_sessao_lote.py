@@ -295,6 +295,44 @@ def test_fatia_acabou_poe_a_continuacao_na_fila(banco, dominio):  # noqa: F811
     assert cofre.ler(JOB) is not None and not cofre.travado(JOB)
 
 
+@pytest.mark.parametrize("espera,corrido,cede", [
+    (True, 999.0, True),       # um relatório na fila: o lote cede a vez
+    (False, 999.0, False),     # ninguém espera: segue até o fim
+    (True, 30.0, False),       # mal começou: ainda não
+])
+def test_lote_grande_cede_a_vez_a_quem_espera_na_fila(banco, dominio, espera, corrido, cede):  # noqa: F811
+    banco.responder("GET", "api_jobs", 200, [_job()])
+    cofre = _cofre_com_sessao(time.time() + 3600)
+    cofre.espera = espera
+    relogio = iter([0.0, 0.0, 0.0])
+    estado, continuacoes = _executar(banco, cofre, AuthFalso(), agora=lambda: next(relogio, corrido))
+    assert (estado == coleta.CONTINUAR) is cede and len(continuacoes) == int(cede)
+
+
+def test_fonte_adiada_sobrevive_a_troca_de_vez():
+    ordem = ["i1", "i2", "i3"]
+    feitos = {"i1": "pronto_para_revisao", "i2": "revisar_cv"}
+    gravado = coleta.registro_do_lote(feitos, {"i1": 1}, ordem, {"i2"})
+    assert gravado["progresso"] == "Pc."
+    assert coleta.desfechos_do_registro(gravado, ordem) == (feitos, {"i1": 1})
+    assert coleta.adiados_do_registro(gravado, ordem) == {"i2"}
+    assert coleta.adiados_do_registro({"progresso": "P.?"}, ordem) == set()
+
+
+def test_prazo_do_lote_nao_sobra_para_a_proxima_tarefa(banco, dominio, monkeypatch):  # noqa: F811
+    from src.precos import compras_gov
+
+    monkeypatch.setattr(coleta, "_flag_lida", lambda _f: True)
+    banco.responder("GET", "api_jobs", 200, [_job(parametros={
+        "modo": "automatico", "item_ids": ["i1", "i2", "i3"]})])
+    antes = compras_gov.PRAZO_NO_LOTE.get()
+    cred = Credencial(JOB, "x", cofre=_cofre_com_sessao(time.time() + 3600), auth=AuthFalso())
+    relogio = iter([0.0, 0.0])
+    assert _processar(banco, credencial=cred, fatia_s=50,
+                      agora=lambda: next(relogio, 100.0)) == coleta.CONTINUAR
+    assert compras_gov.PRAZO_NO_LOTE.get() == antes
+
+
 # ---------------------------------------------------------------------------
 # Zelador
 # ---------------------------------------------------------------------------

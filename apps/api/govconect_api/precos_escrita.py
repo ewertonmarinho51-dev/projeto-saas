@@ -38,7 +38,7 @@ from decimal import Decimal
 from fastapi import APIRouter, Body, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
-from src import db
+from src import db, planilha
 from src.config import DOCUMENTOS
 from src.precos import aplicacao, cotacoes, importacao, relatorio
 from src.precos import repositorio as repo
@@ -47,6 +47,7 @@ from src.precos.perfil import PERFIS
 from src.streamlit_opcional import sessao_da_requisicao
 
 from .cesta import _revisao
+from .envio import MIME_XLSX, corpo_xlsx
 from .erros import ErroApi
 from .precos import (TABELA_ITENS, TABELA_PESQUISAS, Destinatario, Valor,
                      destinatario_da_linha, exigir_precos_habilitado,
@@ -55,8 +56,6 @@ from .seguranca import Identidade, exigir_identidade
 from .supabase_rest import ClienteRest
 
 _CHAVE = re.compile(r"^[A-Za-z0-9._:-]{8,128}$")
-LIMITE_PLANILHA = 5 * 1024 * 1024
-MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 # ---------------------------------------------------------------------------
@@ -335,21 +334,11 @@ def rotas() -> APIRouter:
                        413: {"description": "Planilha acima do limite"},
                        415: {"description": "Não é XLSX"},
                        422: {"description": "Planilha com erros (nada gravado)"}})
-    async def importar(pesquisa_id: uuid.UUID, request: Request,
-                       confirmar: bool = Query(False),
-                       if_match: str | None = Header(None, alias="If-Match"),
-                       eu: Identidade = Depends(exigir_identidade)) -> PlanoDeImportacao:
-        tipo = (request.headers.get("content-type") or "").split(";")[0].strip()
-        if tipo != MIME_XLSX:
-            raise ErroApi(415, "UNSUPPORTED_MEDIA_TYPE", "Envie a planilha em XLSX")
-        tamanho = int(request.headers.get("content-length") or 0)
-        if tamanho > LIMITE_PLANILHA:
-            raise ErroApi(413, "PAYLOAD_TOO_LARGE", "A planilha passa de 5 MB")
-        conteudo = await request.body()
-        if len(conteudo) > LIMITE_PLANILHA:
-            raise ErroApi(413, "PAYLOAD_TOO_LARGE", "A planilha passa de 5 MB")
-        if not conteudo.startswith(b"PK"):
-            raise ErroApi(415, "UNSUPPORTED_MEDIA_TYPE", "O arquivo não é um XLSX válido")
+    def importar(pesquisa_id: uuid.UUID, request: Request,
+                 confirmar: bool = Query(False),
+                 if_match: str | None = Header(None, alias="If-Match"),
+                 eu: Identidade = Depends(exigir_identidade),
+                 conteudo: bytes = Depends(corpo_xlsx)) -> PlanoDeImportacao:
         _exigir_dono(_rest(request), eu, pesquisa_id)
         esperado = (if_match or "").strip().removeprefix("W/").strip('"')
         if confirmar and not re.fullmatch(r"[0-9a-f]{64}", esperado):
@@ -357,6 +346,8 @@ def rotas() -> APIRouter:
                           "Confirme com If-Match: o plano que você conferiu")
         try:
             diag = importacao.diagnosticar(conteudo)
+        except planilha.ErroPlanilha as erro:
+            raise ErroApi(422, "VALIDATION_ERROR", str(erro)) from None
         except Exception:  # noqa: BLE001 — openpyxl recusa arquivo malformado
             raise ErroApi(415, "UNSUPPORTED_MEDIA_TYPE", "O arquivo não é um XLSX legível") from None
         gravado = False
@@ -562,7 +553,7 @@ def rotas() -> APIRouter:
                                         str(pesquisa.get("estado") or ""))
                 except Exception:  # noqa: BLE001 — o processo já foi alterado
                     marcada = False
-                referencias = {str(i["id"]): repo.listar_referencias(str(i["id"])) for i in itens}
+                referencias = repo.referencias_dos_itens([str(i["id"]) for i in itens])
                 repo.registrar_evento(
                     str(pesquisa_id), "pesquisa_aplicada", ator=eu.auth_user_id,
                     descricao=f"{len(resultado.mudancas)} item(ns) atualizado(s)",

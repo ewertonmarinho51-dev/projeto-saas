@@ -295,3 +295,25 @@ paga a mais é decisão do dono, com medição.
 - atas, contratos/empenhos e documentos: coletores complementares;
 - a atualização é lida só para ONTEM (plano do dia); atualizações de
   dias anteriores à subida do serviço chegam pela releitura por idade.
+
+## Itens sem preço durante a cotação (v9, 27/12/2026)
+
+Antes, com uma cotação rodando, tudo caía a 1 executor e 30% do ritmo — e os
+preços dos itens sem preço chegavam depois que a busca acabava. Agora, se há
+contratação desses itens na fila (`prioridade <= -10`) e o banco está folgado:
+
+| | regra antiga | com item sem preço na fila |
+|---|---|---|
+| executores das contratações | 1 | 4 (`--executores-na-cotacao`) |
+| ritmo no PNCP | 30% | 70% (o resto fica para a cotação) |
+| Compras.gov e descoberta | 1 executor | 1 executor |
+
+Volta sozinho à regra antiga com qualquer sinal de pressão: saúde do banco,
+latência, gravação lenta, um timeout de gravação, memória ou CPU acima de 85%.
+O 429 continua baixando a taxa. No log, o motivo `itens_sem_preco` mostra
+quando está acelerado.
+
+Desligar sem reiniciar: `precos_pncp_controle.concorrencia = 1` (vale para
+tudo, também fora da cotação). Só este recurso: `--executores-na-cotacao 1`.
+Limite que continua: o portal de BUSCA aceita ~1 descrição por minuto, então
+os itens entram na fila nesse passo, qualquer que seja o número de executores.

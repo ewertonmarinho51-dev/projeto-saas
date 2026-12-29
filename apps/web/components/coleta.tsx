@@ -38,29 +38,34 @@ export function ColetaDaPesquisa({
   pesquisa,
   chave,
   jobId,
+  aoVoltar = false,
   editavel,
   itens,
 }: {
   pesquisa: string;
   chave: string;
   jobId: string | null;
+  /** O lote veio da cotação, não do clique (`?job=`): quem abre a página lê o título primeiro. */
+  aoVoltar?: boolean;
   editavel: boolean;
   itens: ItemResumido[];
 }) {
   if (!jobId) return editavel ? <BotaoDeColeta pesquisa={pesquisa} chave={chave} /> : null;
-  return <ColetaAcompanhada pesquisa={pesquisa} chave={chave} jobId={jobId} editavel={editavel} itens={itens} />;
+  return <ColetaAcompanhada pesquisa={pesquisa} chave={chave} jobId={jobId} aoVoltar={aoVoltar} editavel={editavel} itens={itens} />;
 }
 
 function ColetaAcompanhada({
   pesquisa,
   chave,
   jobId,
+  aoVoltar,
   editavel,
   itens,
 }: {
   pesquisa: string;
   chave: string;
   jobId: string;
+  aoVoltar: boolean;
   editavel: boolean;
   itens: ItemResumido[];
 }) {
@@ -100,16 +105,23 @@ function ColetaAcompanhada({
         ? "concluida"
         : "falha";
 
+  // Quem só abriu a cotação não perde o título para o resumo de um lote que
+  // já tinha acabado; quem viu o lote andar é levado ao desfecho.
+  const levar = useRef(false);
   // O painel aparece onde a pessoa está: o botão que o criou pode estar
   // fora da tela. Na conclusão ou na falha, o destaque passa ao resumo (ou
   // à mensagem) — que é o que a pessoa lê em seguida.
   useEffect(() => {
     const el = painel.current;
-    if (!el) return;
+    if (!aoVoltar) levar.current = true;
+    if (!el || !levar.current) return;
     const reduzir = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
     el.scrollIntoView({ block: "start", behavior: reduzir ? "auto" : "smooth" });
     el.focus({ preventScroll: true });
-  }, [jobId, marco]);
+  }, [jobId, marco, aoVoltar]);
+  useEffect(() => {
+    if (job && ocupado) levar.current = true;
+  }, [job, ocupado]);
 
   return (
     <>

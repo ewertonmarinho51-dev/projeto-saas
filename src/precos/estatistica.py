@@ -720,6 +720,10 @@ def registrar_barreira(estimativa: "Estimativa",
         estimativa.pendencias.append(texto)
 
 
+# Classes de `equivalencia` que a cotação automática nunca põe na cesta.
+FORA_DA_CESTA = ("similar", "incompativel")
+
+
 def selecionar_cesta(
     ranqueadas: list[tuple[Referencia, Comparabilidade]],
     perfil: PerfilNormativo = PADRAO,
@@ -728,12 +732,17 @@ def selecionar_cesta(
     saneamento=None,
     texto_item: str = "",
     prova_estrita: bool = False,
+    *,
+    motor_v2: bool = False,
+    quantidade_item=None,
 ) -> Cesta:
     """
     Monta a cesta por COMPARABILIDADE e prioridade de fonte — nunca por
     preço.
 
-    A ordem é: fonte de maior prioridade normativa primeiro, e dentro
+    Na cotação automática com teto o V2 seleciona por composição de fontes,
+    diversidade de compradores e ordem técnica, respeitando as vagas livres.
+    Para chamadas legadas a ordem é fonte de maior prioridade e dentro
     dela a maior comparabilidade. "Pegue os três menores" produziria uma
     cesta falsa, barata e incomparável (§12).
 
@@ -808,7 +817,7 @@ def selecionar_cesta(
         # atributo essencial fica com o servidor; divergência essencial sai
         # da série, com a autoria do sistema ("[barreira por atributo]").
         classe = getattr(comparabilidade, "classe_equivalencia", "")
-        if classe in ("similar", "incompativel"):
+        if classe in FORA_DA_CESTA:
             explicacao = comparabilidade.equivalencia.explicacao
             if classe == "incompativel":
                 referencia.status = StatusReferencia.REJEITADA
@@ -818,6 +827,11 @@ def selecionar_cesta(
                 referencia.com_motivo(f"{explicacao} — disponível para "
                                       "inclusão manual, com o comparativo")
             cesta.descartadas.append(referencia)
+            if saneamento is not None and comparabilidade.score >= piso:
+                # antes era a triagem que as gravava para o servidor; agora
+                # entram na amostra das barradas, com o motivo certo
+                cesta.retidas.append(referencia)
+                cesta.barradas_atributo.append(referencia)
             continue
         if comparabilidade.score < piso:
             referencia.status = StatusReferencia.REVISAO_MANUAL
@@ -833,13 +847,18 @@ def selecionar_cesta(
             continue
         elegiveis.append((referencia, comparabilidade))
 
-    elegiveis.sort(key=lambda par: (
-        prioridade.get(par[0].fonte.tipo, 99), -par[1].score))
-
-    if teto is not None:
-        elegiveis = _rodizio_por_fonte(elegiveis)
-
     limite = len(elegiveis) if teto is None else max(0, int(teto))
+    if motor_v2:
+        from .sombra import ordenar_oficial
+
+        elegiveis, limite = ordenar_oficial(
+            elegiveis, quantidade_item, limite)
+    else:
+        elegiveis.sort(key=lambda par: (
+            prioridade.get(par[0].fonte.tipo, 99), -par[1].score))
+        if teto is not None:
+            elegiveis = _rodizio_por_fonte(elegiveis)
+
     escolhidas = [r for r, _ in elegiveis[:limite]]
     reservas = [r for r, _ in elegiveis[limite:]]
     if saneamento is not None and teto is not None and escolhidas:
@@ -863,9 +882,12 @@ def selecionar_cesta(
         referencia.status = StatusReferencia.CANDIDATA
         # sem o número: numa reconsulta o teto que sobra é menor que o da
         # política, e "teto de 2" leria como regra diferente
-        referencia.com_motivo(
-            "elegível, fora da cesta automática pelo teto de referências "
-            "da cotação automática — disponível para inclusão manual")
+        if motor_v2 and not limite and teto:
+            referencia.com_motivo("seleção V2 sem cesta suficiente — disponível para revisão")
+        else:
+            referencia.com_motivo(
+                "elegível, fora da cesta automática pelo teto de referências "
+                "da cotação automática — disponível para inclusão manual")
         cesta.excedentes.append(referencia)
 
     # retidas pela triagem (atributo, conversão, saneamento) não são "abaixo
@@ -1028,7 +1050,8 @@ def _barreira_de_conteudo(ranqueadas, cesta: Cesta, texto_item: str, piso):
     if not item or apresentacao.conteudo_do_texto(texto_item, folhas=folhas) is not None:
         return ranqueadas               # `apresentacao` já exige e converte
     # "CX 12X1": o item diz o conteúdo numa forma que `apresentacao` não lê
-    pedido = prova.conteudo_do_pacote(item)
+    como_unidade = prova.folha_e_unidade(item)
+    pedido = prova.conteudo_do_pacote(item, folhas=como_unidade)
 
     def disputa(r, c) -> bool:
         return (r.unidade_normalizada in prova.EMBALAGENS_SEM_CONTEUDO
@@ -1037,7 +1060,8 @@ def _barreira_de_conteudo(ranqueadas, cesta: Cesta, texto_item: str, piso):
                 and c is not None and c.score >= piso)
 
     conteudos = {id(r): prova.conteudo_do_pacote(
-        atributos._norm(r.descricao_original), r.capacidade_embalagem)
+        atributos._norm(r.descricao_original), r.capacidade_embalagem,
+        folhas=como_unidade)
         for r, c in ranqueadas if disputa(r, c)}
     if not conteudos:
         return ranqueadas
@@ -1110,8 +1134,13 @@ def _triagem_pre_cesta(ranqueadas, cesta: Cesta, piso: Decimal, politica,
 
     def entra(referencia, comparabilidade) -> bool:
         # invalidação objetiva vale para qualquer referência; a estatística,
-        # só para as comparáveis (o motor não mistura objetos diferentes)
+        # só para as comparáveis (o motor não mistura objetos diferentes).
+        # Similar e incompatível nunca entram na cesta, então também não
+        # formam a mediana que julga as outras: no item 377 (27/12/2026),
+        # luvas e joelhos a R$ 8,60 tiravam os tubos certos, de R$ 25 a 45.
         return (comparabilidade.score >= piso
+                and getattr(comparabilidade, "classe_equivalencia", "")
+                not in FORA_DA_CESTA
                 or referencia.valor_unitario_normalizado is None
                 or not referencia.tem_preco)
 

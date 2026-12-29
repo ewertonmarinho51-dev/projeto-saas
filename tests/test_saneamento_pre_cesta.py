@@ -500,3 +500,39 @@ def test_instalacao_como_servico_continua_sinal(texto):
     from src.precos.saneamento import sinais_comerciais
 
     assert "instalação" in sinais_comerciais(texto, "TOMADA 10A")
+
+
+# ---------------------------------------------------------------------------
+# "Adicional" que é rótulo do catálogo ("características adicionais:") ou
+# pedaço de outra palavra ("tradicional") — medido em 24/12/2026.
+# ---------------------------------------------------------------------------
+@pytest.mark.parametrize("texto", [
+    "Perfurador Papel material: aço, características adicionais: com régua, 2 furos",
+    "Pasta arquivo. Informações adicionais: secagem rápida",
+    "Papel. OBSERVAÇÕES ADICIONAIS: tamanho A4",
+    "Capa para encadernação tipo: tradicional, uso: encadernação",
+])
+def test_adicional_que_e_rotulo_do_catalogo_nao_e_condicao_comercial(texto):
+    from src.precos.saneamento import sinais_comerciais
+
+    assert sinais_comerciais(texto, "PERFURADOR DE PAPEL") == []
+
+
+@pytest.mark.parametrize("texto", [
+    "PERFURADOR COM LÂMINA ADICIONAL",
+    "PERFURADOR, CUSTOS ADICIONAIS POR CONTA DO CONTRATANTE",
+    "PERFURADOR 2 FUROS, ADICIONAL DE 10 PEÇAS",
+    # sem os dois-pontos não é rótulo de campo
+    "PERFURADOR COM CARACTERÍSTICAS ADICIONAIS SOB ENCOMENDA",
+])
+def test_adicional_somado_ao_preco_continua_sinal(texto):
+    from src.precos.saneamento import sinais_comerciais
+
+    assert "adicional" in sinais_comerciais(texto, "PERFURADOR DE PAPEL")
+
+
+def test_condicao_escrita_dentro_do_campo_do_catalogo_continua_sinal():
+    from src.precos.saneamento import sinais_comerciais
+
+    texto = "Ar condicionado, características adicionais: com instalação, lâmina adicional"
+    assert sinais_comerciais(texto, "AR CONDICIONADO") == ["instalação", "adicional"]

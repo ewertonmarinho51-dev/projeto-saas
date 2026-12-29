@@ -158,7 +158,7 @@ def _carregar(pesquisa_id: str, tenant_id: str) -> tuple[dict, list[dict], dict]
     if not pesquisa or str(pesquisa.get("tenant_id") or tenant_id) != tenant_id:
         raise ErroApi(404, "NOT_FOUND", "Recurso não encontrado")
     itens = [i for i in repo.listar_itens(pesquisa_id) if not i.get("removido_em")]
-    referencias = {str(i["id"]): repo.listar_referencias(str(i["id"])) for i in itens}
+    referencias = repo.referencias_dos_itens([str(i["id"]) for i in itens])
     return pesquisa, itens, referencias
 
 
@@ -407,7 +407,9 @@ def rotas() -> APIRouter:
                     return CienciaRegistrada(registrada_em="", assinatura=atual.assinatura)
                 evento = ciencia.registrar(
                     pesquisa, atual, ator=eu.auth_user_id, repositorio=repo,
-                    recarregar=lambda: _carregar(str(pesquisa_id), eu.tenant_id)[1:])
+                    # Lidos agora mesmo, neste pedido, e já conferidos com a
+                    # assinatura de quem confirmou: reler dobrava a espera.
+                    recarregar=lambda: (itens, referencias))
         except ciencia.CienciaDesatualizada:
             raise ErroApi(409, "CIENCIA_DESATUALIZADA",
                           "A cesta mudou desde o aviso. Confira os alertas atualizados.") from None

@@ -29,7 +29,7 @@ from decimal import Decimal
 from . import especificacao as esp
 from .especificacao import AUSENTE, CONTRADIZ, Achado
 
-VERSAO = "2026-12-22.prova.1"
+VERSAO = "2026-12-27.prova.2"
 
 # ---------------------------------------------------------------------------
 # Palavras do nome que não distinguem o produto
@@ -56,7 +56,11 @@ _EQUIVALEM: dict[str, str] = {
     "DEPOSITO": r"DEPOSITO|RESERVATORIO|COLETOR",
     "AVISO": r"\bAVISO|MURAL",
     "TEXTO": r"TEXTO|FLUORESCENTE",
+    # o catálogo separa por grupo o que o comércio chama de "artístico"
+    "ARTISTICO": r"ARTISTIC|ARTESANA|PINCEL (?:ARTE PLASTICA|DESENHO)",
     "REABASTECEDOR": r"REABASTEC|RECARGA|REPOSICAO",
+    # o bloco intertravado de 16 faces é o "onda"
+    "ONDA": r"\bONDA|\b16 FACES|UNISTEIN", "FACES": r"\bONDA|\b16 FACES|UNISTEIN",
 }
 # palavra genérica que, NESTE produto, é o que o distingue
 _EXIGIDAS = {
@@ -64,15 +68,13 @@ _EXIGIDAS = {
 }
 
 
-def _negada(ref: str, padrao: str) -> bool:
-    """Toda menção é uma negação: "não magnético", "sem depósito"."""
-    todas = len(re.findall(padrao, ref))
-    negadas = len(re.findall(rf"\b(?:NAO|SEM)\s+(?:E\s+)?(?:{padrao})", ref))
-    return todas > 0 and negadas >= todas
+_negada = esp.negada
 
 
-def _tem(ref: str, raizes: set[str], palavra: str) -> bool:
-    padrao = _EQUIVALEM.get(palavra)
+def _tem(ref: str, raizes: set[str], palavra: str, escrita: str | None = None) -> bool:
+    padrao = _EQUIVALEM.get(palavra) if escrita is None else escrita
+    if padrao == "":
+        return True                     # o produto já diz sozinho
     if padrao is not None:
         return bool(re.search(padrao, ref)) and not _negada(ref, padrao)
     return esp._tem(ref, raizes, palavra) and not _negada(ref, re.escape(esp._raiz(palavra)))
@@ -103,7 +105,7 @@ def _qualificadores(nome: str, ref: str) -> Achado | None:
             if not re.search(exigida, ref):
                 return (AUSENTE, "uso", f"a fonte não diz que é {produto.lower()} de "
                         f"{p.lower()}, como o item pede")
-        elif not _tem(ref, raizes, p):
+        elif not _tem(ref, raizes, p, esp.segunda_palavra(produto, p)):
             return (AUSENTE, "característica", f"a fonte não informa "
                     f"\"{p.lower()}\", que está no nome do item")
     return None
@@ -170,12 +172,37 @@ _TAMANHOS: dict[str, tuple[str, str, bool]] = {
 }
 
 
+# pasta AZ: "lombo fino/largo" é o que o catálogo escreve como lombada em mm
+# (as de mercado têm perto de 50 e de 80; entre uma e outra não se afirma)
+_LOMBADA = re.compile(r"\bLOMB(?:ADA|O)\s*:?\s*(?:DE\s*)?(\d{2,3})(?:[.,]\d+)?\s*(?:MM)?(?![\dA-Z]|\s*CM)")
+
+
+def _lombo(nome: str, ref: str) -> str:
+    """"fino", "largo" ou "" quando a fonte não dá uma lombada única."""
+    if not re.search(r"\bA ?[/-]? ?Z\b.*\bLOMBO", nome):
+        return ""
+    medidas = {int(n) for n in _LOMBADA.findall(ref)}
+    if len(medidas) != 1:
+        return ""
+    mm = medidas.pop()
+    return "fino" if 40 <= mm <= 60 else "largo" if 70 <= mm <= 90 else ""
+
+
 def _tamanho(nome: str, ref: str) -> Achado | None:
     com_medida = bool(esp._conjuntos(nome) or esp._soltas(nome))
+    lombo = _lombo(nome, ref)
     for p in esp._palavras(nome):
         if p not in _TAMANHOS:
             continue
         prova, nega, exige = _TAMANHOS[p]
+        if lombo and p in ("FINO", "LARGO", "ESTREITO"):
+            if (p == "LARGO") == (lombo == "largo") and not re.search(nega, ref):
+                continue
+            if (p == "LARGO") == (lombo == "largo"):
+                return (CONTRADIZ, "tamanho", "a fonte se contradiz: a lombada em "
+                        f"milímetros é de lombo {p.lower()} e o texto diz o contrário")
+            return (CONTRADIZ, "tamanho", f"lombada de pasta {lombo[:-1]}a na fonte; o "
+                    f"item pede lombo {p.lower()}")
         if re.search(prova, ref):
             continue
         achado = re.search(nega, ref)
@@ -266,6 +293,9 @@ _PLASTICO = re.compile(r"\bPVC\b|POLIPROPILENO|PLASTIC|POLIESTIRENO|ACRILIC")
 def _construcao(item: str, nome: str, ref: str) -> Achado | None:
     produto = esp.singular(esp._cabeca(nome))
     for outra in _CONSTRUCAO.get(produto, ()):
+        # fita zebrada É a de demarcar área; a de demarcação de piso não é
+        if outra == "DEMARCACAO" and "ZEBRADA" in nome and "ZEBRADA" in ref:
+            continue
         achada = re.search(rf"\b{outra}", ref)
         if achada and not re.search(rf"\b{outra}", item):
             return (CONTRADIZ, "construção", f"{produto.lower()} com "
@@ -307,10 +337,19 @@ _COM_BARRA = re.compile(r"(?<!\w)C/\s*(\d{1,6})(?!\d|[.,/]\d|\s*(?:MM|CM|ML|KG|G
 _PESO = re.compile(r"(?<![\d.,])(\d+(?:[.,]\d+)?)\s*(KG|G|GR|GRS|GRAMAS)\b(?!\s*/)")
 
 
-def conteudo_do_pacote(texto: str, capacidade: Decimal | None = None) -> str:
+def folha_e_unidade(item: str) -> bool:
+    """No papel, "CX C/100" e "com 100 folhas" são o mesmo conteúdo."""
+    return esp.singular(esp._cabeca(esp.nome_do_item(item))) == "PAPEL"
+
+
+def conteudo_do_pacote(texto: str, capacidade: Decimal | None = None, *,
+                       folhas: bool = False) -> str:
     """"100 un", "500 g" ou "" quando não há prova. Dois números diferentes
-    (no texto, ou entre o campo e o texto) não provam nenhum."""
+    (no texto, ou entre o campo e o texto) não provam nenhum. Com `folhas`
+    (`folha_e_unidade`), a folha conta como a unidade."""
     limpo = _MILHAR.sub(r"\1\2", texto)
+    if folhas:
+        limpo = re.sub(r"(?<=\d)\s*(?:FOLHAS?|FLS?)(?!\w)", " UNIDADES", limpo)
     achados = {int(n) for padrao in (_UNIDADES, _NA_EMBALAGEM, _COM_BARRA)
                for n in padrao.findall(limpo)}
     achados |= {int(n) for n in re.findall(r"(?<![\d.,X])(\d{1,3})\s*X\s*1(?![\d.,])", limpo)}

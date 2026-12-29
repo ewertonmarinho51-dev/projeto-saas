@@ -18,14 +18,14 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse, PlainTextResponse
 from pydantic import BaseModel
 
-from . import (analise_documental, artefatos, base_conhecimento, cadastro_institucional, cesta, coleta, demandas,
+from . import (analise_documental, artefatos, base_conhecimento, cadastro_institucional, cesta, coleta, cotacao_externa, demandas,
                documentos_nativos, elaboracao, erros, formulario, govbot, governanca_central, instituicao,
                precos, precos_escrita, precos_estatisticas, precos_gestao, precos_referencias, precos_cmed, precos_sicro, precos_sigtap,
                processos, relatorios,
                usuarios_admin)
 from .admin_auth import AdminDoAuth
 from .observabilidade import METRICAS
-from .camadas import CamadaDeRequisicao
+from .camadas import CamadaDeRequisicao, TetoDoCorpo
 from .config import Configuracao, carregar
 from .limites import Limitador, aplicar_limite
 from .seguranca import Identidade, VerificadorDeToken, exigir_identidade
@@ -126,6 +126,7 @@ def _rotas_v1() -> APIRouter:
     rotas.include_router(cesta.rotas())
     rotas.include_router(precos_escrita.rotas())
     rotas.include_router(precos_gestao.rotas())
+    rotas.include_router(cotacao_externa.rotas())
     rotas.include_router(precos_estatisticas.rotas())
     rotas.include_router(precos_referencias.rotas())
     rotas.include_router(precos_referencias.rotas_seop())
@@ -196,6 +197,8 @@ def criar_app(config: Configuracao | None = None,
 
         app.state.cofre_lote = CofreRedis(config.redis_url)
     app.state.limitador = Limitador(config.limite_por_minuto)
+    # Cotação externa: total da porta pública e por convite.
+    app.state.limitador_externo = (Limitador(300), Limitador(20))
     if admin_auth is None and config.auth_admin_chave and config.supabase_url:
         # ADR-010: a chave de servidor só existe dentro deste cliente.
         admin_auth = AdminDoAuth(config.supabase_url, config.auth_admin_chave)
@@ -216,7 +219,10 @@ def criar_app(config: Configuracao | None = None,
 
     app.include_router(_rotas_de_saude(config))
     app.include_router(_rotas_v1())
+    # A única porta sem conta (0068): fora do roteador protegido, por nome.
+    app.include_router(cotacao_externa.rotas_do_fornecedor())
 
+    app.add_middleware(TetoDoCorpo)
     if config.origens_cors:
         app.add_middleware(
             CORSMiddleware,

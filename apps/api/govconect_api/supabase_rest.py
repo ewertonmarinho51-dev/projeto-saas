@@ -35,6 +35,9 @@ LIMITES = httpx.Limits(max_connections=100, max_keepalive_connections=20,
                        keepalive_expiry=120)
 
 
+FUNCOES_SEM_CONTA = frozenset({"cotacao_externa_abrir", "cotacao_externa_responder"})
+
+
 @dataclass
 class RespostaRest:
     status: int
@@ -68,6 +71,18 @@ class ClienteRest:
                       "Accept": "application/json"}
         if prefer:
             cabecalhos["Prefer"] = prefer
+        return self._enviar(cabecalhos, metodo, tabela, params, corpo, decimal)
+
+    def chamar_sem_conta(self, funcao: str, corpo: dict) -> RespostaRest:
+        """As duas funções que a 0068 abre ao fornecedor, por NOME: qualquer
+        outra é erro de programação, não requisição."""
+        if funcao not in FUNCOES_SEM_CONTA:
+            raise ValueError(f"função não aberta ao público: {funcao}")
+        return self._enviar({"apikey": self._chave_publica, "Accept": "application/json"},
+                            "POST", f"rpc/{funcao}", None, corpo, False)
+
+    def _enviar(self, cabecalhos: dict, metodo: str, tabela: str, params, corpo,
+                decimal: bool) -> RespostaRest:
         try:
             r = self._http.request(metodo, f"{self._base}/{tabela}",
                                    params=params, json=corpo,

@@ -31,7 +31,8 @@ from dataclasses import dataclass
 from decimal import Decimal
 from xml.sax.saxutils import escape
 
-from .estatistica import brl, pct
+from .. import idioma_docx
+from .estatistica import PoliticaAmostraAutomatica, brl, pct
 from .relatorio_view import (NAO_INFORMADO, CotacaoReportView, ItemView,
                              ReferenciaView)
 
@@ -167,6 +168,7 @@ class Documento:
         from docx.shared import Cm, Pt
 
         self.doc = Document()
+        idioma_docx.declarar(self.doc)
         secao = self.doc.sections[0]
         secao.page_height, secao.page_width = Cm(29.7), Cm(21.0)
         if paisagem:
@@ -621,7 +623,7 @@ def _metodo(d: Documento, view: CotacaoReportView) -> None:
         "Preços praticados em contratações públicas, na unidade do item, "
         "escolhidos por prioridade da fonte e comparabilidade com a "
         "especificação — nunca pelo menor preço. Na cotação automática, até "
-        "15 preços por item."])
+        f"{PoliticaAmostraAutomatica().teto} preços por item."])
     if view.triagem_versoes:
         linhas.append([
             "Triagem antes da cesta",
