@@ -451,3 +451,92 @@ def test_worker_recusa_cotacao_reaberta_depois_do_pedido(dominio):
     assert estado == "failed"
     assert patches[-1]["erro_codigo"] == "QUOTATION_NOT_COMPLETED"
     assert dominio["renderizados"] == [] and dominio["registros"] == []
+
+
+# ---------------------------------------------------------------------------
+# Proposta do fornecedor anexada
+# ---------------------------------------------------------------------------
+RESP = "cdcdcdcd-0000-4000-8000-000000000003"
+
+
+def _pdf(texto):
+    import pymupdf
+
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), texto)
+    return doc.tobytes()
+
+
+PROPOSTA = _pdf("PROPOSTA FICTICIA")
+
+
+def _com_proposta(banco, dados=PROPOSTA, sha=None, aceitas=True):
+    import base64
+    import hashlib
+
+    banco.responder("GET", "cotacao_respostas", 200, [{
+        "id": RESP, "protocolo": "CE-1", "recebida_em": "2026-10-22T18:00:00+00:00", "anexo_nome": "p.pdf",
+        "anexo_sha256": sha or hashlib.sha256(PROPOSTA).hexdigest(), "cotacao_convites": {
+            "fornecedor": "Fornecedor Fictício", "cnpj": "11222333000181", "pesquisa_id": P},
+        "cotacao_resposta_itens": [{"decisao": "aceita"}]}] if aceitas else [])
+    banco.responder("POST", "cotacao_resposta_anexo", 200, base64.b64encode(dados).decode())
+    return banco
+
+
+def _parametros(tipo, formato, propostas=(RESP,)):
+    return {"tipo": tipo, "formato": formato, "com_integral": False, "propostas": list(propostas)}
+
+
+def test_pdf_leva_copia_identificada_e_a_trilha_guarda_o_hash(dominio, monkeypatch):
+    import pymupdf
+
+    monkeypatch.setattr(emissao, "renderizar", lambda *a, **k: (_pdf("RELATORIO"), "rel.pdf", "x/x"))
+    estado, _, deposito = _processar(_com_proposta(PostgrestFalso()), parametros=_parametros("cotacao", "pdf"))
+    assert estado == "succeeded"
+    textos = [p.get_text() for p in pymupdf.open(stream=deposito.ler(JOB).conteudo, filetype="pdf")]
+    assert len(textos) == 3 and "RELATORIO" in textos[0] and "PROPOSTA FICTICIA" in textos[2]
+    assert "11.222.333/0001-81" in textos[1] and "22/10/2026 15:00" in textos[1]
+    (registro,) = dominio["registros"][0]["propostas"]
+    assert registro["protocolo"] == "CE-1" and registro["sha256"] in textos[1]
+
+
+def test_pacote_leva_o_original_byte_a_byte(dominio):
+    estado, _, deposito = _processar(_com_proposta(PostgrestFalso()), parametros=_parametros("pacote", "zip"))
+    assert estado == "succeeded"
+    with zipfile.ZipFile(io.BytesIO(deposito.ler(JOB).conteudo)) as z:
+        assert z.read("propostas/01-CE-1.pdf") == PROPOSTA
+
+
+@pytest.mark.parametrize("troca", [
+    {"aceitas": False}, {"sha": "b" * 64}, {"dados": b"<html>", "sha": __import__("hashlib").sha256(b"<html>").hexdigest()}])
+def test_proposta_nao_aceita_trocada_ou_que_nao_e_pdf_nao_sai(dominio, troca):
+    estado, patches, _ = _processar(_com_proposta(PostgrestFalso(), **troca),
+                                    parametros=_parametros("pacote", "zip"))
+    assert estado == "failed" and patches[-1]["erro_codigo"] == "PROPOSAL_UNAVAILABLE"
+    assert dominio["registros"] == []
+
+
+def test_sem_pedir_nada_muda(dominio):
+    banco = PostgrestFalso()
+    assert _processar(banco)[0] == "succeeded"
+    assert not any("cotacao" in str(c.url) for c in banco.chamadas)
+    assert "propostas" not in relatorios.PedidoDeRelatorio(tipo="cotacao", formato="pdf").parametros()
+
+
+@pytest.mark.parametrize("corpo,dono,esperado", [
+    ({"tipo": "analitico", "formato": "xlsx"}, USUARIO_A, 422), ({"tipo": "cotacao", "formato": "docx"}, USUARIO_A, 422),
+    ({"tipo": "cotacao", "formato": "pdf"}, OUTRO, 403), ({"tipo": "cotacao", "formato": "pdf"}, USUARIO_A, 202)])
+def test_pedido_com_proposta_so_pdf_ou_zip_e_so_quem_altera(emissor, dominio, corpo, dono, esperado):
+    banco = _banco(dono)
+    banco.responder("POST", "api_jobs", 201, [_job()])
+    r = _api(emissor, banco).post(URL_REL, headers=_h(emissor, **{"Idempotency-Key": "rel-00009"}),
+                                  json={**corpo, "propostas": [RESP]})
+    assert r.status_code == esperado, r.text
+
+
+def test_preparo_oferece_proposta_so_a_quem_altera(emissor, dominio, flags):
+    flags["precos_cotacao_externa"] = True
+    url = f"/api/v1/precos/pesquisas/{P}/emissao"
+    ver = lambda dono: _api(emissor, _com_proposta(_banco(dono))).get(url, headers=_h(emissor)).json()["propostas"]  # noqa: E731
+    assert ver(USUARIO_A) == [{"resposta_id": RESP, "fornecedor": "Fornecedor Fictício", "protocolo": "CE-1"}]
+    assert ver(OUTRO) == []

@@ -1,5 +1,5 @@
 """
-Cotação externa contra a pilha real: GoTrue, PostgREST, RLS e domínio.
+Cotação externa contra a pilha real: Auth, PostgREST, RLS e domínio.
 
 O servidor convida, o fornecedor responde SEM conta, o servidor aceita e o
 preço entra na cesta. Ninguém de fora lê, decide ou baixa; dois envios
@@ -20,7 +20,17 @@ import pytest
 import pilha as modulo_pilha
 from test_rls_precos_escrita import _api, _h
 
-PNG = b"\x89PNG\r\n\x1a\n" + b"0" * 40
+
+
+def _pdf():
+    import pymupdf
+
+    doc = pymupdf.open()
+    doc.new_page().insert_text((72, 72), "PROPOSTA FICTICIA")
+    return doc.tobytes()
+
+
+PDF = _pdf()
 CNPJ = "11.222.333/0001-81"
 
 
@@ -49,9 +59,10 @@ def _convidar(api, pilha):
 def _responder(api, segredo, item, **extra):
     return api.post("/api/v1/cotacao-externa/resposta", json={
         "segredo": segredo, "chave": str(uuid.uuid4()), "cnpj": CNPJ, "respondente": "Pessoa Fictícia",
+        "cargo": "Vendas", "email": "vendas@exemplo.invalid", "confirmado": True,
         "itens": [{"item_id": item["id"], "valor_unitario": "12.34", "unidade": item["unidade"],
                    "valida_ate": (date.today() + timedelta(days=30)).isoformat()}],
-        "anexo_nome": "proposta.png", "anexo_base64": base64.b64encode(PNG).decode(), **extra})
+        "anexo_nome": "proposta.pdf", "anexo_base64": base64.b64encode(PDF).decode(), **extra})
 
 
 def test_do_convite_a_cesta(pilha, ligada):
@@ -66,14 +77,23 @@ def test_do_convite_a_cesta(pilha, ligada):
     assert recibo.status_code == 200, recibo.text
     lista = api.get(f"/api/v1/precos/pesquisas/{pid}/convites", headers=_h(a1)).json()
     (c,) = lista["convites"]
-    assert c["situacao"] == "respondido" and c["protocolo"] == recibo.json()["protocolo"]
-    (preco,) = c["precos"]
+    assert c["situacao"] == "pendente" and c["protocolo"] == recibo.json()["protocolo"]
+    detalhe = api.get(f"/api/v1/precos/convites/{c['id']}", headers=_h(a1)).json()
+    (preco,) = detalhe["precos"]
     assert preco["decisao"] == "pendente" and preco["valor_unitario"].startswith("12.34")
-    baixado = api.get(f"/api/v1/precos/respostas/{c['resposta_id']}/anexo", headers=_h(a1))
-    assert baixado.status_code == 200 and baixado.content == PNG
+    resposta = f"/api/v1/precos/respostas/{detalhe['resposta_id']}"
+    baixado = api.get(f"{resposta}/anexo", headers=_h(a1))
+    assert baixado.status_code == 200 and baixado.content == PDF
+    # o colega lê a pesquisa, mas o original é de quem a altera
+    assert api.get(f"{resposta}/anexo", headers=_h(pilha.contas["a1_colega"])).status_code == 404
 
     url = f"/api/v1/precos/respostas-itens/{preco['id']}/decisao"
-    pedido = {"decisao": "aceita", "motivo": "preço compatível com o mercado"}
+    pedido = {"decisao": "aceita"}
+    assert api.post(url, headers=_h(a1), json=pedido).status_code == 422          # sem conferência
+    conferencia = {"assinatura": "manuscrita", "precos_conferem": True, "avisos_vistos": True}
+    for quem in ("a1_colega", "b1"):
+        assert api.post(f"{resposta}/conferencia", headers=_h(pilha.contas[quem]), json=conferencia).status_code == 404
+    assert api.post(f"{resposta}/conferencia", headers=_h(a1), json=conferencia).status_code == 200
     assert api.post(url, headers=_h(pilha.contas["a1_colega"]), json=pedido).status_code in (403, 404)
     assert api.post(url, headers=_h(pilha.contas["b1"]), json=pedido).status_code == 404
     for _ in range(2):                                   # clique repetido
@@ -94,9 +114,27 @@ def test_outro_municipio_nao_ve_nem_baixa(pilha, ligada):
     a1, b1 = pilha.contas["a1"], pilha.contas["b1"]
     c = api.get(f"/api/v1/precos/pesquisas/{pid}/convites", headers=_h(a1)).json()["convites"][0]
     assert api.get(f"/api/v1/precos/pesquisas/{pid}/convites", headers=_h(b1)).status_code == 404
-    assert api.get(f"/api/v1/precos/respostas/{c['resposta_id']}/anexo", headers=_h(b1)).status_code == 404
+    detalhe = api.get(f"/api/v1/precos/convites/{c['id']}", headers=_h(a1)).json()
+    assert api.get(f"/api/v1/precos/convites/{c['id']}", headers=_h(b1)).status_code == 404
+    assert api.get(f"/api/v1/precos/respostas/{detalhe['resposta_id']}/anexo", headers=_h(b1)).status_code == 404
     assert api.post(f"/api/v1/precos/convites/{c['id']}/revogacao", headers=_h(b1),
                     json={"motivo": "tentativa"}).status_code == 409
+
+
+def test_registro_manual_so_de_quem_altera_e_sem_duplicar(pilha, ligada):
+    api = _api(pilha)
+    pid, item, _ = _convidar(api, pilha)
+    url = f"/api/v1/precos/pesquisas/{pid}/cotacoes-manuais"
+    corpo = {"fornecedor": "Empresa Fictícia", "cnpj": CNPJ, "meio": "E-mail", "referencia": "mensagem de teste",
+             "justificativa": "fornecedor do ramo na região", "data": date.today().isoformat(),
+             "respondente": "Pessoa Fictícia", "anexo_nome": "p.pdf", "anexo_base64": base64.b64encode(PDF).decode(),
+             "itens": [{"item_id": item["id"], "valor_unitario": "12.34", "unidade": item["unidade"],
+                        "valida_ate": (date.today() + timedelta(days=30)).isoformat()}]}
+    enviar = lambda quem: api.post(url, headers=_h(pilha.contas[quem]), json={**corpo, "chave": str(uuid.uuid4())})  # noqa: E731
+    assert enviar("b1").status_code == 404 and enviar("a1_colega").status_code in (403, 404)
+    um, dois = enviar("a1"), enviar("a1")
+    assert um.status_code == 200 and um.json()["estado"] == "registrada", um.text
+    assert dois.json() == {"estado": "duplicada", "convite_id": um.json()["convite_id"], "protocolo": ""}
 
 
 def test_envios_simultaneos_viram_um(pilha, ligada):
@@ -124,7 +162,7 @@ def test_anon_direto_no_postgrest_nao_le_tabela(pilha, ligada):
     """Quem pular a API encontra o mesmo muro."""
     cab = {"apikey": pilha.anon}
     for tabela in ("cotacao_convites", "cotacao_convite_itens", "cotacao_respostas",
-                   "cotacao_resposta_itens", "pesquisas_preco"):
+                   "cotacao_resposta_itens", "cotacao_conferencias", "pesquisas_preco"):
         r = httpx.get(f"{pilha.url}/rest/v1/{tabela}?select=tenant_id", headers=cab)
         assert r.status_code in (401, 403) or r.json() == [], (tabela, r.text)
     r = httpx.post(f"{pilha.url}/rest/v1/rpc/cotacao_convite_criar", headers=cab, json={})

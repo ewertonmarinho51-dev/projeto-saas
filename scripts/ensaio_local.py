@@ -270,6 +270,10 @@ SEQUENCIA_EM_ENSAIO = (
     "0068_cotacao_externa.sql",
     # A 0069 depende das funções da 0020 e das colunas da 0028.
     "0069_geracoes_sem_processo.sql",
+    # Proposta assinada e registro manual: troca funções da 0068.
+    "20261229030000_cotacao_externa_proposta_assinada.sql",
+    # Situação e etapa do processo no banco: lê `documentos_editor`.
+    "20261229040000_painel_de_processos.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 
