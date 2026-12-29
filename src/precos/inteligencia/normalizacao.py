@@ -36,6 +36,7 @@ _ABREVIACOES = (
     (r"(?<![A-Z])(?:UNDS?|UNIDS?)\b\.?", " UNIDADE"),
     (r"(?<![A-Z])(?:FLS?|FLHS?)\b\.?", " FOLHAS"), (r"\bEMB\b\.", "EMBALAGEM "), (r"\bRL\b\.?", "ROLO"),
     (r"\bPOLEGADAS?\b|\bPOL\b\.?", '"'), (r"\bGALV\b\.?", "GALVANIZADO"),
+    (r"(?<=\d)\s?''", '"'), (r"\b([ELCHD])(?=\d+(?:[.,]\d+)? ?(?:MM|CM)\b)", r"\1 "),
     (r"\bGLITTER\b", "GLITER"), (r"\bCLIPS\b", "CLIPE"), (r"\bMAT\.", "MATERIAL "),
     (r"\bDE(?=\d{2,3} ?MM)", "DE "), (r"\bELETR\.", "ELETRICO "), (r"(?<=\d)XL(?=[.,]\d)", "X1"),
     (r"\bAUTO[ -]ADESIV", "AUTOADESIV"),

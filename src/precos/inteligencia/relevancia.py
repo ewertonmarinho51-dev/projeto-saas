@@ -17,11 +17,12 @@ também. A pontuação ordena e explica; quem decide é a regra, não a nota.
 from __future__ import annotations
 
 import re
+from functools import lru_cache
 from dataclasses import dataclass, replace
 from decimal import Decimal
 
 from . import dicionario
-from .normalizacao import FORMATOS, Medida, medidas, normalizar, raiz
+from .normalizacao import FORMATOS, Medida, medidas, normalizar, raiz, singular
 from .nucleo import (COMPILADOS, CORES, PECAS, SEM_MISTURA, SO_CONTRADIZEM, VARIAS_CORES, Perfil, marcas_reversas,
                      perfil, vale_para)
 
@@ -60,10 +61,33 @@ class Classificacao:
 # ---------------------------------------------------------------------------
 # Núcleo
 # ---------------------------------------------------------------------------
+@lru_cache(maxsize=4096)
+def _padrao(modelo: str, palavra: str) -> re.Pattern:
+    """`modelo` com @ no lugar da palavra. Guardado: o cache do `re` tem 512
+    vagas e o motor já as disputa, então cada par recompilava tudo."""
+    return re.compile(modelo.replace("@", palavra))
+
+
 def _nomeia(palavra: str, fonte: Perfil) -> bool:
     """Falso para "RISCÁVEL COM CANETA" e para o rótulo "TAMANHO GRAMPO:"."""
-    return not re.search(rf"^.*?(?:\b(?:COM|PARA|P|DE)\s+{palavra}|(?<!^)\b{palavra}(?:S|ES)?\s*:)",
+    return not _padrao(r"^.*?(?:\b(?:COM|PARA|P|DE)\s+@|(?<!^)\b@(?:S|ES)?\s*:)", palavra).search(
                          fonte.texto[: fonte.texto.find(palavra) + len(palavra) + 4])
+
+
+def _dois_nomes(a: Perfil, b: Perfil) -> bool:
+    """O texto de `a` apresenta o produto com dois nomes e um deles é o de `b`:
+    "PILHA - BATERIA", "Porta-canetas / Organizador de mesa", "COLA QUENTE
+    GROSSA: bastão de cola". O segundo nome abre um trecho, e tudo que
+    distingue `b` precisa estar em `a`."""
+    if a.cabeca in PECAS or b.cabeca in PECAS or a.servico != b.servico or not b.cabeca:
+        return False
+    abre = _padrao(r"(?:(?<= )[-/]|[/:.]) ?@(?:S|ES)?\b(?! ?:)", b.cabeca).search(a.texto[:_ATE])
+    if not abre or re.search(r"\b[A-Z]+ ?: ?[^:]*$", a.texto[:abre.start()]) and a.catalogo:
+        return False
+    return all(raiz(p) in a.raizes for p in b.essenciais)
+
+
+_ATE = 120
 
 
 def _nucleo(item: Perfil, fonte: Perfil) -> tuple[Motivo, frozenset[str]]:
@@ -94,6 +118,9 @@ def _nucleo(item: Perfil, fonte: Perfil) -> tuple[Motivo, frozenset[str]]:
     if item.cabeca in fonte.inicio[:3] and fonte.cabeca not in PECAS:
         return Motivo("falta", "produto", f"a fonte cita {item.cabeca.lower()}, mas nomeia "
                       f"\"{fonte.nome.lower()[:40]}\""), frozenset()
+    if _dois_nomes(item, fonte) or _dois_nomes(fonte, item):
+        return Motivo("falta", "produto", f"\"{fonte.nome.lower()[:40]}\" e {item.cabeca.lower()} "
+                      "aparecem como nomes do mesmo produto, sem prova"), frozenset()
     return Motivo("contradiz", "produto", f"a fonte vende \"{fonte.nome.lower()[:40]}\", "
                   f"não {item.cabeca.lower()}"), frozenset()
 
@@ -124,7 +151,7 @@ def _palavras(item: Perfil, fonte: Perfil, provadas: frozenset[str]) -> list[Mot
                                 f"longe de \"{item.cabeca.lower()}\": pode ser outra coisa"))
             continue
         if r in fonte.raizes or (len(r) >= 5 and r in fonte.texto):
-            nega = re.compile(rf"\b(?:SEM|NAO) (?:[A-Z]+ (?:E|OU|NEM) )?{palavra}")
+            nega = _padrao(r"\b(?:SEM|NAO) (?:[A-Z]+ (?:E|OU|NEM) )?@", palavra)
             if nega.search(fonte.texto) and not nega.search(item.texto):
                 saida.append(Motivo("contradiz", "característica",
                                     f"a fonte diz que não tem \"{palavra.lower()}\""))
@@ -189,8 +216,17 @@ def _opcoes(item: Perfil, fonte: Perfil) -> list[Motivo]:
 _COR_DA_LINHA = {"MARRO": "soldável", "BRANC": "roscável"}
 
 
+_COR_OU_COR = re.compile(r"\b([A-Z]{4,}) OU ([A-Z]{4,})\b")
+
+
 def _cores(item: Perfil, fonte: Perfil) -> list[Motivo]:
     saida = []
+    opcoes = _COR_OU_COR.search(item.texto)
+    if opcoes:
+        # "azul ou preto": basta uma das duas
+        duas = {CORES.get(singular(p)) for p in opcoes.groups()}
+        if None not in duas and duas & {CORES[p] for p in fonte.presentes if p in CORES}:
+            return [Motivo("confere", "cor", opcoes.group(0).lower())]
     for cor in item.cores:
         if any(r.startswith(cor) for r in fonte.raizes) or (
                 cor == "AMAREL" and "OURO" in fonte.presentes):
@@ -588,9 +624,9 @@ def _negadas(item: Perfil, fonte: Perfil) -> list[Motivo]:
     saida = []
     for quem, outro, diz in ((item, fonte, "com"), (fonte, item, "sem")):
         for p in dict.fromkeys(_SEM.findall(quem.nome)):
-            tem = re.search(rf"\bCOM (?:[A-Z]+ )?{p}\b", outro.texto)
-            if tem and not re.search(rf"\bSEM {p}\b", outro.texto) \
-                    and not re.search(rf"\bCOM (?:[A-Z]+ )?{p}\b", quem.texto):
+            tem = _padrao(r"\bCOM (?:[A-Z]+ )?@\b", p).search(outro.texto)
+            if tem and not _padrao(r"\bSEM @\b", p).search(outro.texto) \
+                    and not _padrao(r"\bCOM (?:[A-Z]+ )?@\b", p).search(quem.texto):
                 pede = "sem" if diz == "com" else "com"
                 saida.append(Motivo("contradiz", "característica", f"a fonte é {diz} "
                                     f"{p.lower()}, o item pede {pede} {p.lower()}"))
@@ -602,7 +638,9 @@ def _fracao(motivos: list[Motivo]) -> float:
 
 
 def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str = "",
-                unidade_fonte: str = "") -> Classificacao:
+                unidade_fonte: str = "", com_motor: bool = True) -> Classificacao:
+    """`com_motor=False` não repete as barreiras do motor atual: é para quem
+    já passou por elas, como a referência que chegou à cesta."""
     descricao_fonte = _com_a_unidade(descricao_fonte, unidade_fonte)
     item, fonte = perfil(descricao_item), perfil(descricao_fonte)
     if not item.cabeca or not fonte.cabeca:
@@ -621,7 +659,8 @@ def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str 
         + _especificacao(item, fonte) + _medida_da_especificacao(item, fonte)
     motivos = [nucleo, *essenciais, *das_medidas]
     if not any(m.efeito == "contradiz" for m in motivos):
-        barreira = _barreiras(descricao_item, descricao_fonte, unidade_item, unidade_fonte)
+        barreira = _barreiras(descricao_item, descricao_fonte, unidade_item,
+                              unidade_fonte) if com_motor else None
         if barreira and barreira.efeito == "falta" and barreira.atributo in ("tipo", "produto") \
                 and not any(m.efeito == "falta" for m in (nucleo, *essenciais)):
             # a regra antiga não reconheceu o nome; aqui o produto e cada
@@ -644,3 +683,19 @@ def classificar(descricao_item: str, descricao_fonte: str, *, unidade_item: str 
     efeitos = {m.efeito for m in motivos}
     decisao = REJEITADO if "contradiz" in efeitos else REVISAR if "falta" in efeitos else ACEITO
     return Classificacao(decisao, 0 if decisao == REJEITADO else pontos, tuple(motivos))
+
+
+def veto(descricao_item: str, descricao_fonte: str, *, unidade_item: str = "",
+         unidade_fonte: str = "") -> Motivo | None:
+    """
+    Por que uma referência que o motor já aceitou deve sair, ou `None`.
+
+    Só o que a fonte CONTRADIZ veta. O que ela deixa de informar não é erro
+    provado: segue na cesta, no máximo com aviso. É o uso indicado ao lado do
+    motor; exigir `ACEITO` ali descarta mais referência certa do que errada.
+    """
+    classe = classificar(descricao_item, descricao_fonte, unidade_item=unidade_item,
+                         unidade_fonte=unidade_fonte, com_motor=False)
+    if classe.decisao != REJEITADO:
+        return None
+    return next(m for m in classe.motivos if m.efeito == "contradiz")

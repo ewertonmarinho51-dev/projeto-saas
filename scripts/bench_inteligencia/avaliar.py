@@ -2,9 +2,9 @@
 """
 Comparativo nos itens de TESTE, em duas etapas separadas de propósito:
 
-    avaliar.py amostrar [2|3|4]   roda os sistemas, sorteia os pares a rotular e grava
+    avaliar.py amostrar [2|3|4|5]   roda os sistemas, sorteia os pares a rotular e grava
                           `pares_teste.json` SEM dizer quem aceitou o quê
-    avaliar.py medir [2|3|4]      lê `rotulos_teste.json` e calcula as medidas
+    avaliar.py medir [2|3|4|5]      lê `rotulos_teste.json` e calcula as medidas
 
 Sorteio por item: até 16 pares entre os aceitos por QUALQUER sistema e até 4
 entre os que nenhum aceitou. Dentro de cada estrato o sorteio é uniforme, então
@@ -17,7 +17,9 @@ A rodada 3 mede a correção que a segunda pediu. Já não há item de TESTE nov
 os itens são descrições reais do PNCP sorteadas do recorte, com a própria linha
 (e as de texto idêntico) fora dos candidatos. É OUTRA população, então ela se
 compara entre sistemas, não com as rodadas 1 e 2. A rodada 4 repete a 3 com
-outro sorteio, depois das correções que a 3 pediu.
+outro sorteio, depois das correções que a 3 pediu. A rodada 5 repete com itens
+que nem a 3 nem a 4 usaram, e acrescenta o sistema `vetado`: o que o motor de
+hoje aceita, menos o que a camada nova CONTRADIZ (`relevancia.veto`).
 """
 import json
 import random
@@ -30,14 +32,14 @@ import psycopg
 from comum import (AQUI, DSN, Compras, Item, aceita_hoje, buscar_no_banco, carregar_banco,  # noqa: F401
                    catalogo, corpus, itens, recuperar_hoje, recuperar_novo, vocabulario_do_banco)
 
-RODADA = next((int(a) for a in sys.argv[2:] if a in ("2", "3", "4")), 1)
+RODADA = next((int(a) for a in sys.argv[2:] if a in ("2", "3", "4", "5")), 1)
 _SUFIXO = "" if RODADA == 1 else f"_{RODADA}"
 PARES, ROTULOS = AQUI / f"pares_teste{_SUFIXO}.json", AQUI / f"rotulos_teste{_SUFIXO}.json"
 RESULTADO = AQUI / f"resultado_teste{_SUFIXO}.json"
-SISTEMAS = ("hoje", "hoje_provado", "novo")
+SISTEMAS = ("hoje", "hoje_provado", "vetado", "novo")
 POR_LOTE, SEMENTE = 25, 20261224
 DO_ACEITO, DO_RESTO = (16, 4) if RODADA < 3 else (8, 2) if RODADA == 3 else (10, 1)
-DO_PNCP = 30 if RODADA < 4 else 36
+DO_PNCP = {4: 36, 5: 45}.get(RODADA, 30)
 LOTES = ("expediente", "construcao") if RODADA < 3 else ("pncp",)
 _FORA = re.compile(r"\b(servi[cç]o|instala|loca[cç]|manuten|contrata|m[aã]o de obra|kit)", re.I)
 
@@ -46,9 +48,9 @@ def itens_do_pncp():
     """Descrição livre, de tamanho de item de planilha, com alguma medida; no
     máximo duas por primeira palavra, para uma família não dominar."""
     vistas, por_nome, saida = set(), {}, []
-    if RODADA == 4:        # o que a rodada 3 usou já orientou correção
-        vistas = {i["item"].lower() for i in json.loads(
-            (AQUI / "pares_teste_3.json").read_text("utf-8"))}
+    for anterior in range(3, RODADA):        # o que já orientou correção fica fora
+        vistas |= {i["item"].lower() for i in json.loads(
+            (AQUI / f"pares_teste_{anterior}.json").read_text("utf-8"))}
     linhas = [x for x in corpus() if x["id_externo"].startswith("F")]
     random.Random(SEMENTE + RODADA).shuffle(linhas)
     for x in linhas:
@@ -84,7 +86,7 @@ def _igual(texto):
 def rodar(escolhidos):
     """item → {"tempo": …, "linhas": {(descricao, unidade): {sistemas}}}"""
     from src.precos.catalogo import Catalogo
-    from src.precos.inteligencia.relevancia import ACEITO
+    from src.precos.inteligencia.relevancia import ACEITO, veto
 
     conexao = psycopg.connect(DSN)
     nomes, grupo_do_codigo = catalogo()
@@ -103,6 +105,10 @@ def rodar(escolhidos):
         aceitas = [x for x in hoje.values() if aceita_hoje(item, x, provado=False)]
         provadas = [x for x in aceitas if aceita_hoje(item, x, provado=True)]
         t2 = time.perf_counter()
+        restam = [x for x in aceitas if not veto(
+            item.descricao, x["descricao"], unidade_item=item.unidade,
+            unidade_fonte=x["unidade"] or "")]
+        t2b = time.perf_counter()
         novo, grupos = recuperar_novo(conexao, compras, nomes, grupo_do_codigo, vocabulario, item)
         t3 = time.perf_counter()
         pares: dict[tuple, set] = {}
@@ -117,12 +123,14 @@ def rodar(escolhidos):
         somar("pool_hoje", hoje.values())
         somar("hoje", aceitas)
         somar("hoje_provado", provadas)
+        somar("vetado", restam)
         somar("pool_novo", [c.linha for c in novo.candidatos])
         somar("novo", [c.linha for c in novo.candidatos if c.classe.decisao == ACEITO])
         saida[item.id] = {"pares": pares, "grupos": [g.nome for g in grupos],
                           "grupos_hoje": [g["codigo"] for g in atual.pdms_para(item.descricao)],
                           "tempo": {"recuperar_hoje": t1 - t0, "classificar_hoje": t2 - t1,
-                                    "novo_inteiro": t3 - t2}}
+                                    "veto_sobre_hoje": t2b - t2,
+                                    "novo_inteiro": t3 - t2b}}
     return saida
 
 
@@ -199,7 +207,7 @@ def medir() -> int:
                 c["itens3_limpos"] += bool(vistos) and not vistos.count("N") and certos >= min(
                     3, len(vistos))
     tempos = {k: [corrida[i]["tempo"][k] for i in corrida] for k in
-              ("recuperar_hoje", "classificar_hoje", "novo_inteiro")}
+              ("recuperar_hoje", "classificar_hoje", "veto_sobre_hoje", "novo_inteiro")}
     saida = {"itens": len(amostra), "pares_rotulados": sum(map(len, rotulos.values())),
              "medidas": [], "tempo_por_item_s": {
                  k: {"mediana": round(statistics.median(v), 3),

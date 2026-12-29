@@ -14,7 +14,7 @@ import pytest
 from src.precos.inteligencia import dicionario, grupos, memoria, plano
 from src.precos.inteligencia.normalizacao import medidas, normalizar, numero, singular
 from src.precos.inteligencia.nucleo import perfil
-from src.precos.inteligencia.relevancia import ACEITO, REJEITADO, REVISAR, classificar
+from src.precos.inteligencia.relevancia import ACEITO, REJEITADO, REVISAR, classificar, veto
 
 RAIZ = pathlib.Path(__file__).resolve().parents[1]
 BANCADA = RAIZ / "scripts/bench_inteligencia"
@@ -153,7 +153,7 @@ def test_todo_item_dos_lotes_aceita_o_proprio_texto(monkeypatch):
 
 def test_preco_nao_entra_na_classificacao():
     assert set(inspect.signature(classificar).parameters) == {
-        "descricao_item", "descricao_fonte", "unidade_item", "unidade_fonte"}
+        "descricao_item", "descricao_fonte", "unidade_item", "unidade_fonte", "com_motor"}
     for arquivo in (RAIZ / "src/precos/inteligencia").glob("*.py"):
         assert "valor_unitario" not in arquivo.read_text("utf-8"), arquivo.name
 
@@ -319,4 +319,59 @@ def test_aceitos_errados_na_amostra_rotulada_nao_aumentam():
     assert errados <= ERRADOS and certos >= CERTOS, (certos, errados)
 
 
-CERTOS, ERRADOS = 462, 29
+CERTOS, ERRADOS = 467, 21
+
+
+# --- segunda rodada: causas gerais das recusas indevidas --------------------
+@pytest.mark.parametrize("item, fonte, decisao", [
+    # "azul ou preto": uma das duas basta, outra cor não
+    ("GIZ DE CERA ESTACA, cor azul ou preto, caixa com 12", "GIZ DE CERA ESTACA PRETA CAIXA COM 12", ACEITO),
+    ("GIZ DE CERA ESTACA, cor azul ou preto, caixa com 12", "GIZ DE CERA ESTACA VERDE CAIXA COM 12", REJEITADO),
+    # dois apóstrofos são polegada
+    ("CAIXA DE LUZ PVC 4\" X 2\"", "CAIXA DE LUZ PVC 4'' X 2''", ACEITO),
+    ("CAIXA DE LUZ PVC 4\" X 2\"", "CAIXA DE LUZ PVC 4'' X 4''", REVISAR),
+    # a letra da dimensão colada no número
+    ("LAJOTA DE CONCRETO 25X25CM E 8CM", "LAJOTA DE CONCRETO 25X25CM E8CM", ACEITO),
+    # dois nomes para o mesmo produto: não prova, mas também não contradiz
+    ("PILHA - BATERIA ALCALINA 12V", "BATERIA ALCALINA 12V", REVISAR),
+    ("BATERIA ALCALINA 12V", "LANTERNA DE LED PARA CAMPING COM BATERIA ALCALINA 12V", REJEITADO),
+])
+def test_causas_gerais_da_segunda_rodada(item, fonte, decisao):
+    classe = classificar(item, fonte)
+    assert classe.decisao == decisao, classe
+
+
+def test_veto_so_do_que_a_fonte_contradiz():
+    item = "ENVELOPE SACO KRAFT 229X324MM 80G"
+    assert veto(item, "ENVELOPE SACO KRAFT 229X324MM 80G") is None
+    # falta informação: revisar, nunca tirar
+    assert classificar(item, "ENVELOPE SACO KRAFT 229X324MM").decisao == REVISAR
+    assert veto(item, "ENVELOPE SACO KRAFT 229X324MM") is None
+    motivo = veto(item, "ENVELOPE SACO KRAFT 114X162MM 80G")
+    assert motivo.efeito == "contradiz" and motivo.atributo == "comprimento"
+
+
+def test_sem_o_motor_as_barreiras_dele_nao_rodam(monkeypatch):
+    from src.precos.inteligencia import relevancia
+    chamadas = []
+    monkeypatch.setattr(relevancia, "_barreiras", lambda *a: chamadas.append(a))
+    par = ("CANETA ESFEROGRAFICA AZUL", "CANETA ESFEROGRAFICA AZUL")
+    veto(*par)
+    assert not chamadas
+    classificar(*par)
+    assert len(chamadas) == 1
+
+
+def test_veto_nos_pares_rotulados():
+    """Tira erro do que o motor de hoje aceita quase sem tirar acerto."""
+    conta = {"S": [0, 0], "N": [0, 0]}
+    for sufixo in ("", "_2", "_3", "_4"):
+        rotulos = json.loads((BANCADA / f"rotulos_teste{sufixo}.json").read_text("utf-8"))["rotulos"]
+        for i in json.loads((BANCADA / f"pares_teste{sufixo}.json").read_text("utf-8")):
+            for (texto, unidade), rotulo in zip(i["pares"], rotulos[i["id"]]):
+                if rotulo in conta:
+                    fora = veto(i["item"], texto, unidade_item=i["unidade"], unidade_fonte=unidade)
+                    conta[rotulo][bool(fora)] += 1
+    ficam, saem = conta["S"]
+    assert saem <= 0.03 * (ficam + saem), conta
+    assert conta["N"][1] >= 0.7 * sum(conta["N"]), conta
