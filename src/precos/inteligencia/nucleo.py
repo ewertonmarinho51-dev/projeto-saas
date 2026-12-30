@@ -57,9 +57,9 @@ VARIAS_CORES = re.compile(r"\bCORES\b|\bCOLORID|\bVARIAD|\bDIVERSAS\b|\bSORTID|\
 
 # Opções que se excluem. Em cada grupo: opção → como aparece escrita.
 EXCLUSIVOS: dict[str, dict[str, str]] = {
-    "fixação": {"soldável": r"\bSOLDAVE[LI]|\bSOLDA\b(?= ?[,;]|$)", "roscável": r"\bROSCAVE[LI]|\bROSCAD|(?<!SEM )(?<!TIPO )\bROSCA\b"},
+    "fixação": {"soldável": r"\bSOLDAVE[LI]|\bSOLDA\b(?= ?[,;]|$)", "roscável": r"\bROSCAVE[LI](?!S? ?: ?NAO)|\bROSCAD|(?<!SEM )(?<!TIPO )\bROSCA\b"},
     # no PVC soldável, a linha marrom da NBR 5648 é a de água fria
-    "aplicação": {"água fria": r"\bAGUA FRIA|\bMARRO[MN]\b|\bNBR ?5\.?648", "esgoto": r"\bESGOTO|\bSANITARI",
+    "aplicação": {"água fria": r"\bAGUA FRIA|\bHIDRAULICA E ESGOTO|\bMARRO[MN]\b|\bNBR ?5\.?648", "esgoto": r"\bESGOTO|\bSANITARI",
                   "água quente": r"\bAGUA QUENTE|\bCPVC"},
     "polos": {"monopolar": r"\bMONOPOLAR|\bUNIPOLAR|\b1 POLO|\bMONOFASIC",
               "bipolar": r"\bBIPOLAR|\b2 POLOS|\bBIFASIC",
@@ -115,7 +115,7 @@ SEM_MISTURA = frozenset({"polos", "massa", "bucha", "carga"})
 REVERSAS: dict[str, tuple[set[str], str]] = {
     "de redução": ({"JOELHO", "LUVA", "BUCHA", "TE", "COTOVELO"}, r"\bREDUCAO"),
     "com bucha de latão": ({"JOELHO", "LUVA", "TE", "COTOVELO"}, r"\bLATAO|\bMETALIC"),
-    "de correr": ({"LUVA"}, r"\bDE CORRER"),
+    "de correr": ({"LUVA"}, r"\bCORRER\b"),
     "eletroduto": ({"LUVA", "TE", "CAP"}, r"\bELETRODUTO"),
     "de proteção (EPI)": ({"LUVA"}, r"\bLATEX|\bNITRIL|\bVAQUETA|\bRASPA|\bPIGMENTAD"),
     "com gliter": ({"EVA", "PAPEL", "FOLHA", "PLACA", "COLA", "FITA"}, r"\bGLIT"),

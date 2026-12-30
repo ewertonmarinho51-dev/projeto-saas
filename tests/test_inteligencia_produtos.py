@@ -142,7 +142,7 @@ def test_todo_item_dos_lotes_aceita_o_proprio_texto(monkeypatch):
     monkeypatch.syspath_prepend(str(BANCADA))
     from comum import itens
     todos = [(i.descricao, i.unidade) for i in itens()]
-    for sufixo in ("_3", "_4"):
+    for sufixo in ("_3", "_4", "_5"):
         todos += [(i["item"], i["unidade"]) for i in
                   json.loads((BANCADA / f"pares_teste{sufixo}.json").read_text("utf-8"))]
     assert len(todos) > 200
@@ -334,6 +334,8 @@ CERTOS, ERRADOS = 467, 21
     ("LAJOTA DE CONCRETO 25X25CM E 8CM", "LAJOTA DE CONCRETO 25X25CM E8CM", ACEITO),
     # dois nomes para o mesmo produto: não prova, mas também não contradiz
     ("PILHA - BATERIA ALCALINA 12V", "BATERIA ALCALINA 12V", REVISAR),
+    # …desde que tudo que distingue o outro esteja escrito
+    ("PILHA - BATERIA ALCALINA 12V", "BATERIA AUTOMOTIVA 12V", REJEITADO),
     ("BATERIA ALCALINA 12V", "LANTERNA DE LED PARA CAMPING COM BATERIA ALCALINA 12V", REJEITADO),
 ])
 def test_causas_gerais_da_segunda_rodada(item, fonte, decisao):
@@ -375,3 +377,19 @@ def test_veto_nos_pares_rotulados():
     ficam, saem = conta["S"]
     assert saem <= 0.03 * (ficam + saem), conta
     assert conta["N"][1] >= 0.7 * sum(conta["N"]), conta
+
+
+@pytest.mark.parametrize("item, fonte, vetado", [
+    ("LUVA CORRER ESGOTO PVC 100 MM", "LUVA DE CORRER PVC PARA ESGOTO 100 MM", False),
+    ("LUVA PVC ESGOTO 100 MM", "LUVA DE CORRER PVC PARA ESGOTO 100 MM", True),
+    # o catálogo usa um campo só para as duas redes
+    ("CURVA 90 PVC SOLDAVEL 32 MM AGUA FRIA",
+     "CURVA 90 PVC SOLDAVEL 32 MM, APLICACAO: REDE HIDRAULICA E ESGOTO", False),
+    ("CURVA 90 PVC SOLDAVEL 32 MM AGUA FRIA", "CURVA 90 PVC 32 MM PARA ESGOTO", True),
+    ("CURVA PVC SOLDAVEL 32 MM", "CURVA PVC SOLDAVEL 32 MM, BITOLA LADO ROSCAVEL: NAO APLICAVEL", False),
+    ("CURVA PVC SOLDAVEL 32 MM", "CURVA PVC ROSCAVEL 32 MM", True),
+    ("BROCA DIAMANTADA NUMERACAO AMERICANA 2200", "BROCA DIAMANTADA NUMERACAO AMERICANA: 2200", False),
+    ("BROCA DIAMANTADA NUMERACAO AMERICANA 2200", "BROCA DIAMANTADA NUMERACAO AMERICANA: 2214", True),
+])
+def test_vetos_errados_que_a_rodada_5_mostrou(item, fonte, vetado):
+    assert bool(veto(item, fonte)) is vetado, classificar(item, fonte)

@@ -32,6 +32,7 @@ _ABREVIACOES = (
     (r"(?<![A-Z0-9])S/(?=\s*[A-Z])", " SEM "), (r"\bE\s*\.\s*V\s*\.\s*A\b\.?", "EVA"),
     (r"\bN\s?[.O]?\s?[.:]?\s*(?=\d)", "N "), (r"\bNR\.?\s*(?=\d)", "N "),
     (r"\bNUMERO\s*[:.]?\s*(?=\d)", "N "),
+    (r"\bNUMERACAO(?: AMERICANA)?\s*[:.]?\s*(?:REF\.?\s*)?(?=\d)", "N "),
     (r"\bCXS?\b\.?", "CAIXA"), (r"\bPCTE?S?\b\.?", "PACOTE"), (r"\bPCT\b", "PACOTE"),
     (r"(?<![A-Z])(?:UNDS?|UNIDS?)\b\.?", " UNIDADE"),
     (r"(?<![A-Z])(?:FLS?|FLHS?)\b\.?", " FOLHAS"), (r"\bEMB\b\.", "EMBALAGEM "), (r"\bRL\b\.?", "ROLO"),

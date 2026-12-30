@@ -4,7 +4,72 @@ Camada independente em `src/precos/inteligencia/`. **Nada no motor a chama
 ainda**: este documento diz o que ela faz, o que foi medido e como ligá-la.
 Sem migração, sem API paga, sem flag nova. Preço não entra em nenhuma decisão.
 
-## Resultado
+## Situação em 29/12/2026: sinal de revisão, não filtro
+
+**Auditoria do lote reservado** (26/12, feita pelo dono: 105 itens,
+`precos_cesta_coerente` ligada, `classificar == aceito` como filtro da cesta):
+
+| | motor | motor + filtro |
+|---|---|---|
+| Itens prontos | 20 | 16 |
+| Itens com 3 ou mais referências | 30 | 24 |
+| Itens sem cesta | 73 | 81 |
+| Referências nas cestas | 141 | 106 |
+| Tempo do lote | 7,8 s | 39,3 s |
+
+Ganhou 1 item e perdeu 5. Em 65 dos 105 itens alguma consulta falhou no recorte,
+igual nos dois lados. Conclusão: **não integrar como filtro**. O lote reservado
+já foi usado e não serve mais de validação cega para esta camada.
+
+**O que a segunda rodada mudou**, sem ajustar regra pelos casos do lote:
+
+* O filtro da auditoria exigia `ACEITO`, e assim descartava também o que a
+  fonte só *não informa*. Entrou `relevancia.veto`, que aponta apenas o que a
+  fonte **contradiz**.
+* Causas gerais corrigidas: "azul ou preto", polegada escrita `''`, "E8cm" e
+  produto com dois nomes ("PILHA - BATERIA").
+* `com_motor=False` não repete as barreiras que a referência já passou.
+
+**Medida limpa, rodada 5** (45 itens do PNCP fora das rodadas 3 e 4, 274 pares,
+regras e rótulos em commit antes de medir, motor da `main` de 29/12):
+
+| | certos | errados | dúvida | precisão (IC 95%) | itens com 3+ | … sem erro visto |
+|---|---|---|---|---|---|---|
+| motor | 68 | 71 | 23 | 0,489 (0,41–0,57) | 21 | 5 |
+| motor com atributo provado | 63 | 48 | 18 | 0,568 (0,48–0,66) | 18 | 7 |
+| **motor menos o que `veto` aponta** | 61 | 24 | 22 | **0,718** (0,61–0,80) | 17 | 9 |
+| camada nova sozinha | 71 | 28 | 21 | 0,717 (0,62–0,80) | 16 | 5 |
+
+De 55 alertas, 47 eram erro do motor, 7 eram referência boa e 1 dúvida. O alerta
+achou 47 dos 71 erros. O aviso "não informa" **não** serve de alerta: de 47,
+24 eram referência certa e 3 erradas (20 dúvidas).
+
+Mesmo assim o veto tira 1 em cada 10 referências boas e 4 itens deixam de ter
+três aceitas. Por isso continua sendo alerta para a pessoa, não exclusão.
+Poucos itens com muitos pares pesam no resultado (broca e cadeado: 16 dos 24
+erros que passaram).
+
+**Depois de medir**, corrigi a causa de cinco dos sete alertas errados (luva
+"de correr", campo "rede hidráulica e esgoto", "lado roscável: não aplicável") e
+passei a ler "numeração americana". Na mesma amostra dá 66 certos e 14 errados.
+É medida **contaminada**: falta conferir em itens novos. Restam dois alertas
+errados, por medida aproximada de grampeador (26 e 28,7 cm contra 28 cm).
+
+**Tempo por par**, 1.541 pares, mesma máquina:
+
+| | primeira vez | repetido |
+|---|---|---|
+| `classificar`, antes | 1,39 ms | 0,76 ms |
+| `classificar`, agora | 1,20 ms | 0,63 ms |
+| `veto`, ao lado do motor | **0,56 ms** | **0,07 ms** |
+
+O tempo do lote inteiro não foi remedido: o recorte da auditoria não está aqui.
+
+## Resultado da primeira rodada (motor de 24/12)
+
+O motor da `main` melhorou desde então. Com o de 29/12 a precisão dele nas
+rodadas 1 a 4 é 0,801 / 0,636 / 0,352 / 0,680; compare com ela, não com a coluna
+`hoje` abaixo.
 
 Quatro amostras de TESTE, 160 itens. Em cada uma as regras foram congeladas em
 commit, os pares rotulados às cegas (sem saber que sistema aceitou) e só depois
@@ -107,12 +172,12 @@ palavra do item contra o vocabulário, não busca linhas parecidas.
 
 Em ordem, cada passo reversível:
 
-1. **Sombra.** Ao lado de `precos_motor_sombra`, rodar `classificar(item, ref)`
+1. **Sombra.** Ao lado de `precos_motor_sombra`, rodar `veto(item, ref)`
    sobre as referências já escolhidas e gravar só o diagnóstico. Não muda cesta.
-2. **Alerta.** Referência que a nova rejeita vai para a revisão do servidor com
-   `Classificacao.explicacao`. Nos pares aceitos só pelo motor de hoje, a
-   precisão limpa foi 0,47 / 0,22 / 0,22 / 0,35. Ela também recusa referência boa: por isso alerta, não
-   exclusão.
+2. **Alerta.** `veto(item, ref)` nas referências que já estão na cesta; se
+   devolver um motivo, `motivo.texto` vai para a revisão do servidor. Na medida
+   limpa, 47 de 55 alertas eram erro. Não exclui nada sozinho e não use
+   `REVISAR` como alerta.
 3. **Grupo.** Trocar `Catalogo.pdms_para` por `grupos.escolher`; sem grupo
    confiável, buscar pelo texto.
 4. **Recuperação.** `plano.montar` gera listas de até 8 termos aceitas por
@@ -129,11 +194,8 @@ for c in saida.aceitos:
     c.linha, c.classe.pontos, c.classe.explicacao
 ```
 
-Quando os dois motores aceitam a mesma referência, a precisão limpa foi 0,93 /
-0,83 / 0,64 / 0,90. Antes de a nova aprovar sozinha, falta a validação com o
-lote reservado, que **não foi aberto** (`lote_210_val.json`). Os exemplos
-desse lote citados no texto do PR #275 (itens 9, 26, 42, 43, 60 e 105) foram
-lidos.
+Os passos 3 e 4 mudam o que é buscado e exigem validação própria com itens
+novos: o lote reservado já foi usado na auditoria de 26/12.
 
 ## Memória de equivalências
 
@@ -201,6 +263,9 @@ remedida ou ir para uma tabela pequena com `pg_trgm`.
 
 ## Defeitos achados no motor atual
 
+Na rodada 5 o motor aceitou bloquete de 8 cm por 6 cm, pincel nº 12 por nº 14
+e caixa de 12 tesouras por caixa de 30; o último a camada também aceita.
+
 Contornados só dentro desta camada; o motor não foi alterado.
 
 * Clipe: o número só é lido no campo `TAMANHO:`. "CLIPE Nº 2/0" comparado com
@@ -229,12 +294,13 @@ Contornados só dentro desta camada; o motor não foi alterado.
 ```bash
 cd scripts/bench_inteligencia
 ./banco.sh                            # PostgreSQL local descartável
-python avaliar.py medir 4             # 1 a 4; versões guardadas: resultado_teste*_vN.json
+python avaliar.py medir 5             # 1 a 5; versões guardadas: resultado_teste*_vN.json
 python avaliar_grupos.py
 python desempenho.py                  # ~2 min
 python minerar_dicionario.py --conferir
 python -m pytest -q ../../tests/test_inteligencia_produtos.py
 ```
 
-Provas: 61. Vinte e três mutações do código, todas detectadas; as três correções
+Provas: 80. Trinta e quatro mutações do código (onze na segunda rodada), todas
+detectadas; as três correções
 da revisão do PR (negação, "OU" repetido, revogação) falham sem o conserto.
