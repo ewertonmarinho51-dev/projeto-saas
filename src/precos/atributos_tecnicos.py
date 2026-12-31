@@ -179,6 +179,15 @@ _FLEXIVEL = re.compile(r"(?<![A-Z])FLEXIVE(?:L|IS)(?![A-Z])|"
                        r"(?<![A-Z])CLASSE\s*:?\s*[456](?!\d|[.,]\d|\s*KV)")
 _RIGIDO = re.compile(r"(?<![A-Z])RIGID[OA]S?(?![A-Z])|"
                      r"(?<![A-Z])CLASSE\s*:?\s*[12](?!\d|[.,]\d|\s*KV)")
+# cabo de 450/750 V sem cobertura é, por construção, de um condutor (NBR NM
+# 247-3); qualquer sinal de cabo PP, paralelo, multipolar ou de rede desfaz isso
+_CABO = re.compile(r"(?<![A-Z])CABOS?(?![A-Z])")
+_750_V = re.compile(r"(?<![\d.,])750(?![\d.,]\d|\d)(?!\s*(?:MM|M(?:TS?|ETROS?)?(?![A-Z])|UN|KG|PECAS?))")
+_OUTRO_CABO = re.compile(
+    r"(?<![A-Z])(?:PP|PARALEL[OA]|(?:BI|TRI|TETRA|MULTI)POLAR(?:ES)?|[A-Z]*PLEX|DUPLO|TRIPLO|"
+    r"VIAS|VEIAS|PARES|FASES|CORDAO|TORCID[OA]|TRANCAD[OA]|BLINDAD[OA]|ALUMINIO|"
+    r"(?:DOIS|TRES|QUATRO)\s+(?:CONDUTORES|FIOS))(?![A-Z])|"
+    r"(?<!\d)\d\s*X\s*\d|(?<![\d.,])(?:1|1[.,]0)\s*KV|(?<!\d)1[.]?000\s*V(?![A-Z])")
 # espessura do filme da lona, em micra: "150 MICRA", "0,20 mm" e o campo do
 # catálogo sem unidade ("espessura: 200", "espessura: 0,20")
 _LONA = re.compile(r"(?<![A-Z])LONAS?(?![A-Z])")
@@ -193,6 +202,13 @@ _FILME_EM_MM = re.compile(r"(?<![\d.,])(0[.,]\d{1,3})\s*MM(?![A-Z0-9])")   # "LO
 # divergência. Joelho "soldável" que não diz a rede é, na prática, o de água:
 # sem a prova, o de 40 mm para esgoto saía por R$ 21 em vez de R$ 2.
 EXIGEM_PROVA = frozenset({SO_MODULO, "esgoto"})
+
+
+def um_condutor_implicito(limpo: str) -> bool:
+    """"CABO FLEXÍVEL DE COBRE 16 MM², PVC ANTICHAMA, 750 V" não escreve "1
+    condutor", mas não há outra leitura (28/12/2026)."""
+    return bool(_CABO.search(limpo) and _750_V.search(limpo)
+                and not _OUTRO_CABO.search(limpo))
 
 
 def _micragem(limpo: str) -> set[Decimal]:

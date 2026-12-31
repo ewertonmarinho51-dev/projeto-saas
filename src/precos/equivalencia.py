@@ -34,7 +34,7 @@ from decimal import Decimal, InvalidOperation
 from . import atributos_tecnicos as tecnicos
 from . import nome_do_produto
 
-VERSAO = "2026-12-28.equivalencia.13"
+VERSAO = "2026-12-28.equivalencia.14"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -214,6 +214,7 @@ _UNIPOLAR = re.compile(r"(?<![A-Z])(UNIPOLAR|1 CONDUTOR|SINGELO)(?![A-Z])")
 # cabo de ligação aérea: "MULTIPLEX QUADRIPLEX 3 FASES X 1 NEUTRO 16 MM²" não é
 # o cabo de um condutor de 16 mm² (28/12/2026)
 _MULTIPLEX = (("QUADR", "4"), ("TRIPLEX", "3"), ("DUPLEX", "2"))
+_UM_CONDUTOR = frozenset({"1 condutor(es)"})
 _CABO_NU = re.compile(r"(?<![A-Z])(NU|NUS)(?![A-Z])")
 _ISOLADO = re.compile(r"(?<![A-Z])(ISOLAC|ISOLAD|ANTICHAMA|ANTI-CHAMA|BWF|PVC)")
 _LARGURA_CADEADO = re.compile(
@@ -790,7 +791,10 @@ def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
                 divergem.append(f"{nome} {_exibir(dimensao, achados)} na fonte, "
                                 f"{_exibir(dimensao, valores)} no item")
             continue
-        if achados is None:
+        if achados is None and dimensao == "condutores" and valores == _UM_CONDUTOR \
+                and tecnicos.um_condutor_implicito(_norm(descricao_fonte)):
+            conferidos.append("um condutor (cabo de 750 V sem indicação de outros)")
+        elif achados is None:
             faltam.append(f"{nome} {_exibir(dimensao, valores)}")
         elif valores <= achados:
             conferidos.append(f"{nome} {_exibir(dimensao, valores)}")
