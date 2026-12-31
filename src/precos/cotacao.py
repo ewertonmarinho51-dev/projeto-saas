@@ -171,9 +171,19 @@ def registrar(pesquisa: dict, item: dict, referencia: Referencia,
     """
     from . import cesta, unidades
 
-    unidades.normalizar(referencia, str(item.get("unidade") or ""),
-                        unidades.conteudo_declarado(item.get("descricao")))
+    unidades.normalizar(
+        referencia, str(item.get("unidade") or ""),
+        unidades.conteudo_declarado(item.get("descricao")),
+        descricao_do_processo=str(item.get("descricao") or ""),
+        politica_apresentacao=item.get("politica_apresentacao"),
+        prova_textual_homologada=bool(item.get("prova_textual_homologada")))
     if referencia.valor_unitario_normalizado is None:
+        if referencia.apresentacao:
+            # a apresentação cotada não provou o conteúdo exigido: o motivo
+            # é o da apresentação, não o da unidade
+            raise ErroCotacao(
+                "a apresentação cotada não confere com a do item: "
+                f"{referencia.apresentacao.get('motivo')}")
         raise ErroCotacao(
             "a unidade cotada não converte com prova para a unidade do item "
             f"({referencia.unidade_original} → {item.get('unidade')}); peça a "

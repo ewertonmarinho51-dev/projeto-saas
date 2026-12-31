@@ -64,6 +64,24 @@ def test_desfechos_distinguiveis():
               equivalencias={"similar": 1}).desfecho == "revisar_similaridade"
 
 
+def test_sem_preco_com_fonte_caida_e_consulta_parcial_e_volta_sozinho():
+    # 14/12/2026: 35 dos 39 "sem referência" do lote de 12/12 eram o índice
+    # do PNCP em tempo esgotado. Falta de preço com fonte caída é
+    # transitória, não ausência.
+    caida = {"compras_gov_precos": Desfecho.SEM_RESULTADO.value, "pncp": Desfecho.FALHA.value}
+    for diagnostico in ("zero_resultados", "sem_comparaveis", "amostra_insuficiente"):
+        r = _r(diagnostico=diagnostico, desfechos=caida)
+        assert r.desfecho == "consulta_parcial", diagnostico
+        assert "consulta_parcial" not in r.motivos_extras
+        assert execucao.reavaliar_pendencia(
+            {"estado": "pending"}, {"desfecho": r.desfecho, "assinatura": "a"}, "a")
+    # com todas as fontes de pé, continua sendo ausência de preço
+    assert _r(diagnostico="zero_resultados").desfecho == "sem_referencia_compativel"
+    # similar à espera do servidor continua pedindo revisão, com o aviso extra
+    r = _r(diagnostico="sem_comparaveis", desfechos=caida, equivalencias={"similar": 1})
+    assert r.desfecho == "revisar_similaridade" and "consulta_parcial" in r.motivos_extras
+
+
 def test_motivos_adicionais_sem_contar_o_item_duas_vezes():
     r = _r(desfechos={"compras_gov_precos": Desfecho.COM_PRECOS.value,
                       "pncp": Desfecho.FALHA.value},
@@ -287,3 +305,101 @@ def test_rodada_do_fim_do_lote_nao_reconsulta_o_que_o_lote_ja_fez(monkeypatch):
     assert cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte],
                                     excluir={i1, i2}) == []
     assert conferidos == []
+
+
+class _RespostaDaSonda:
+    """O que `sondar_novidade` devolve, no formato do registro real."""
+
+    def __init__(self, novidade, *, recuperavel=False):
+        self.novidade = novidade
+        self.recuperavel = recuperavel
+
+    def para_registro(self):
+        return {"versao": "sonda-teste", "novidade": self.novidade, "completo": True,
+                "motivos": [f"motivo {self.novidade}"],
+                "grupos": [{"chamadas": 2, "vistas": 7}, {"chamadas": 1, "vistas": 3}]}
+
+
+def test_resposta_da_sonda_vai_para_a_trilha_uma_vez_por_resposta(monkeypatch):
+    # produção, 18/12/2026: a sonda paginada respondia "não" e nada ficava
+    # na trilha; só o log do banco provava que a consulta existiu
+    from src.precos import sonda
+
+    cliente, cid, (i1, i2) = _cotacao(monkeypatch)
+    fonte = _Fonte(("24.90",))
+    cotacoes.pesquisar_em_lote(CTX, cid, modo="automatico", tamanho=5, fontes=[fonte])
+    resposta = {i1: sonda.NAO, i2: sonda.SIM}
+    monkeypatch.setattr(cotacoes, "sondar_novidade",
+                        lambda item, ultima, fontes: _RespostaDaSonda(resposta[str(item["id"])]))
+    gravados = []
+    verdadeira = repo.registrar_evento
+    monkeypatch.setattr(repo, "registrar_evento",
+                        lambda *a, **kw: gravados.append((a, kw)) or verdadeira(*a, **kw))
+
+    assert cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte]) == [i2]
+    (args, kw), = [g for g in gravados if g[0][1] == "busca_registrada"]
+    itens = {i["item_id"]: i for i in kw["payload"]["sonda"]["itens"]}
+    assert itens[i1]["novidade"] == sonda.NAO and not itens[i1]["reabre"]
+    assert itens[i2]["novidade"] == sonda.SIM and itens[i2]["reabre"]
+    assert itens[i1]["chamadas"] == 3 and itens[i1]["vistas"] == 10
+    assert kw["payload"]["sonda"]["versao"] == "sonda-teste"
+    assert "2 item(ns) conferido(s), 1 reaberto(s)" in kw["descricao"]
+    assert any(e["tipo"] == "busca_registrada" for e in cliente.tabelas["pesquisa_preco_eventos"])
+
+    # mesma resposta: mesma chave (o banco não duplica); resposta nova: chave nova
+    cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte])
+    resposta[i2] = sonda.NAO
+    cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte])
+    chaves = [kw["idempotency_key"] for a, kw in gravados if a[1] == "busca_registrada"]
+    assert chaves[0] == chaves[1] != chaves[2]
+
+
+def test_falha_ao_gravar_a_sonda_nao_derruba_a_rodada(monkeypatch):
+    from src.precos import sonda
+
+    cliente, cid, (i1, i2) = _cotacao(monkeypatch)
+    fonte = _Fonte(("24.90",))
+    cotacoes.pesquisar_em_lote(CTX, cid, modo="automatico", tamanho=5, fontes=[fonte])
+    monkeypatch.setattr(cotacoes, "sondar_novidade",
+                        lambda item, ultima, fontes: _RespostaDaSonda(sonda.SIM))
+
+    def quebra(*a, **kw):
+        raise RuntimeError("trilha fora do ar")
+
+    monkeypatch.setattr(repo, "registrar_evento", quebra)
+    assert sorted(cotacoes.recorte_do_lote(cid, modo="automatico", fontes=[fonte])) == sorted([i1, i2])
+
+
+def _contar_idas(monkeypatch, cliente):
+    """Quantas vezes o repositório vai ao banco."""
+    idas = []
+    tipo = type(cliente.table("pesquisa_preco_itens"))
+    real = tipo.execute
+    monkeypatch.setattr(tipo, "execute", lambda s: (idas.append(s.nome), real(s))[1])
+    return idas
+
+
+def test_cotacao_grande_conclui_e_le_referencias_em_poucas_idas(monkeypatch):
+    """Produção, 26/12/2026: uma ida ao banco por item estourava o tempo da
+    tela já na emissão de 6 itens; com 380, concluir levaria minutos."""
+    cliente, cid, ids = _cotacao(monkeypatch, n=120)
+    for linha in cliente.tabelas["pesquisa_preco_itens"]:
+        linha.update(estado="review", preco_estimado="10.00", estatisticas={}, desfechos={})
+    refs = cliente.tabelas["pesquisa_preco_referencias"]
+    refs += [{"id": f"r{i}-{n}", "item_id": i, "score": "1", "status": "selected"}
+             for i in ids for n in range(3)]
+    um_a_um = {i: repo.listar_referencias(i) for i in ids}
+
+    idas = _contar_idas(monkeypatch, cliente)
+    assert repo.referencias_dos_itens(ids, pagina=40) == um_a_um   # atravessa páginas
+    idas.clear()
+    assert repo.referencias_dos_itens(ids) == um_a_um
+    assert len(idas) <= 3
+
+    idas.clear()
+    cotacoes.concluir_cotacao(CTX, cid, aceitar_aptas=True)
+    assert len(idas) < 20
+    assert {i["estado"] for i in cliente.tabelas["pesquisa_preco_itens"]} == {"complete"}
+    aceites = [e for e in cliente.tabelas["pesquisa_preco_eventos"] if e["tipo"] == "item_concluido"]
+    assert sorted(e["item_id"] for e in aceites) == sorted(ids)
+    assert {e["ator"] for e in aceites} == {CTX.auth_user_id}

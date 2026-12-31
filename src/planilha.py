@@ -12,6 +12,9 @@ import io
 import re
 import unicodedata
 
+from . import arquivo_isolado
+from .arquivo_seguro import ArquivoRecusado
+
 # Chaves numéricas/estruturais usadas no cálculo (código, descrição etc.)
 CAMPOS_ITEM = ["codigo", "descricao", "unidade", "quantidade", "valor_unitario"]
 
@@ -252,6 +255,14 @@ def _mapear_linha(linha) -> dict:
     return mapa
 
 
+def _linhas_da_aba(aba: list) -> list[list]:
+    """Repõe as linhas em branco do meio: a posição na lista é a linha do Excel."""
+    linhas: list[list] = [[] for _ in range(aba[-1][0])]
+    for numero, valores in aba:
+        linhas[numero - 1] = valores
+    return linhas
+
+
 def ler_tabela_xlsx(dados: bytes) -> dict:
     """
     Lê o XLSX e devolve a tabela CRUA, com o número de cada linha na
@@ -265,21 +276,13 @@ def ler_tabela_xlsx(dados: bytes) -> dict:
     ordem posicional (código, descrição, unidade, quantidade, valor).
     """
     try:
-        from openpyxl import load_workbook
-
-        wb = load_workbook(io.BytesIO(dados), data_only=True, read_only=True)
-    except Exception as exc:  # noqa: BLE001
-        raise ErroPlanilha(
-            f"Não foi possível ler o arquivo XLSX: {exc}. "
-            "Envie um arquivo Excel (.xlsx) válido."
-        ) from exc
+        abas = [_linhas_da_aba(aba) for aba in arquivo_isolado.executar("abas", dados) if aba]
+    except ArquivoRecusado as exc:
+        raise ErroPlanilha(str(exc)) from None
 
     # varre TODAS as abas com dados (a 1ª aba pode ser capa/instruções)
     melhor = None  # (nº de campos, idx_cabecalho, mapa, linhas)
-    for ws in wb.worksheets:
-        linhas = [list(r) for r in ws.iter_rows(values_only=True)]
-        if not any(any(c not in (None, "") for c in ln) for ln in linhas):
-            continue
+    for linhas in abas:
         for i, linha in enumerate(linhas[:25]):
             mapa = _mapear_linha(linha)
             # cabeçalho válido: reconhece a DESCRIÇÃO (coluna essencial) e
@@ -301,10 +304,7 @@ def ler_tabela_xlsx(dados: bytes) -> dict:
                        in enumerate(linhas[idx_cabecalho + 1:])],
         }
     # sem cabeçalho reconhecível: ordem posicional na 1ª aba com dados
-    for ws in wb.worksheets:
-        linhas = [list(r) for r in ws.iter_rows(values_only=True)]
-        if not any(any(c not in (None, "") for c in ln) for ln in linhas):
-            continue
+    for linhas in abas:
         return {"mapa": dict(enumerate(CAMPOS_ITEM)), "cabecalho": [],
                 "cabecalho_visto": "",
                 "linhas": [(n, linha) for n, linha in

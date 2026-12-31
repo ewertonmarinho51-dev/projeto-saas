@@ -61,6 +61,20 @@ def test_flag_desligada_e_404_mesmo_autenticado(api, emissor):
     assert r.status_code == 404
 
 
+def test_lista_traz_a_soma_dos_itens_calculada_no_banco(api, emissor, banco):
+    """QA-08: a lista pede a soma ao banco e a devolve como a página."""
+    banco.respostas[("GET", "pesquisas_preco")] = [_bruto(
+        '[{"id": "%s", "nome": "Luvas", "objeto": "", "estado": "review",'
+        ' "valor_global": null, "atualizado_em": "2026-10-22T14:00:00+00:00",'
+        ' "pesquisa_soma_dos_itens": 12089.6900}]' % PESQUISA)]
+    r = api().get("/api/v1/precos/pesquisas", headers=_auth(emissor))
+    assert r.status_code == 200
+    resumo = r.json()["itens"][0]
+    assert resumo["valor_global"] is None
+    assert resumo["soma_dos_itens"] == {"valor": "12089.6900", "exibicao": "R$ 12.089,69"}
+    assert "pesquisa_soma_dos_itens" in banco.chamadas[-1].url.params["select"]
+
+
 def test_sem_credencial_e_401_antes_da_flag(api):
     assert api(precos=False).get("/api/v1/precos/pesquisas").status_code == 401
 

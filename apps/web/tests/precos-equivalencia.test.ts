@@ -45,7 +45,8 @@ describe("itens pendentes do lote", () => {
 
 describe("lista da pesquisa: o que exige atenção primeiro", () => {
   it("pendentes por gravidade, depois propostas aptas, por último o concluído", async () => {
-    const { ordenarPorAtencao, rotuloDaPendencia } = await import("@/components/precos");
+    const { ordenarPorAtencao, rotuloDaPendencia, rotuloSituacaoDoItem, situacaoDoItemNaTela, ROTULO_CONCLUIDO_PELO_SISTEMA } =
+      await import("@/components/precos");
     const preco = { valor: "10", exibicao: "R$ 10,00" };
     const itens = [
       { numero: 1, estado: "complete", preco_estimado: preco, pendencia: "" as const, apta: false },
@@ -55,7 +56,18 @@ describe("lista da pesquisa: o que exige atenção primeiro", () => {
       { numero: 5, estado: "review", preco_estimado: preco, pendencia: "revisar_similaridade" as const, apta: false },
     ];
     expect(ordenarPorAtencao(itens).map((i) => i.numero)).toEqual([4, 3, 5, 2, 1]);
-    expect(rotuloDaPendencia(itens[1])).toBe("Proposta apta");
+    // Concluído pelo sistema: verde, e o selo diz que falta a avaliação humana.
+    expect(ROTULO_CONCLUIDO_PELO_SISTEMA).toBe("Concluído pelo sistema • Pendente de avaliação");
+    expect(rotuloSituacaoDoItem(itens[1])).toBe(ROTULO_CONCLUIDO_PELO_SISTEMA);
+    expect(situacaoDoItemNaTela(itens[1])).toBe("concluido");
+    expect(rotuloDaPendencia(itens[1])).toBe("");
+    // Aprovado pelo servidor é outra coisa: "Concluído", sem "pelo sistema".
+    expect(rotuloSituacaoDoItem(itens[0])).toBe("Concluído");
+    // O que não atende aos critérios não fica verde.
+    for (const i of [itens[2], itens[3], itens[4]]) {
+      expect(rotuloSituacaoDoItem(i)).not.toBe(ROTULO_CONCLUIDO_PELO_SISTEMA);
+      expect(situacaoDoItemNaTela(i)).not.toBe("concluido");
+    }
     expect(rotuloDaPendencia(itens[3])).toBe("Falha técnica");
     expect(rotuloDaPendencia(itens[0])).toBe("");
   });

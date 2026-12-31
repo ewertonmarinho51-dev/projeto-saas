@@ -44,4 +44,18 @@ def test_referencia_falsa_de_producao_nao_entra_na_cesta(par):
                          ids=lambda p: p["item"][:40] + " ← " + p["fonte"][:40])
 def test_referencia_valida_de_producao_continua_elegivel(par):
     elegivel, porque = _elegivel(par["item"], par["fonte"])
+    if _em_adjudicacao(par):
+        # Pacote 2.0 (H24): o rótulo histórico "válida" é conservado, mas o
+        # pedido traz altura aprox. 25 mm e 2 chaves; a oferta registra
+        # altura 40 e omite as chaves. A nova política não aceita sozinha
+        # só para manter o placar — retém para esclarecimento (similar)
+        assert not elegivel, porque
+        c = equivalencia.classificar(par["item"], par["fonte"])
+        assert c is not None and c.classe == equivalencia.SIMILAR, c
+        return
     assert elegivel, porque
+
+
+def _em_adjudicacao(par) -> bool:
+    return par["item"].startswith("CADEADO SIMPLES, CORPO EM LAT") and \
+        "altura: 40" in par["fonte"]

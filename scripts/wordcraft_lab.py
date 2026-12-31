@@ -22,7 +22,8 @@ from uuid import uuid4, UUID
 
 import homologacao_local
 import homologacao_stack as stack
-from ensaio_local import descartar_banco, exigir_dsn_local, migracoes_do_schema, sequencia_em_ensaio
+from ensaio_local import (ClusterEsperado, conectar_ensaio, descartar_banco, exigir_dsn_local,
+                          migracoes_do_schema, sequencia_em_ensaio)
 from wordcraft_local_assets import MARKER, ROOT, WORK_ROOT, safe_name
 import wordcraft_notices
 
@@ -51,14 +52,19 @@ class Config:
     gateway_port: int = 55451
 
 
+def expected_cluster(config: Config) -> ClusterEsperado:
+    """The marked cluster is the declaration; only its port comes from the DSN."""
+    return ClusterEsperado("127.0.0.1", urlsplit(config.dsn).port or 5432, str(config.cluster_data.resolve()))
+
+
 def validate(config: Config) -> dict:
     """Reject ambiguous config before writes, then validate with the native IPC."""
-    exigir_dsn_local(config.dsn)
     # libpq can take an effective address/service/options from the environment
     # even when a URI names localhost. No inherited PG configuration is part of
     # this isolated lab's contract; never print its values.
     if any(name.upper().startswith("PG") for name in os.environ):
         raise ValueError("Inherited PostgreSQL configuration is not allowed in the isolated lab")
+    exigir_dsn_local(config.dsn, expected_cluster(config))
     address = urlsplit(config.dsn)
     query = parse_qsl(address.query, keep_blank_values=True)
     if (address.scheme not in {"postgres", "postgresql"} or address.hostname != "127.0.0.1"
@@ -234,10 +240,10 @@ def prepare(config: Config, plan: dict) -> dict:
                 raise ValueError("Synthetic profile changed; never reset a reused lab")
         return state
     lab_id, database = str(uuid4()), "wc_lab_" + uuid4().hex
-    if homologacao_local._existe(config.dsn, database):
+    if homologacao_local._existe(config.dsn, database, expected_cluster(config)):
         raise RuntimeError("Fresh database name required")
     try:
-        report = homologacao_local.montar(config.dsn, banco=database)
+        report = homologacao_local.montar(config.dsn, banco=database, esperado=expected_cluster(config))
         if report.get("reaproveitado"):
             raise RuntimeError("Refusing an existing database")
         with psycopg.connect(report["dsn"]) as connection:
@@ -259,7 +265,7 @@ def prepare(config: Config, plan: dict) -> dict:
         return state
     except BaseException:
         # Only the fresh random database allocated in this function is disposable.
-        descartar_banco(config.dsn, database)
+        descartar_banco(config.dsn, database, esperado=expected_cluster(config))
         raise
 
 
@@ -283,7 +289,7 @@ def serve(config: Config) -> int:
     created_login = False
     previous = (stack.BINARIO_PGRST, stack.PORTA_PGRST, stack.PORTA_ADAPTADOR, os.environ.get("PATH", ""))
     try:
-        with psycopg.connect(config.dsn, autocommit=True) as admin:
+        with conectar_ensaio(config.dsn, esperado=expected_cluster(config)) as admin:
             admin.execute(sql.SQL("create role {} login noinherit password {}").format(sql.Identifier(login), sql.Literal(password)))
             created_login = True
             admin.execute(sql.SQL("grant authenticator to {}").format(sql.Identifier(login)))
@@ -311,7 +317,7 @@ def serve(config: Config) -> int:
             stack._encerrar(process)
         stack.BINARIO_PGRST, stack.PORTA_PGRST, stack.PORTA_ADAPTADOR, os.environ["PATH"] = previous
         if created_login:
-            with psycopg.connect(config.dsn, autocommit=True) as admin:
+            with conectar_ensaio(config.dsn, esperado=expected_cluster(config)) as admin:
                 admin.execute(sql.SQL("drop role {}").format(sql.Identifier(login)))
 
 

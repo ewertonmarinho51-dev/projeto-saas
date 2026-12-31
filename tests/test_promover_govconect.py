@@ -258,3 +258,14 @@ def test_atual_continua_so_lendo(bancada):
     assert r.returncode == 0
     assert f"sha-{bancada.no_ar}" in r.stdout
     assert not bancada.tocou_no_docker()
+
+
+def test_conferir_le_os_conteineres_rodando_sem_mexer(bancada):
+    """O workflow confere o que RODA; `--atual` só lê o arquivo gravado."""
+    r = bancada.promover("--conferir")
+    assert r.returncode == 0, r.stderr
+    assert [linha.split()[0] for linha in r.stdout.splitlines()] == ["api", "worker", "web"]
+    chamadas = bancada.docker_log.read_text(encoding="utf-8").splitlines()
+    assert sum(c.startswith("inspect") for c in chamadas) == 3
+    assert not any(c.startswith(("pull", "compose --profile govconect up")) or " up " in c
+                   for c in chamadas)

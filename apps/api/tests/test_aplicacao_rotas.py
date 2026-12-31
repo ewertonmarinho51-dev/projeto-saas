@@ -50,7 +50,7 @@ def dominio(monkeypatch):
             "preco_estimado": "2.3450", "preco_total": "351.7500"}
     monkeypatch.setattr(repo, "obter_pesquisa", lambda pid: estado["pesquisa"])
     monkeypatch.setattr(repo, "listar_itens", lambda pid: [item])
-    monkeypatch.setattr(repo, "listar_referencias", lambda iid: [])
+    monkeypatch.setattr(repo, "referencias_dos_itens", lambda ids: {i: [] for i in ids})
     monkeypatch.setattr(repo, "mover_pesquisa", lambda *a: estado["movidas"].append(a))
     monkeypatch.setattr(repo, "registrar_evento", lambda *a, **k: estado["eventos"].append((a, k)))
     monkeypatch.setattr(relatorio, "identificador_da_versao", lambda *a: "id-decisorio")

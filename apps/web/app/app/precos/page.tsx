@@ -17,7 +17,9 @@ export default async function Pesquisas({
   if (!precosHabilitado()) notFound();
   const params = await searchParams;
   const cursor = typeof params.cursor === "string" ? params.cursor : "";
+  const arquivadas = params.arquivadas === "1";
   const consulta = new URLSearchParams({ limit: "20" });
+  if (arquivadas) consulta.set("arquivadas", "true");
   if (cursor) consulta.set("cursor", cursor);
 
   let dados: Pagina<ResumoPesquisa>;
@@ -54,13 +56,24 @@ export default async function Pesquisas({
         }
       />
 
+      <div className="flex justify-end">
+        <Button
+          size="sm"
+          variant="ghost"
+          icon={arquivadas ? "eye-slash" : "archive"}
+          href={arquivadas ? "/app/precos" : "/app/precos?arquivadas=1"}
+        >
+          {arquivadas ? "Ocultar arquivadas" : "Mostrar também as arquivadas"}
+        </Button>
+      </div>
+
       <Card
         flush
         footer={
           (cursor || dados.proximo_cursor) && (
             <div className="flex flex-wrap justify-between gap-3">
               {cursor ? (
-                <Button size="sm" variant="ghost" icon="arrow-left" href="/app/precos">
+                <Button size="sm" variant="ghost" icon="arrow-left" href={arquivadas ? "/app/precos?arquivadas=1" : "/app/precos"}>
                   Voltar ao início da lista
                 </Button>
               ) : (
@@ -71,7 +84,7 @@ export default async function Pesquisas({
                   size="sm"
                   variant="secondary"
                   iconRight="arrow-right"
-                  href={`/app/precos?cursor=${encodeURIComponent(dados.proximo_cursor)}`}
+                  href={`/app/precos?${arquivadas ? "arquivadas=1&" : ""}cursor=${encodeURIComponent(dados.proximo_cursor)}`}
                 >
                   Próxima página
                 </Button>
@@ -92,7 +105,14 @@ export default async function Pesquisas({
                   <span className="grid min-w-0 gap-1">
                     <span className="truncate font-[number:var(--weight-medium)]">{p.nome}</span>
                     <span className="flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--gc-fs-sm)] text-secundario">
-                      <span className="gc-num">Valor global {p.valor_global?.exibicao ?? "não calculado"}</span>
+                      {/* A mesma regra da página da pesquisa (QA-08): o valor aplicado
+                          ao processo e, antes disso, a soma dos itens. Sem nenhum dos
+                          dois, a lista não afirma nada. */}
+                      {p.valor_global ? (
+                        <span className="gc-num">Valor global {p.valor_global.exibicao}</span>
+                      ) : p.soma_dos_itens ? (
+                        <span className="gc-num">Soma dos itens {p.soma_dos_itens.exibicao}</span>
+                      ) : null}
                       <span>Atualizada em {dataCurta(p.atualizado_em)}</span>
                     </span>
                   </span>

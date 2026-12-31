@@ -33,6 +33,7 @@ import json
 from datetime import date, datetime, timezone
 from decimal import Decimal, InvalidOperation
 
+from ..arquivo_seguro import celula_segura
 from . import cesta as cesta_mod
 from .estados import EstadoItem
 from .estatistica import REGRAS_MEDIA_PADRAO, brl, pct
@@ -1300,21 +1301,9 @@ def resumido(pesquisa: dict, itens: list[dict],
 # ---------------------------------------------------------------------------
 # §33 — memória analítica em XLSX
 # ---------------------------------------------------------------------------
-_INICIO_DE_FORMULA = ("=", "+", "-", "@", "\t", "\r")
-
-
 def _linha_segura(celulas: list) -> list:
-    """
-    Texto que a planilha leria como FÓRMULA vira texto literal (SEC-03).
-
-    O openpyxl grava como fórmula qualquer string que comece com "=";
-    descrição, órgão e fornecedor vêm da fonte ou do servidor (cotação
-    direta), e um "=HYPERLINK(...)" ali executaria ao abrir o arquivo. O
-    apóstrofo inicial é a marca de texto do próprio Excel. Números são
-    gravados como números e não passam por aqui.
-    """
-    return ["'" + c if isinstance(c, str) and c.startswith(_INICIO_DE_FORMULA)
-            else c for c in celulas]
+    """Nenhuma célula vira fórmula (SEC-03) — regra única em `arquivo_seguro`."""
+    return [celula_segura(c) for c in celulas]
 
 
 def xlsx_analitico(pesquisa: dict, itens: list[dict],

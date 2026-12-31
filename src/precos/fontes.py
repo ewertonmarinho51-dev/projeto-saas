@@ -159,6 +159,9 @@ class ResultadoBusca:
     # Sem isso, um código interno do município passaria por CATMAT na
     # comparabilidade e zeraria a identidade de toda referência.
     codigo_confirmado: bool = False
+    # A fonte foi CORTADA pelo tempo do lote (14/12/2026), não caiu: a
+    # busca dela fica para a rodada de recuperação do mesmo lote.
+    adiada: bool = False
 
     @property
     def houve_falha(self) -> bool:

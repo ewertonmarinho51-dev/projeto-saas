@@ -13,13 +13,13 @@ Estratégia de busca:
   2. Textual em português (tsvector/websearch) — fallback automático.
 """
 
-import io
 import re
 from dataclasses import dataclass
 
 from .streamlit_opcional import st
 
-from . import db
+from . import arquivo_isolado, db
+from .arquivo_seguro import ArquivoRecusado
 from .config import (
     EMBEDDING_DIMENSOES,
     EMBEDDING_MODEL,
@@ -212,6 +212,12 @@ _PALAVRAS_POR_JANELA = 5
 PISO_VETORIAL_PADRAO = 0.20
 PISO_TEXTUAL_PADRAO = 0.01
 
+# Pergunta contextual: quantos trechos examinar e quantas das vagas são da
+# legislação. O artigo certo aparece entre os 4 primeiros DA LEI, mas até na
+# 91ª posição geral, atrás de modelos e processos que repetem os termos.
+CANDIDATOS_CONTEXTUAIS = 150
+VAGAS_DA_LEI = 4
+
 # O processo pede o tema de proteção de dados mesmo sem ser software
 # (ex.: serviço que manipula base de dados de pacientes).
 _TERMOS_DADOS_NO_PROCESSO = re.compile(
@@ -250,30 +256,20 @@ def extrair_texto(nome_arquivo: str, dados: bytes) -> str:
     extensao = nome_arquivo.rsplit(".", 1)[-1].lower() if "." in nome_arquivo else ""
     try:
         if extensao == "pdf":
-            from pypdf import PdfReader
-
-            leitor = PdfReader(io.BytesIO(dados))
-            paginas = [pagina.extract_text() or "" for pagina in leitor.pages]
-            texto = "\n".join(paginas)
+            texto = arquivo_isolado.executar("pdf", dados)
         elif extensao == "docx":
-            from docx import Document
-
-            documento = Document(io.BytesIO(dados))
-            partes = [p.text for p in documento.paragraphs]
-            for tabela in documento.tables:
-                for linha in tabela.rows:
-                    partes.append(" | ".join(c.text for c in linha.cells))
-            texto = "\n".join(partes)
+            texto = arquivo_isolado.executar("docx", dados)
         elif extensao in ("txt", "md"):
+            # Binário renomeado para .txt não é texto: viraria lixo no índice.
+            if b"\x00" in dados:
+                raise ErroRAG(f"'{nome_arquivo}' não é um arquivo de texto.")
             texto = dados.decode("utf-8", errors="replace")
         else:
             raise ErroRAG(
                 f"Formato .{extensao or '?'} não suportado — envie PDF, DOCX, TXT ou MD."
             )
-    except ErroRAG:
-        raise
-    except Exception as exc:  # noqa: BLE001 — arquivo corrompido/ilegível
-        raise ErroRAG(f"Não foi possível ler '{nome_arquivo}': {exc}") from exc
+    except ArquivoRecusado as exc:
+        raise ErroRAG(f"Não foi possível ler '{nome_arquivo}': {exc}") from None
 
     texto = re.sub(r"[ \t]+", " ", texto)
     texto = re.sub(r"\n{3,}", "\n\n", texto).strip()
@@ -568,27 +564,37 @@ def buscar_referencias(consulta: str, qtd: int = RAG_TOP_K, *,
                       contextual: bool = False) -> list[dict]:
     """Top-k pelos RPCs existentes; o modo contextual reutiliza piso e recall.
 
-    O padrão preserva os consumidores anteriores. Uma pergunta contextual
-    usa a mesma redução textual e o mesmo piso da recuperação temática,
-    mas executa apenas uma busca (e no máximo uma chamada de embeddings).
+    O padrão preserva os consumidores anteriores. A pergunta contextual (o
+    GovBot) usa SÓ a busca textual, com vagas reservadas à legislação.
+    Medido em produção em 26/12/2026: a lei, os manuais e os pareceres não
+    têm vetor, e os vetores que existem (modelos e processos antigos) têm
+    origem não comprovada — pela busca vetorial a Lei 14.133 nunca aparecia.
+    O `tsv` cobre a base inteira.
     """
     if not db.disponivel():
         return []
+    if contextual:
+        # O 1º segmento é o assunto; objeto e foco trazem processo antigo
+        # parecido, não a norma.
+        assunto = consulta.split("|")[0].strip() or consulta
+        piso = piso_de_relevancia("textual")
+        brutos = [{**ref, "score": _score(ref)}
+                  for ref in _executar_rpc("buscar_chunks_textual", {
+                      "consulta": consulta_textual(assunto, maximo=16),
+                      "qtd": CANDIDATOS_CONTEXTUAIS})
+                  if _score(ref) >= piso]
+        da_lei = [r for r in brutos if _prioridade_fonte(r) == 4][:VAGAS_DA_LEI]
+        resto = [r for r in brutos if not any(r is lei for lei in da_lei)]
+        return (da_lei + resto)[:qtd]
     embedding = _gerar_embeddings([consulta], para_consulta=True)
-    modo = "vetorial" if embedding else "textual"
     if embedding:
         brutos = _executar_rpc("buscar_chunks_vetorial",
                               {"query_embedding": embedding[0], "qtd": qtd})
     else:
         brutos = _executar_rpc("buscar_chunks_textual", {
-            "consulta": consulta_textual(consulta, maximo=16) if contextual else consulta,
-            "qtd": qtd,
+            "consulta": consulta, "qtd": qtd,
         })
-    if not contextual:
-        return brutos
-    piso = piso_de_relevancia(modo)
-    return [{**ref, "score": _score(ref)} for ref in brutos
-            if _score(ref) >= piso]
+    return brutos
 
 
 # ---------------------------------------------------------------------------

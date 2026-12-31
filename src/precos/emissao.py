@@ -260,12 +260,13 @@ def zipar(arquivos: list[tuple[str, bytes]]) -> bytes:
 
 def registrar(pesquisa: dict, itens: list[dict], referencias: dict, *,
               tipo: str, formato: str, conteudo: bytes, nome: str,
-              ator: str | None, ciencia_doc: dict | None = None
-              ) -> tuple[dict, bool]:
+              ator: str | None, ciencia_doc: dict | None = None,
+              propostas: list[dict] | None = None) -> tuple[dict, bool]:
     """
     Toda geração entregue vira registro (quem, quando, hashes, pendências).
     Devolve (dados da emissão, se o registro foi gravado). `tipo` é o do
-    REGISTRO (`TIPO_NO_REGISTRO` já aplicado).
+    REGISTRO (`TIPO_NO_REGISTRO` já aplicado). `propostas`: protocolo e
+    SHA-256 dos originais de fornecedor cuja cópia foi anexada.
 
     Exige a 0029 aplicada: quem chama decide se ela está (a tela pergunta
     a `_colunas_0029`; a API exige a 0029, que está em produção).
@@ -285,6 +286,7 @@ def registrar(pesquisa: dict, itens: list[dict], referencias: dict, *,
                                                 or []),
                                  "registrada_em":
                                  ciencia_doc.get("registrada_em")}}
-                    if ciencia_doc else {})},
+                    if ciencia_doc else {}),
+                 **({"propostas_anexadas": propostas} if propostas else {})},
         idempotency_key=f"emissao:{dados['idempotency_key']}")
     return dados, registrado is not None

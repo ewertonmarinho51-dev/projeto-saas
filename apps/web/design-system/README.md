@@ -81,7 +81,7 @@ server component. Componente que recebe função (`render`, `trigger`,
 | feedback | `Skeleton`, `SkeletonText` | marcador de carregamento | |
 | feedback | `Spinner` | carregando sem total | |
 | feedback | `ProgressBar` | progresso linear; `size="lg"` (trilho de 14 px do painel de carregamento), `tone="neutral"` (progresso parado), `ariaLabel` | |
-| data | `KpiCard` | indicador com tendência | |
+| data | `KpiCard` | indicador com tendência; com `href` o cartão vira link que filtra, `active` marca o filtro ligado | |
 | data | `DataTable`, `TableContainer` | tabela ordenável e selecionável, com rolagem horizontal própria; `stack` vira cartão até 640 px (nunca em tabela de preço) | sim |
 | data | `Pagination` | paginação | |
 | data | `BarChart` | barras horizontais rotuladas | |

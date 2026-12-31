@@ -73,6 +73,7 @@ import urllib.request
 from datetime import date
 from decimal import Decimal
 
+from . import origem
 from .fontes import (Capacidade, Consulta, FontePesquisaPreco,
                      ResultadoBusca)
 from .modelo import (Fonte, NaturezaValor, Referencia, data_do_resultado, para_data,
@@ -387,19 +388,15 @@ def julgado_por_desconto(item: dict) -> bool:
 
 def _referencia_do_resultado(contratacao: dict, item: dict,
                              linha: dict) -> Referencia | None:
-    """Resultado homologado do item → `Referencia` HOMOLOGADA, ou `None`."""
-    if linha.get("dataCancelamento") or linha.get("moedaEstrangeira"):
+    """Resultado homologado do item → `Referencia` HOMOLOGADA, ou `None`.
+
+    A decisão sobre o número é a de `origem.decidir_resultado_pncp`:
+    cancelado, desconto, moeda estrangeira, valor inválido ou total
+    incoerente não viram referência."""
+    decisao = origem.decidir_resultado_pncp(item, linha)
+    if not decisao.admissivel:
         return None
-    if julgado_por_desconto(item):
-        return None
-    if "cancel" in str(linha.get("situacaoCompraItemResultadoNome") or "").lower():
-        return None
-    unitario = para_decimal(linha.get("valorUnitarioHomologado"))
-    quantidade = para_decimal(linha.get("quantidadeHomologada"))
-    total = para_decimal(linha.get("valorTotalHomologado"))
-    if unitario is None or unitario <= 0 or not _total_coerente(
-            unitario, quantidade, total):
-        return None
+    unitario, quantidade = decisao.valor, decisao.quantidade
     controle = str(contratacao.get("numeroControlePNCP") or "")
     unidade_orgao = contratacao.get("unidadeOrgao") or {}
     numero = item.get("numeroItem")
@@ -442,6 +439,7 @@ def _referencia_do_resultado(contratacao: dict, item: dict,
         # a natureza vem do CAMPO lido (`valorUnitarioHomologado`),
         # conferido contra quantidade e total — não do nome do endpoint
         natureza_valor=NaturezaValor.HOMOLOGADO,
+        origem_valor=decisao.para_registro(),
     )
 
 

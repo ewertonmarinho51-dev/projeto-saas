@@ -369,6 +369,82 @@ FLAG_TETO_AUTOMATICO = "cotacao_automatica_teto"
 # busca, sem tocar em referência gravada.
 FLAG_PNCP_INDICE = "price_source_pncp_indice"
 
+# Busca do índice do PNCP EM CAMADAS (0064, 14/12/2026): todos os termos
+# primeiro, afrouxando até metade deles só se faltar linha. Com ~7,6 M
+# linhas a busca antiga passava de 8 s em termos comuns e o item perdia a
+# fonte (125 de 274 no lote de 12/12). Nasce DESLIGADA; flag ilegível =
+# busca antiga. Desligar volta à `precos_pncp_buscar` na próxima consulta.
+FLAG_BUSCA_INDICE_CAMADAS = "precos_busca_indice_camadas"
+
+# Compras.gov com PRAZO por item na passada principal do lote (14/12/2026):
+# a consulta ao vivo levou 52 de 61 s num item. Com a flag, o que não
+# couber em `compras_gov.PRAZO_NO_LOTE_S` fica ADIADO e o mesmo lote o
+# busca de novo, sem prazo, na rodada de recuperação. Nasce DESLIGADA;
+# flag ilegível = sem prazo (comportamento anterior).
+FLAG_COMPRAS_GOV_PRAZO_NO_LOTE = "precos_compras_gov_prazo_no_lote"
+
+# Preço que ENTROU no índice do PNCP depois da última busca do item
+# (15/12/2026, migração 0065): a pergunta "há novidade?" e a busca do item
+# passam a olhar o que entrou desde então, não só o top N de relevância da
+# base inteira. Default OFF; flag ilegível = comportamento de antes.
+FLAG_BUSCA_INDICE_NOVOS = "precos_busca_indice_novos"
+
+# Pacote de engenharia 2.0 (17/12/2026). As três nascem DESLIGADAS e
+# flag ilegível = desligada; nenhuma é ligada por este pacote.
+#   * paginada: a sonda de novidade lê as mudanças do índice em páginas
+#     por cursor estável (migração 0066), em vez de uma página de 20;
+#   * reabre: item com novidade DESCONHECIDA por cobertura incompleta
+#     (página cheia sem continuação, orçamento esgotado) volta à fila. Sem
+#     ela, só `sim` reabre — como antes; `desconhecido` fica registrado;
+#   * sombra: o motor candidato (`precos.sombra`) roda ao lado do oficial
+#     e só grava diagnóstico — nenhum efeito oficial.
+FLAG_SONDA_PAGINADA = "precos_sonda_paginada"
+FLAG_SONDA_DESCONHECIDO_REABRE = "precos_sonda_desconhecido_reabre"
+FLAG_MOTOR_SOMBRA = "precos_motor_sombra"
+
+# Vigília do lote (29/12/2026, `apps/api/govconect_api/vigilia.py`): o
+# lote automático que termina com item pendente volta sozinho a ele por
+# algumas horas, quando o índice do PNCP ganha preço pertinente. Nasce
+# DESLIGADA; flag ilegível = desligada; desligar encerra a vigília no
+# próximo aviso (o rollback).
+FLAG_VIGILIA_LOTE = "precos_vigilia_lote"
+
+# Alerta da camada de inteligência (`src/precos/inteligencia`, PR #280),
+# 31/12/2026: depois da cesta final, `relevancia.veto` olha cada referência
+# NA cesta e grava na trilha (`busca_concluida.inteligencia`) o que a fonte
+# CONTRADIZ no item. Modo de OBSERVAÇÃO: não muda status, cesta, preço,
+# relatório nem Jev — é sinal para medir e para a revisão do servidor, nunca
+# filtro (na medida limpa, 1 em 10 referências boas ainda recebe alerta).
+# Nasce DESLIGADA; flag ilegível = desligada.
+FLAG_INTELIGENCIA_ALERTA = "precos_inteligencia_alerta"
+
+# Cesta coerente (22/12/2026): a cesta automática reprovada no CV é refeita
+# com a primeira combinação coerente NA MESMA ORDEM TÉCNICA — o preço só
+# veta, não escolhe (`estatistica.recompor_coerente`). Nasce DESLIGADA;
+# flag ilegível = desligada (cesta reprovada vai inteira para revisão).
+FLAG_CESTA_COERENTE = "precos_cesta_coerente"
+
+# Busca pela medida (22/12/2026): o índice do PNCP recebia "260MMX360MM"
+# como palavra única e perdia "Nº 10" e "24/10" — trazia envelope de todo
+# tamanho e a barreira de atributo recusava quase tudo. Com a flag, a fonte
+# consulta também um grupo curto: o nome do item e a medida
+# (`pncp_indice.grupo_da_medida`). Nasce DESLIGADA; flag ilegível =
+# desligada (só os grupos de antes).
+FLAG_BUSCA_POR_MEDIDA = "precos_busca_por_medida"
+
+# Prova dos atributos essenciais (22/12/2026, `precos.prova`): na cotação
+# automática, toda característica do nome do item precisa estar escrita na
+# fonte, e pacotes de conteúdo diferente não se misturam. Nasce DESLIGADA;
+# desligar é o rollback (volta a barreira por atributo de antes).
+FLAG_ATRIBUTO_PROVADO = "precos_atributo_provado"
+
+# Grupo do catálogo pelo nome comum (24/12/2026, `precos.nomes_do_catalogo`):
+# "PAPEL SULFITE", "PASTA SUSPENSA" e "MARCADOR DE QUADRO BRANCO" caíam em
+# grupo alheio do Compras.gov. Só muda ONDE se procura; as barreiras são as
+# mesmas. Só vale com `precos_atributo_provado` também ligada. Nasce
+# DESLIGADA; flag ilegível = desligada.
+FLAG_GRUPO_POR_NOME = "precos_grupo_por_nome"
+
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a
 # descrição do item, e a conferência de #187 lê o resultado. Com a flag

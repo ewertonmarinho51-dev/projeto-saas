@@ -32,7 +32,7 @@ from dataclasses import dataclass, field
 from datetime import date, datetime, timedelta, timezone
 from decimal import Decimal
 
-from .. import db
+from .. import db, governanca
 from . import busca, cesta, estatistica, estados, saneamento, unidades
 from . import repositorio as repo
 from .estados import EstadoItem, EstadoPesquisa
@@ -42,6 +42,8 @@ from .perfil import obter as obter_perfil
 
 MAXIMO_NOME = 255
 MAXIMO_DESTINATARIO = 200
+MAXIMO_RESPONSAVEL = 200
+ROTULO_DO_CABECALHO = {"data_base": "Data-base", "responsavel": "Responsável"}
 MODOS = ("manual", "automatico")
 # Situações que só mudam por ato do revisor (ou já formaram a cesta).
 DECIDIDAS = frozenset({"selected", "rejected", "warning"})
@@ -158,6 +160,46 @@ def definir_destinatario(ctx: Contexto, cotacao_id: str, dados: dict) -> dict:
     return repo.atualizar_pesquisa(cotacao_id,
                                    destinatario_secretaria_id=secretaria,
                                    destinatario_externo=externo)
+
+
+def editar_dados(ctx: Contexto, cotacao_id: str, *, data_base: date,
+                 responsavel: str) -> dict:
+    """
+    Corrige a data-base e o responsável de uma cotação já criada. Não
+    versiona nem mexe em preço: a busca corta pela data da execução.
+
+    Aqui a trilha é parte do ato: se o evento não puder ser gravado, a
+    edição é desfeita e recusada — nunca fica mudança sem registro.
+    """
+    atual = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
+    responsavel = " ".join(str(responsavel or "").split())
+    if len(responsavel) > MAXIMO_RESPONSAVEL:
+        raise ErroCotacao(f"o nome do responsável tem {len(responsavel)} "
+                          f"caracteres; o limite é {MAXIMO_RESPONSAVEL}")
+    if data_base > hoje_da_execucao():
+        raise ErroCotacao("a data-base não pode ser futura")
+    antes = {"data_base": str(atual.get("data_base") or "")[:10],
+             "responsavel": str(atual.get("responsavel") or "")}
+    depois = {"data_base": data_base.isoformat(), "responsavel": responsavel}
+    mudou = [campo for campo in depois if depois[campo] != antes[campo]]
+    if not mudou:
+        return atual
+    linha = repo.atualizar_pesquisa(cotacao_id,
+                                    **{campo: depois[campo] for campo in mudou})
+    evento = repo.registrar_evento(
+        cotacao_id, "cabecalho_editado", ator=ctx.auth_user_id,
+        descricao="; ".join(
+            f"{ROTULO_DO_CABECALHO[campo]}: {antes[campo] or 'vazio'} → "
+            f"{depois[campo] or 'vazio'}" for campo in mudou),
+        payload={"antes": {campo: antes[campo] for campo in mudou},
+                 "depois": {campo: depois[campo] for campo in mudou}})
+    if evento is None:
+        repo.atualizar_pesquisa(cotacao_id, **{
+            campo: antes[campo] or (None if campo == "data_base" else "")
+            for campo in mudou})
+        raise db.ErroBanco("A alteração não foi salva: o histórico está "
+                           "indisponível.")
+    return linha
 
 
 def _exigir_editavel(cotacao: dict | None) -> dict:
@@ -282,6 +324,8 @@ def duplicar(ctx: Contexto, cotacao_id: str) -> dict:
         objeto=str(origem.get("objeto") or ""),
         responsavel=str(origem.get("responsavel") or ""),
         local_referencia=str(origem.get("local_referencia") or ""),
+        # a coleta é refeita: a data-base é a de hoje, não a da origem
+        data_base=hoje_da_execucao(),
         perfil_normativo=str(origem.get("perfil_normativo") or "lei_14133"),
         filtros=dict(origem.get("filtros") or {}),
         versao_regras=estatistica.REGRAS_MEDIA_PADRAO)
@@ -394,14 +438,13 @@ def concluir_cotacao(ctx: Contexto, cotacao_id: str, *,
     cotacao = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
     itens = ativos(repo.listar_itens(cotacao_id))
     if aceitar_aptas:
+        feitos = repo.confirmar_itens(
+            [str(i["id"]) for i in itens if proposta_apta(i)])
+        repo.registrar_eventos_dos_itens(
+            cotacao_id, "item_concluido", feitos, ator=ctx.auth_user_id,
+            descricao="proposta apta aceita na conclusão da cotação")
         for item in itens:
-            if proposta_apta(item):
-                repo.confirmar_item(str(item["id"]), justificativa="",
-                                    revisao_esperada=None)
-                repo.registrar_evento(
-                    cotacao_id, "item_concluido", ator=ctx.auth_user_id,
-                    item_id=str(item["id"]),
-                    descricao="proposta apta aceita na conclusão da cotação")
+            if str(item["id"]) in feitos:
                 item["estado"] = EstadoItem.COMPLETO.value
     faltam = [int(i.get("numero") or 0) for i in itens
               if str(i.get("estado")) != EstadoItem.COMPLETO.value]
@@ -450,21 +493,31 @@ def _validar_item(dados: dict) -> dict:
 
 def salvar_item(ctx: Contexto, cotacao_id: str, dados: dict, *,
                 item_id: str | None = None,
-                revisao_esperada: int | None = None) -> dict:
+                revisao_esperada: int | None = None,
+                idempotency_key: str = "") -> dict:
     """
     Inclui (sem `item_id`) ou edita um item, validado. Editar descrição
     ou unidade de item já pesquisado devolve o item à busca — a cesta
     valia para o item antigo; mudar só a quantidade refaz o total.
+
+    `idempotency_key` (só na inclusão): repetir a mesma chave devolve o
+    item que ela já incluiu, sem gravar outro (QA-12). A chave fica no
+    evento de inclusão, que tem índice único por pesquisa.
     """
     cotacao = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
     campos = _validar_item(dados)
+    if item_id is None and idempotency_key:
+        ja_incluido = repo.item_da_chave(cotacao_id, idempotency_key)
+        if ja_incluido and (existente := repo.obter_item(ja_incluido)):
+            return {**existente, "_repetido": True}
     itens = repo.listar_itens(cotacao_id)
     if item_id is None:
         numero = max([int(i.get("numero") or 0) for i in itens] or [0]) + 1
         [novo] = repo.salvar_itens(cotacao_id, [{"numero": numero, **campos}])
         repo.registrar_evento(cotacao_id, "item_editado", ator=ctx.auth_user_id,
                               item_id=str(novo["id"]),
-                              descricao=f"item {numero} incluído")
+                              descricao=f"item {numero} incluído",
+                              idempotency_key=idempotency_key)
         return novo
     atual = next((i for i in itens if str(i["id"]) == str(item_id)), None)
     if atual is None:
@@ -585,12 +638,16 @@ class ResultadoPesquisa:
     unicas: int = 0
     elegiveis: int = 0
     novas: int = 0
+    reaproveitadas: int = 0       # já gravadas, relidas da fonte (`gravadas`)
     preservadas: int = 0
     consideradas: int = 0
     desfechos: dict = field(default_factory=dict)
     ocorrencias: list[str] = field(default_factory=list)
     termos: list[str] = field(default_factory=list)
     duracao_s: float = 0.0
+    tempos_s: dict = field(default_factory=dict)      # por fonte, na coleta final
+    coleta_s: float = 0.0
+    fontes_adiadas: list[str] = field(default_factory=list)   # cortadas pelo prazo do lote
     estimativa: estatistica.Estimativa | None = None
     sugestao: dict | None = None
     # política da cotação automática (vazio = sem teto, o comportamento
@@ -598,12 +655,26 @@ class ResultadoPesquisa:
     politica: str = ""
     nao_gravadas: int = 0
     rebaixadas: int = 0
+    # barreira por atributo: quantas saíram e quantas foram gravadas
+    barradas_atributo: dict = field(default_factory=dict)
+    # conversão extrema (N-06): quantas saíram e quantas foram gravadas
+    retidas_conversao: dict = field(default_factory=dict)
+    # cesta coerente (flag `precos_cesta_coerente`): o que a recomposição
+    # tentou e achou — vazio quando a cesta passou de primeira ou sem flag
+    coerencia: dict = field(default_factory=dict)
+    # embalagem sem conteúdo no item (flag `precos_atributo_provado`): o
+    # conteúdo adotado e quantas referências ficaram fora por ele
+    embalagem: dict = field(default_factory=dict)
     # triagem pré-cesta (flag de saneamento): contagem, série e as retidas
     # com fundamento; vazio = sem saneamento, o comportamento anterior
     saneamento: dict = field(default_factory=dict)
     # barreira do CV da cotação automática (`estatistica.BarreiraCV`):
     # aprovada ou não, com o CV exato e a quantidade — vai para a trilha
     barreira_cv: dict = field(default_factory=dict)
+    motor_selecao: str = ""
+    # alerta da camada de inteligência (flag `precos_inteligencia_alerta`):
+    # o que a fonte contradiz em referência NA cesta — só observação
+    inteligencia: dict = field(default_factory=dict)
     # estratégia de expansão (`expansao.Plano.para_registro`): termos por
     # origem, fases e o que cada uma rendeu; e os candidatos por classe de
     # equivalência — ganho de cobertura, não só mais candidatos
@@ -641,6 +712,9 @@ DESFECHOS = {
     # critério percentual) aguardando decisão do servidor: nada é retirado
     # sozinho, e o item não conta como pronto (26/11/2026)
     "revisar_atipico": "Revisar preço atípico",
+    # o item é por pacote/caixa e não diz quantas unidades vêm: a cesta usa
+    # um conteúdo só e o servidor confirma na descrição (22/12/2026)
+    "definir_embalagem": "Definir embalagem",
     "amostra_insuficiente": "Amostra insuficiente",
     "sem_referencia_compativel": "Sem referência compatível",
     "consulta_parcial": "Consulta parcial",
@@ -675,12 +749,20 @@ def desfecho_do_resultado(r: "ResultadoPesquisa") -> tuple[str, list[str]]:
                      else "sem_referencia_compativel")
     elif r.diagnostico == "amostra_insuficiente":
         principal = "revisar_similaridade" if similares else "amostra_insuficiente"
+    elif (r.embalagem or {}).get("adotado"):
+        principal = "definir_embalagem"
     elif r.estimativa is not None and getattr(r.estimativa, "pendencias", None):
         principal = "revisar_atipico"
     else:
         principal = "pronto_para_revisao"
     extras = []
-    if falhou_alguma:
+    if falhou_alguma and principal in ("sem_referencia_compativel", "amostra_insuficiente"):
+        # 14/12/2026: no lote de 12/12, 35 dos 39 "sem referência" tinham o
+        # índice do PNCP fora do ar (tempo esgotado). Falta de preço com
+        # fonte caída NÃO é ausência: vira consulta parcial, que é
+        # transitória (`execucao.TRANSITORIOS`) e volta sozinha.
+        principal = "consulta_parcial"
+    elif falhou_alguma:
         extras.append("consulta_parcial")
     if similares and principal != "revisar_similaridade":
         extras.append("revisar_similaridade")
@@ -714,7 +796,7 @@ def assinatura_de_dados(item: dict, fontes, politica: str = "") -> str:
               ("descricao", "unidade", "quantidade", "codigo", "tipo_catalogo")]
     from . import saneamento as _saneamento
 
-    partes += [",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
+    partes += ["seletor-v3", ",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
                _saneamento.VERSAO_SINAIS]
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:24]
 
@@ -727,40 +809,103 @@ def _instante(valor) -> datetime | None:
     return momento if momento.tzinfo else momento.replace(tzinfo=timezone.utc)
 
 
-def novidade_no_indice(item: dict, ultima: dict | None, fontes) -> bool:
+# Quanto ANTES da última busca a pergunta "o que entrou?" começa (0065): o
+# marco é o instante da escrita, não do commit, e uma transação do
+# importador em curso naquela hora pode ter ficado visível depois. A
+# gravação das referências é idempotente por `id_externo`.
+SOBREPOSICAO_DA_NOVIDADE = timedelta(hours=1)
+
+
+def novos_desde(ultima: dict | None) -> datetime | None:
+    """Desde quando perguntar ao índice o que entrou, para este item."""
+    momento = _instante((ultima or {}).get("criado_em"))
+    return momento - SOBREPOSICAO_DA_NOVIDADE if momento else None
+
+
+def sondar_novidade(item: dict, ultima: dict | None, fontes):
     """
     O índice do PNCP ganhou referência PERTINENTE ao item depois da última
-    busca dele (13/11/2026)? Pertinente = passa no filtro de item da busca
-    nacional (`pncp_nacional.aceitar_item`: começa pelo nome do item e traz
-    o qualificador). Uma vez por atualização: a busca nova fica mais recente
-    que a coleta, e o item não volta de novo até o índice ganhar outra.
-    Sem a fonte do índice, sem última busca ou com o índice fora: não.
+    busca dele? Resposta estruturada (`sonda.Resultado`: sim, nao,
+    desconhecido, nao_aplicavel — pacote 2.0), com cobertura por grupo,
+    páginas, cursor e motivo. Pertinente = passa no filtro de item da busca
+    nacional (`pncp_nacional.aceitar_item`).
+
+    Modos, pelas flags (todas OFF = o comportamento de 15/12/2026):
+      * sem `precos_busca_indice_novos`: top 20 de relevância da base com a
+        data de coleta conferida depois — achar prova; não achar não;
+      * com ela: uma página de 20 do que entrou (0065). Lista cheia sem
+        indicador de continuação NÃO prova o fim;
+      * com ela e `precos_sonda_paginada`: páginas por cursor estável
+        (0066), todos os grupos da consulta, até o orçamento.
+    Erro, resposta inválida ou ausência de prova viram `desconhecido` —
+    nunca `nao`.
     """
+    from . import sonda
     from .fontes import Consulta
     from .pncp_indice import PNCPIndice, grupos_da_consulta
     from .pncp_nacional import aceitar_item
 
-    if not ultima or not any(isinstance(f, PNCPIndice) for f in fontes or []):
-        return False
-    desde = _instante(ultima.get("criado_em"))
-    grupos = grupos_da_consulta(Consulta(descricao=str(item.get("descricao") or "")))
-    if desde is None or not grupos:
-        return False
-    try:
-        linhas = repo.buscar_indice_pncp(grupos[0], limite=20)
-    except Exception:  # noqa: BLE001 — índice fora não decide o recorte
-        return False
-    if not isinstance(linhas, list):
-        return False                     # resposta inesperada não reabre nada
-    pertinente = aceitar_item(str(item.get("descricao") or "")) or (lambda _d: True)
-    for linha in linhas:
-        if not isinstance(linha, dict):
-            continue
+    if not any(isinstance(f, PNCPIndice) for f in fontes or []):
+        return sonda.Resultado(sonda.NAO_APLICAVEL,
+                               motivos=["índice do PNCP fora das fontes da pesquisa"])
+    desde = _instante((ultima or {}).get("criado_em"))
+    if not ultima or desde is None:
+        return sonda.Resultado(sonda.DESCONHECIDO,
+                               motivos=["item sem busca anterior registrada"])
+    descricao = str(item.get("descricao") or "")
+    variantes = tuple(item.get("_termos_aprovados") or ())
+    # os mesmos grupos que a fonte consulta: com a busca pela medida, o
+    # preço que só casa com "envelope branco 260 360" também é novidade
+    grupos = grupos_da_consulta(
+        Consulta(descricao=descricao, termos_alternativos=variantes),
+        por_medida=repo.flag_lida(governanca.FLAG_BUSCA_POR_MEDIDA))
+    filtro = aceitar_item(descricao) or (lambda _d: True)
+    delta = repo.busca_dos_novos_ligada()
+    paginada = delta and repo.flag_lida(governanca.FLAG_SONDA_PAGINADA)
+    visivel_desde = novos_desde(ultima)
+
+    if paginada:
+        return sonda.sondar(
+            grupos=grupos, pertinente=lambda l: filtro(str(l.get("descricao") or "")),
+            buscar_pagina=lambda termos, apos, limite: repo.mudancas_do_indice_pncp(
+                termos, visivel_desde=visivel_desde, apos=apos, limite=limite))
+    if delta:
+        # 0065: uma página por relevância, sem indicador de continuação
+        def pagina_unica(termos, apos, limite):
+            linhas = repo.buscar_indice_pncp_novos(termos, visivel_desde=visivel_desde,
+                                                   limite=limite)
+            return {"linhas": linhas, "continua": None} if isinstance(linhas, list) else linhas
+        return sonda.sondar(
+            grupos=grupos, pertinente=lambda l: filtro(str(l.get("descricao") or "")),
+            buscar_pagina=pagina_unica, pagina=20, orcamento_paginas=1,
+            orcamento_grupos=1)
+
+    def nova_e_pertinente(linha: dict) -> bool:
         coletada = _instante(linha.get("coletado_em"))
-        if (linha.get("vigente", True) is not False and coletada and coletada > desde
-                and pertinente(str(linha.get("descricao") or ""))):
-            return True
-    return False
+        return (coletada is not None and coletada > desde
+                and filtro(str(linha.get("descricao") or "")))
+    return sonda.sondar(
+        grupos=grupos, buscar_pagina=None, delta_ligado=False,
+        pertinente=nova_e_pertinente, pagina=20, orcamento_grupos=1,
+        buscar_topo=lambda termos, limite: repo.buscar_indice_pncp(termos, limite=limite))
+
+
+def novidade_no_indice(item: dict, ultima: dict | None, fontes) -> bool:
+    """
+    O item volta à fila por novidade do índice? `sim` volta. `desconhecido`
+    por cobertura incompleta volta só com `precos_sonda_desconhecido_reabre`
+    (sem ela, fica registrado no item — `_sonda` — e não reabre, como
+    antes). `nao` e `nao_aplicavel` não voltam. O resultado completo fica em
+    `item["_sonda"]`, e `_registrar_sonda` o leva para a trilha.
+    """
+    from . import sonda
+
+    resultado = sondar_novidade(item, ultima, fontes)
+    item["_sonda"] = resultado.para_registro()
+    if resultado.novidade == sonda.SIM:
+        return True
+    return resultado.recuperavel and repo.flag_lida(
+        governanca.FLAG_SONDA_DESCONHECIDO_REABRE)
 
 
 def hoje_da_execucao() -> date:
@@ -779,6 +924,12 @@ def proposta_apta(item: dict) -> bool:
     if str(item.get("estado")) != EstadoItem.EM_REVISAO.value:
         return False
     if item.get("preco_estimado") in (None, ""):
+        return False
+    # Fonte que falhou na última busca deixa a proposta PARCIAL: pode estar
+    # certa, mas o aceite em lote não a confirma sem pessoa (contrato FL01).
+    from .fontes import Desfecho
+
+    if any(str(d) == Desfecho.FALHA.value for d in (item.get("desfechos") or {}).values()):
         return False
     gravado = item.get("estatisticas")
     if not isinstance(gravado, dict):
@@ -807,7 +958,14 @@ def _fontes_padrao():
         except Exception:  # noqa: BLE001 — leitura de flag nunca liga fonte
             return False
 
+    from .compras_gov import ComprasGovAdapter
     from .pncp import PNCPAdapter
+
+    # mais oferta parecida exige a prova dos atributos: uma sem a outra não
+    if _ligada(governanca.FLAG_GRUPO_POR_NOME) and _ligada(governanca.FLAG_ATRIBUTO_PROVADO):
+        for fonte in fontes:
+            if isinstance(fonte, ComprasGovAdapter):
+                fonte.grupo_por_nome = True
 
     if _ligada(governanca.FLAG_PNCP_NACIONAL):
         # Brasil inteiro, pela busca do portal; o índice regional é um
@@ -820,7 +978,9 @@ def _fontes_padrao():
         from .pncp_indice import PNCPIndice
 
         fontes = [f for f in fontes if not isinstance(f, PNCPAdapter)]
-        fontes.append(PNCPIndice(repo.buscar_indice_pncp))
+        fontes.append(PNCPIndice(
+            repo.buscar_indice_pncp, repo.buscar_indice_pncp_novos,
+            por_medida=_ligada(governanca.FLAG_BUSCA_POR_MEDIDA)))
 
     # BPS: flag + mapeamento conferido + licença aprovada com prova — as
     # três em `fontes_externas`, e ali flag ilegível também não liga
@@ -873,6 +1033,31 @@ def _ao_buscar(item_id: str, atual: EstadoItem) -> None:
         atual = EstadoItem.ERRO
     if atual is not EstadoItem.BUSCANDO:
         repo.mover_item(item_id, EstadoItem.BUSCANDO, atual, erro="")
+
+
+def _releitura_das_gravadas(item_id: str):
+    """O `gravadas` de `busca.coletar`: lê as linhas do item e o índice UMA
+    vez, e refaz as referências a cada fase da expansão."""
+    from . import gravadas
+    from .fontes import com_memoria
+
+    linhas = com_memoria(repo.listar_referencias)
+    ler_indice = com_memoria(repo.resultados_do_indice_pncp)
+
+    def reler(consulta, fontes, ocorrencias):
+        return gravadas.reler(linhas(item_id), consulta, fontes, ler_indice,
+                              ocorrencias)
+
+    return reler
+
+
+def _amostra_fragil(valores: list[Decimal], teto: int) -> bool:
+    """Alcança o mínimo legal, mas não dá uma cesta: menos comparáveis que o
+    teto, ou nenhum grupo de preços vizinhos abaixo do limite do CV."""
+    minimo = estatistica.MINIMO_COERENTE
+    return len(valores) < teto or not any(
+        estatistica.cv_abaixo_do_limite(valores[i:i + minimo])
+        for i in range(len(valores) - minimo + 1))
 
 
 def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
@@ -953,29 +1138,55 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if modo == "automatico":
         politica_triagem = (triagem if triagem is not None
                             else politica_saneamento())
+    # O que o item já tem gravado concorre junto com o que a busca trouxer
+    # (`gravadas`): sem isto, a referência boa que a busca de hoje não devolve
+    # saía da cesta e o item perdia o preço (28/12/2026). "Apenas o meu termo"
+    # é pedido expresso do servidor: aí vale só a busca.
+    ja_gravadas = None
+    if politica is not None and not filtros_efetivos.get("literal"):
+        ja_gravadas = _releitura_das_gravadas(item_id)
     coleta = busca.coletar(item, fontes, filtros=filtros_efetivos,
-                           termos=termos, politica=politica)
+                           termos=termos, politica=politica, gravadas=ja_gravadas)
     piso_auto = estatistica.PISO_COMPARABILIDADE
-    plano.registrar_rendimento(coleta.elegiveis(piso_auto), coleta.unicas)
+    plano.registrar_rendimento(coleta.elegiveis_da_busca(piso_auto), coleta.unicas)
     # Amostra curta: a próxima fase, com TODOS os termos até ali. Fica a
     # coleta que rendeu mais elegíveis; falha técnica numa fase extra não
-    # apaga o que a anterior trouxe.
-    while not coleta.erro and coleta.elegiveis(piso_auto) < perfil.minimo_referencias:
-        proximos = plano.proxima_fase()
+    # apaga o que a anterior trouxe. A amostra que alcança o mínimo mas não
+    # sustenta uma cesta também amplia, só com as variantes locais (sem IA).
+    while not coleta.erro:
+        curta = coleta.elegiveis_da_busca(piso_auto) < perfil.minimo_referencias
+        if not curta and not (politica is not None
+                              and _amostra_fragil(coleta.valores_elegiveis(piso_auto),
+                                                  politica.teto)):
+            break
+        proximos = plano.proxima_fase(ia=curta)
         if proximos is None:
             break
         ampliada = busca.coletar(item, fontes, filtros=filtros_efetivos,
-                                 termos=proximos, politica=politica)
-        plano.registrar_rendimento(ampliada.elegiveis(piso_auto), ampliada.unicas)
+                                 termos=proximos, politica=politica,
+                                 gravadas=ja_gravadas)
+        plano.registrar_rendimento(ampliada.elegiveis_da_busca(piso_auto), ampliada.unicas)
         if ampliada.erro:
             break
-        if ampliada.elegiveis(piso_auto) >= coleta.elegiveis(piso_auto):
+        if ampliada.elegiveis_da_busca(piso_auto) >= coleta.elegiveis_da_busca(piso_auto):
             coleta, termos = ampliada, proximos
+    # A cotação pode ter sido arquivada ENQUANTO as fontes respondiam: nada
+    # do que veio é gravado (contrato FL06). O item, que já estava buscando,
+    # sai por ERRO com o motivo; referência, preço, cesta e trilha da busca
+    # ficam como estavam.
+    try:
+        _exigir_editavel(repo.obter_pesquisa(cotacao_id))
+    except CotacaoImutavel:
+        repo.mover_item(item_id, EstadoItem.ERRO, EstadoItem.BUSCANDO,
+                        erro="cotação arquivada ou aplicada durante a busca; nada gravado")
+        raise
     resultado = ResultadoPesquisa(
         item_id=item_id, modo=modo, diagnostico="", brutas=coleta.brutas,
-        unicas=coleta.unicas,
+        unicas=coleta.unicas, reaproveitadas=len(coleta.reaproveitadas),
         elegiveis=coleta.elegiveis(estatistica.PISO_COMPARABILIDADE),
         desfechos=dict(coleta.desfechos), ocorrencias=list(coleta.ocorrencias),
+        tempos_s=dict(coleta.tempos_s), coleta_s=round(coleta.duracao_s, 3),
+        fontes_adiadas=sorted(coleta.adiadas),
         termos=list(termos), politica=politica.versao if politica else "",
         expansao=plano.para_registro(), equivalencias=coleta.por_equivalencia(),
         assinatura=assinatura_de_dados(item, fontes, politica.versao if politica else ""))
@@ -1030,9 +1241,10 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         else:
             novas.append((referencia, comparabilidade))
     barreira = None
+    escolha = None
+    de_pessoa_na_cesta: list[dict] = []
     if modo == "automatico" and novas:
         teto = None
-        de_pessoa_na_cesta: list[dict] = []
         if politica is not None:
             # o teto é da CESTA do item: as escolhidas por PESSOA contam
             # (mesmo que já passem do teto — aí não sobra vaga), e a
@@ -1040,22 +1252,52 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             de_pessoa_na_cesta = cesta.consideradas(
                 [l for l in existentes.values() if de_pessoa(l)])
             teto = max(0, politica.teto - len(de_pessoa_na_cesta))
+        resultado.motor_selecao = "v2" if politica is not None else "legado_sem_teto"
         escolha = estatistica.selecionar_cesta(
             novas, perfil, teto=teto, saneamento=politica_triagem,
-            texto_item=str(item.get("descricao") or ""))
+            motor_v2=politica is not None, quantidade_item=item.get("quantidade"),
+            texto_item=str(item.get("descricao") or ""),
+            prova_estrita=(politica is not None and
+                           repo.flag_lida(governanca.FLAG_ATRIBUTO_PROVADO)))
+        resultado.embalagem = dict(escolha.embalagem)
         if politica is not None:
             # CV da cesta que RESULTARIA (de pessoa + novas), antes de
             # gravar: reprovada, as novas ficam candidatas para revisão
             barreira = estatistica.aplicar_barreira_cv(
                 escolha, [Decimal(str(l["valor_unitario_normalizado"]))
-                          for l in de_pessoa_na_cesta])
+                          for l in de_pessoa_na_cesta],
+                coerente=repo.flag_lida(governanca.FLAG_CESTA_COERENTE))
+            if escolha.coerencia:
+                resultado.coerencia = dict(escolha.coerencia)
             manter |= {id(r) for r in escolha.selecionadas}
             manter |= {id(r) for r in escolha.em_revisao_cv}
-            manter |= {id(r) for r in escolha.excedentes[:politica.reserva]}
+            reserva = escolha.excedentes[:politica.reserva]
+            manter |= {id(r) for r in reserva}
+            # atributo do item provado mas redação distante, e apresentação
+            # sem prova: o servidor decide. Dividem a MESMA reserva das
+            # excedentes (o teto do que se grava não cresce); o resto fica
+            # contado na trilha
+            sobra = max(0, politica.reserva - len(reserva))
+            para_revisao = escolha.atributo_confirmado + escolha.em_revisao_prova
+            manter |= {id(r) for r in para_revisao[:sobra]}
         # as retidas pela triagem são GRAVADAS, com o fundamento: é o que
-        # permite revisar e reincluir (nunca descarte silencioso)
-        manter |= {id(r) for r in escolha.retidas}
-        retidas_chaves = {(r.fonte.id, r.id_externo) for r in escolha.retidas}
+        # permite revisar e reincluir; das barradas por atributo, uma
+        # amostra (o total vai para a trilha)
+        retidas = (escolha.retidas if politica is None else
+                   estatistica.retidas_a_gravar(escolha, politica, set(existentes)))
+        manter |= {id(r) for r in retidas}
+        retidas_chaves = {(r.fonte.id, r.id_externo) for r in retidas}
+        gravadas = {id(r) for r in retidas}
+        if escolha.barradas_atributo:
+            resultado.barradas_atributo = {
+                "total": len(escolha.barradas_atributo),
+                "gravadas": len(gravadas
+                                & {id(r) for r in escolha.barradas_atributo})}
+        if escolha.retidas_conversao:
+            resultado.retidas_conversao = {
+                "total": len(escolha.retidas_conversao),
+                "gravadas": len(gravadas
+                                & {id(r) for r in escolha.retidas_conversao})}
         triagem_feita = escolha.triagem
     else:
         for referencia, _ in novas:
@@ -1124,6 +1366,17 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if politica_triagem is not None and resultado.sugestao:
         pos_jev = _triagem_com_jev(linhas, triagem_feita, resultado.sugestao,
                                    de_pessoa, politica_triagem)
+    if pos_jev and escolha is not None and politica is not None and \
+            repo.flag_lida(governanca.FLAG_CESTA_COERENTE):
+        refeita = _recompor_apos_jev(
+            escolha, linhas, resultado.sugestao, de_pessoa_na_cesta,
+            texto_item=str(item.get("descricao") or ""),
+            rigor=repo.flag_lida(governanca.FLAG_ATRIBUTO_PROVADO))
+        if refeita is not None:
+            nova_barreira, trilha = refeita
+            barreira = nova_barreira or barreira
+            resultado.coerencia = {**(resultado.coerencia or {}),
+                                   "apos_jev": trilha}
     if politica_triagem is not None:
         resultado.saneamento = {
             **(triagem_feita.para_registro() if triagem_feita is not None
@@ -1135,8 +1388,11 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         resultado.barreira_cv = barreira.para_registro()
     resultado.estimativa = cesta.recalcular_e_gravar(
         cotacao, item, repo, perfil=perfil, linhas=linhas,
-        barreira_cv=resultado.barreira_cv or None)
+        barreira_cv=resultado.barreira_cv or None,
+        avisos=_aviso_da_embalagem(resultado.embalagem, linhas))
     resultado.consideradas = len(cesta.consideradas(linhas))
+    if modo == "automatico" and repo.flag_lida(governanca.FLAG_INTELIGENCIA_ALERTA):
+        resultado.inteligencia = alertas_da_inteligencia(item, linhas)
     resultado.diagnostico = diagnostico_da_coleta(
         coleta, resultado.consideradas, perfil.minimo_referencias,
         estatistica.PISO_COMPARABILIDADE)
@@ -1145,6 +1401,39 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if sincronizar:
         sincronizar_estado(cotacao_id)
     return resultado
+
+
+VERSAO_ALERTA_INTELIGENCIA = "2026-12-31.inteligencia-alerta.1"
+
+
+def alertas_da_inteligencia(item: dict, linhas: list[dict]) -> dict:
+    """
+    Modo de OBSERVAÇÃO da camada de inteligência (#280): para cada
+    referência NA cesta, o que a fonte CONTRADIZ no item (`relevancia.veto`).
+    Só lê e devolve o diagnóstico para a trilha — não toca status, motivo,
+    cesta nem preço. Erro da camada vira contagem, nunca para a cotação.
+    """
+    from .inteligencia import relevancia
+
+    inicio = time.monotonic()
+    descricao = str(item.get("descricao") or "")
+    unidade = str(item.get("unidade") or "")
+    na_cesta = [l for l in linhas if str(l.get("status")) in cesta.NA_CESTA]
+    alertas, falhas = [], 0
+    for linha in na_cesta:
+        try:
+            motivo = relevancia.veto(descricao, str(linha.get("descricao_original") or ""),
+                                     unidade_item=unidade,
+                                     unidade_fonte=str(linha.get("unidade_original") or ""))
+        except Exception:  # noqa: BLE001 — observação não derruba a cotação
+            falhas += 1
+            continue
+        if motivo is not None:
+            alertas.append({"referencia": str(linha.get("id")),
+                            "atributo": motivo.atributo, "texto": motivo.texto[:300]})
+    return {"versao": VERSAO_ALERTA_INTELIGENCIA, "modo": "observacao",
+            "na_cesta": len(na_cesta), "alertas": alertas, "falhas": falhas,
+            "ms": round((time.monotonic() - inicio) * 1000, 1)}
 
 
 def _triagem_com_jev(linhas: list[dict], triagem, sugestao: dict, de_pessoa,
@@ -1166,10 +1455,11 @@ def _triagem_com_jev(linhas: list[dict], triagem, sugestao: dict, de_pessoa,
     for linha in linhas:
         rid = str(linha.get("id"))
         escolha = escolhas.get(rid, "")
-        # a máquina pôs na cesta, ou a triagem mandou para revisão: o Jev
-        # acrescenta evidência; decisão de pessoa não se toca
+        # a máquina pôs na cesta, deixou de reserva, ou a triagem mandou para
+        # revisão: o Jev acrescenta evidência; decisão de pessoa não se toca.
+        # A reserva apontada seguia "elegível" na tela (22/12/2026, item 9)
         if not escolha or escolha == "compatible" or de_pessoa(linha) \
-                or not (str(linha.get("status")) in cesta.NA_CESTA
+                or not (str(linha.get("status")) in (*cesta.NA_CESTA, "candidate")
                         or saneamento.em_revisao_pela_triagem(linha)):
             continue
         chave = f"{linha.get('fonte_id')}:{linha.get('id_externo')}"
@@ -1187,6 +1477,105 @@ def _triagem_com_jev(linhas: list[dict], triagem, sugestao: dict, de_pessoa,
         mudancas.append({**nova.para_registro(), "referencia": rid,
                          "escolha_jev": escolha})
     return mudancas
+
+
+MOTIVO_ENTROU_APOS_JEV = (
+    "elegível, entrou na cesta automática no lugar de preço que o Jev "
+    "mandou para revisão — a série segue abaixo do CV de 25%")
+
+
+def _aviso_da_embalagem(embalagem: dict, linhas: list[dict]) -> list[str]:
+    if not embalagem.get("adotado") or not cesta.consideradas(linhas):
+        return []
+    return ["o item não diz quantas unidades vêm na embalagem; a cesta usa só "
+            f"embalagens com {embalagem['adotado']} — confirme o conteúdo na "
+            "descrição do item"]
+
+
+def _aprovadas_na_analise(sugestao: dict) -> set[str]:
+    """Ids que podem ENTRAR na cesta depois do Jev: a regra determinística
+    deu comparável, ou o próprio Jev respondeu `compatible`. Não analisada
+    (teto de consultas, IA fora) não é aprovada: a cesta fica menor."""
+    from .seletor import COMPARAVEL
+
+    return {str(a.get("referencia_id")) for a in (sugestao.get("analises") or [])
+            if str(a.get("escolha") or "") == "compatible"
+            or (not a.get("escolha") and a.get("decisao") == COMPARAVEL)}
+
+
+def _recompor_apos_jev(escolha, linhas: list[dict], sugestao: dict,
+                       de_pessoa_na_cesta: list[dict], *,
+                       texto_item: str = "", rigor: bool = False):
+    """
+    Cesta coerente DEPOIS do Jev (flag `precos_cesta_coerente`). O Jev
+    analisa o que foi gravado e pode mandar para revisão preço que a cesta
+    escolheu (TESTE de 22/12, item 9: 5 → 3). Aqui a cesta é refeita na
+    MESMA ordem técnica, só com o que segue nela e as reservas GRAVADAS que
+    a análise aprovou (`_aprovadas_na_analise`) e que passam DE NOVO pela
+    barreira por atributo, tentando voltar ao tamanho que tinha. Nada é apagado:
+    sai = candidata com motivo; entra = selecionada com motivo. Devolve
+    None quando o Jev não tirou nada da cesta; (barreira, trilha) quando
+    refez; (None, trilha) quando tentou e não achou — fica o que o Jev
+    deixou, como antes da flag.
+    """
+    def chave(r):
+        return (str(r.fonte.id), str(r.id_externo))
+
+    por_chave = {(str(l.get("fonte_id")), str(l.get("id_externo"))): l
+                 for l in linhas}
+    aprovadas = _aprovadas_na_analise(sugestao)
+
+    def provada(r) -> bool:
+        from . import atributos
+
+        return not texto_item or atributos.conflito_da_referencia(
+            texto_item, r, rigor=rigor) is None
+    ficaram, tiradas = [], 0
+    for r in escolha.selecionadas:
+        linha = por_chave.get(chave(r))
+        if linha is not None and str(linha.get("status")) in cesta.NA_CESTA:
+            ficaram.append(r)
+        else:
+            tiradas += 1
+    if not tiradas:
+        return None
+    candidatas = [r for r in escolha.excedentes
+                  if (l := por_chave.get(chave(r))) is not None
+                  and str(l.get("status")) == "candidate"]
+    reservas = [r for r in candidatas
+                if str(por_chave[chave(r)].get("id")) in aprovadas and provada(r)]
+    refeita = estatistica.Cesta(selecionadas=list(ficaram),
+                                excedentes=list(reservas),
+                                sinalizar=dict(escolha.sinalizar))
+    preservados = [Decimal(str(l["valor_unitario_normalizado"]))
+                   for l in de_pessoa_na_cesta]
+    achou = estatistica.recompor_coerente(
+        refeita, preservados, alvo=len(escolha.selecionadas))
+    trilha = {**refeita.coerencia, "tiradas_pelo_jev": tiradas,
+              "reservas": len(reservas),
+              "reservas_sem_prova": len(candidatas) - len(reservas)}
+    if not achou:
+        return None, trilha      # fica o que o Jev deixou, como antes
+    novas_na_cesta = {chave(r) for r in refeita.selecionadas}
+    for r in ficaram:
+        if chave(r) not in novas_na_cesta:
+            linha = por_chave[chave(r)]
+            repo.reclassificar_referencia(
+                str(linha["id"]), "candidate",
+                estatistica.MOTIVO_FORA_PELA_COERENCIA)
+            linha["status"] = "candidate"
+            linha["motivos"] = [*(linha.get("motivos") or []),
+                                estatistica.MOTIVO_FORA_PELA_COERENCIA]
+    for r in refeita.selecionadas:
+        linha = por_chave[chave(r)]
+        if str(linha.get("status")) == "candidate":
+            repo.reclassificar_referencia(str(linha["id"]), "selected",
+                                          MOTIVO_ENTROU_APOS_JEV)
+            linha["status"] = "selected"
+            linha["motivos"] = [*(linha.get("motivos") or []),
+                                MOTIVO_ENTROU_APOS_JEV]
+    barreira = estatistica.avaliar_barreira_cv(preservados, refeita.valores)
+    return barreira, trilha
 
 
 def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
@@ -1211,19 +1600,36 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                  "brutas": resultado.brutas, "unicas": resultado.unicas,
                  "elegiveis": resultado.elegiveis, "novas": resultado.novas,
                  "preservadas": resultado.preservadas,
+                 "reaproveitadas": resultado.reaproveitadas,
                  "consideradas": resultado.consideradas,
                  "politica": resultado.politica,
                  "nao_gravadas": resultado.nao_gravadas,
                  "rebaixadas": resultado.rebaixadas,
+                 **({"barradas_atributo": resultado.barradas_atributo}
+                    if resultado.barradas_atributo else {}),
+                 **({"retidas_conversao": resultado.retidas_conversao}
+                    if resultado.retidas_conversao else {}),
+                 **({"embalagem": resultado.embalagem}
+                    if resultado.embalagem else {}),
+                 **({"coerencia": resultado.coerencia}
+                    if resultado.coerencia else {}),
                  **({"saneamento": resultado.saneamento}
                     if resultado.saneamento else {}),
                  **({"barreira_cv": resultado.barreira_cv}
                     if resultado.barreira_cv else {}),
+                 **({"motor_selecao": resultado.motor_selecao}
+                    if resultado.motor_selecao else {}),
+                 **({"inteligencia": resultado.inteligencia}
+                    if resultado.inteligencia else {}),
                  "diagnostico": resultado.diagnostico,
                  "desfecho": resultado.desfecho,
                  "motivos_extras": resultado.motivos_extras,
                  "assinatura": resultado.assinatura,
                  "duracao_s": round(resultado.duracao_s, 3),
+                 **({"tempos_s": resultado.tempos_s, "coleta_s": resultado.coleta_s}
+                    if resultado.tempos_s else {}),
+                 **({"fontes_adiadas": resultado.fontes_adiadas}
+                    if resultado.fontes_adiadas else {}),
                  "em": datetime.now(timezone.utc).isoformat(
                      timespec="seconds")})
 
@@ -1310,7 +1716,7 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
             return reavaliar_pendencia(item, por_item.get(str(item["id"])), assinatura_de_dados(
                 item, fontes_da_assinatura, politica.versao if politica else ""))
 
-        return [i for i in itens if ainda_pede(i)], cotacao
+        return _com_ultima_busca([i for i in itens if ainda_pede(i)], por_item), cotacao
 
     entram: set[str] = set()
     a_conferir: list[tuple[dict, dict | None]] = []
@@ -1328,8 +1734,69 @@ def _preparar_lote(cotacao_id: str, modo: str, item_ids, opcoes: dict, *,
             # o índice do PNCP ganhou referência pertinente depois da última
             # busca: o pendente volta, uma vez por atualização (13/11/2026)
             a_conferir.append((item, ultima))
-    entram |= _novidades_em_paralelo(a_conferir, fontes_da_assinatura)
-    return [i for i in itens if str(i["id"]) in entram], cotacao
+    reabertos = _novidades_em_paralelo(a_conferir, fontes_da_assinatura)
+    entram |= reabertos
+    _registrar_sonda(cotacao_id, a_conferir, reabertos)
+    return _com_ultima_busca([i for i in itens if str(i["id"]) in entram], por_item), cotacao
+
+
+def _registrar_sonda(cotacao_id: str, conferidos: list[tuple[dict, dict | None]],
+                     reabertos: set[str]) -> None:
+    """
+    A resposta da sonda de novidade vai para a trilha: UM evento
+    `busca_registrada` por rodada, com o resumo de cada item conferido
+    (novidade, cobertura, motivos, consultas e se reabriu). Sem isto, o
+    `não` da sonda não deixava rastro: o item simplesmente não voltava, e só
+    o log do banco provava que a consulta existiu (produção, 18/12/2026).
+
+    Um evento por rodada, não por item: leitores da trilha olham as N linhas
+    mais recentes (ciência, teto de custo do Jev), e 350 linhas de sonda
+    empurrariam para fora o que eles procuram. A chave de idempotência é a
+    própria resposta: a mesma resposta, desde a mesma última busca, não se
+    repete; resposta nova, sim. Falha de gravação nunca derruba a rodada.
+    """
+    import hashlib
+    import json
+
+    if not conferidos:
+        return
+    itens, versao = [], ""
+    for item, ultima in conferidos:
+        registro = item.get("_sonda") or {}
+        versao = versao or str(registro.get("versao") or "")
+        grupos = registro.get("grupos") or []
+        itens.append({
+            "item_id": str(item["id"]),
+            "desde": str((ultima or {}).get("criado_em") or ""),
+            "novidade": registro.get("novidade"),
+            "completo": bool(registro.get("completo")),
+            "motivos": [str(m) for m in (registro.get("motivos") or [])][:5],
+            "chamadas": sum(int(g.get("chamadas") or 0) for g in grupos),
+            "vistas": sum(int(g.get("vistas") or 0) for g in grupos),
+            "reabre": str(item["id"]) in reabertos,
+        })
+    itens.sort(key=lambda i: i["item_id"])
+    assinatura = hashlib.sha256(json.dumps(
+        [(i["item_id"], i["desde"], i["novidade"], i["reabre"]) for i in itens],
+        sort_keys=True).encode("utf-8")).hexdigest()[:24]
+    reabriu = sum(1 for i in itens if i["reabre"])
+    try:
+        repo.registrar_evento(
+            cotacao_id, "busca_registrada", automatico=True,
+            descricao=(f"sonda de novidade do índice do PNCP: {len(itens)} "
+                       f"item(ns) conferido(s), {reabriu} reaberto(s)"),
+            payload={"sonda": {"versao": versao, "itens": itens}},
+            idempotency_key=f"sonda:{cotacao_id}:{assinatura}")
+    except Exception:  # noqa: BLE001 — a trilha descreve a rodada; não a derruba
+        pass
+
+
+def _com_ultima_busca(itens: list[dict], por_item: dict) -> list[dict]:
+    """Cada item leva o instante da sua última busca (só para o lote saber
+    desde quando somar o que entrou no índice; não é gravado)."""
+    for item in itens:
+        item["_ultima_busca_em"] = (por_item.get(str(item["id"])) or {}).get("criado_em")
+    return itens
 
 
 def recorte_do_lote(cotacao_id: str, *, modo: str, item_ids=None,
@@ -1396,12 +1863,23 @@ def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
     for item in escolhidos:
         ja_tentados.add(str(item["id"]))
 
+    from .pncp_indice import NOVOS_DESDE
+
+    # a flag é lida uma vez por passo; só a automática soma o que entrou
+    novos = modo == "automatico" and repo.busca_dos_novos_ligada()
+
     def um_item(item: dict) -> ResultadoPesquisa:
+        desde = novos_desde({"criado_em": item.get("_ultima_busca_em")}) if novos else None
+        marca = NOVOS_DESDE.set(desde)
         try:
             # estado da cotação sincronizado UMA vez por passo, não por item
             return pesquisar_item(ctx, cotacao_id, str(item["id"]),
                                   modo=modo, sincronizar=False,
                                   cotacao=cotacao, **opcoes)
+        except CotacaoImutavel:
+            # arquivada ou aplicada no meio do lote: o lote PARA, e nada vai
+            # para a trilha da cotação que já não aceita escrita (FL06)
+            raise
         except (ErroCotacao, db.ErroBanco, estados.TransicaoInvalida) as exc:
             falha = ResultadoPesquisa(
                 item_id=str(item["id"]), modo=modo,
@@ -1420,6 +1898,8 @@ def pesquisar_em_lote(ctx: Contexto, cotacao_id: str, *, modo: str,
             except Exception:  # noqa: BLE001 — o retorno ainda leva a falha
                 pass
             return falha
+        finally:
+            NOVOS_DESDE.reset(marca)
 
     resultados = _itens_em_paralelo(um_item, escolhidos, paralelo)
     if resultados:
@@ -1697,6 +2177,16 @@ def _impedimento_de_inclusao(linha: dict, item: dict | None = None) -> str:
         if conflito:
             return (f"esta referência é de outro objeto ({conflito}) e não "
                     "pode compor a cesta deste item")
+        # pacote 2.0: o VETO técnico (requisito, polaridade, conteúdo) vale
+        # igual no automático e no manual; "similar" segue para decisão
+        # humana, que é justamente o que o clique registra
+        classe = equivalencia.classificar(
+            str(item.get("descricao") or ""), str(linha.get("descricao_original") or ""),
+            unidade_item=str(item.get("unidade") or ""),
+            unidade_fonte=str(linha.get("unidade_original") or ""))
+        if classe is not None and classe.classe == equivalencia.INCOMPATIVEL:
+            return ("esta referência contradiz o pedido ("
+                    + "; ".join(classe.divergem[:2]) + ") e não pode compor a cesta")
     if cesta._decimal(linha.get("valor_unitario_normalizado")) is None:
         return ("esta referência não tem preço na unidade do item (unidade "
                 "não comprovada) e não pode compor a cesta")

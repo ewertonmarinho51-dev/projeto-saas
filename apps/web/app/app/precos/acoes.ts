@@ -1,5 +1,7 @@
 "use server";
 
+import { createHash } from "node:crypto";
+
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
@@ -121,24 +123,30 @@ export async function emitirRelatorio(_: EstadoDaEmissao, form: FormData): Promi
   const assinatura = String(form.get("assinatura") ?? "");
   // Uma chave por renderização e por relatório: o mesmo botão clicado duas
   // vezes devolve o mesmo job; outro relatório da mesma tela é outro job.
-  const chave = `${String(form.get("chave") ?? "")}-${tipo}-${formato}`;
+  // Anexar proposta muda o arquivo: entra na chave, senão o segundo pedido
+  // devolveria o relatório sem ela.
+  const propostas = formato === "pdf" || formato === "zip" ? form.getAll("proposta").map(String).sort() : [];
+  const anexos = propostas.length > 0 ? `-${createHash("sha256").update(propostas.join()).digest("hex").slice(0, 12)}` : "";
+  const chave = `${String(form.get("chave") ?? "")}-${tipo}-${formato}${anexos}`;
   if (
+    propostas.length > 10 ||
+    !propostas.every((p) => UUID.test(p)) ||
     !UUID.test(pesquisa) ||
     !/^[a-z_]{3,30}$/.test(tipo) ||
     !/^(pdf|docx|xlsx|zip)$/.test(formato) ||
     !/^[A-Za-z0-9._:-]{8,128}$/.test(chave) ||
     (assinatura !== "" && !/^[0-9a-f]{64}$/.test(assinatura))
   ) {
-    return { erro: "Requisição inválida." };
+    return { erro: propostas.length > 10 ? "Escolha até 10 propostas para anexar." : "Requisição inválida." };
   }
   let jobId: string;
   try {
     if (assinatura) {
-      await chamarApi(`/precos/pesquisas/${pesquisa}/ciencia`, { metodo: "POST", corpo: { assinatura } });
+      await chamarApi(`/precos/pesquisas/${pesquisa}/ciencia`, { metodo: "POST", corpo: { assinatura }, tempoMs: 60_000 });
     }
     const { dados } = await chamarApi<{ id: string }>(`/precos/pesquisas/${pesquisa}/relatorios`, {
       metodo: "POST",
-      corpo: { tipo, formato },
+      corpo: { tipo, formato, ...(propostas.length > 0 ? { propostas } : {}) },
       cabecalhos: { "Idempotency-Key": chave },
     });
     jobId = dados.id;
@@ -290,6 +298,8 @@ export async function importarPlanilha(_: EstadoDaImportacao, form: FormData): P
     return { erro: null, plano: dados };
   } catch (e) {
     if (e instanceof ErroDaApi) {
+      // Arquivo recusado (macro, vínculo externo, tamanho): o motivo é do domínio.
+      if (e.status === 422 && e.codigo === "VALIDATION_ERROR" && e.mensagem) return { erro: e.mensagem, plano: null };
       const porCodigo: Record<string, string> = {
         PLANO_DESATUALIZADO: "A cotação mudou desde a conferência. Confira o plano de novo.",
         UNSUPPORTED_MEDIA_TYPE: "O arquivo não é uma planilha XLSX legível.",

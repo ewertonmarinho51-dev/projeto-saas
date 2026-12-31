@@ -1368,7 +1368,12 @@ def registrar_geracao_bd(registro: dict) -> None:
         try:
             _cliente().table("geracoes").insert(tentativa).execute()
             return
-        except Exception:  # noqa: BLE001 — próximo degrau
+        except Exception as exc:  # noqa: BLE001 — próximo degrau
+            # Recusa de PERMISSÃO não é coluna faltando: repetir com menos
+            # colunas só triplica a recusa (1.399 em 24 h, 27/12/2026).
+            if str(getattr(exc, "code", "") or "") == "42501":
+                _log.warning("registro de geracao recusado pelo banco (42501)")
+                return
             continue
 
 

@@ -135,7 +135,8 @@ def _fontes_da_configuracao(fontes_coleta: str):
         from src.precos import repositorio
         from src.precos.pncp_indice import PNCPIndice
 
-        return [PNCPIndice(repositorio.buscar_indice_pncp)]
+        return [PNCPIndice(repositorio.buscar_indice_pncp,
+                           repositorio.buscar_indice_pncp_novos)]
     return None
 
 

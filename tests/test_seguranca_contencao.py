@@ -1556,7 +1556,11 @@ TABELAS_PRIVADAS = tabelas_do_inventario()
 # aplicadas em 25/11/2026 (registros 20261125021111, …021219, …021304 e
 # …022112): o catálogo passou de 58 para 66 tabelas em `public`, todas com
 # RLS; este inventário sobe de 55 para 63.
-TABELAS_EM_PRODUCAO = 63
+# Mais `precos_pncp_recusas` da 0060 (recusa rastreável do importador),
+# aplicada em 03/12/2026: este inventário sobe de 63 para 64.
+# Mais `precos_cabecalhos_pncp` da 0061 (bruto normalizado), aplicada em
+# 03/12/2026: este inventário sobe de 64 para 65.
+TABELAS_EM_PRODUCAO = 65
 
 # As quatro da 0021. Continuam nomeadas — não pela contagem, que já as
 # inclui, mas porque são as únicas cuja implantação esta suíte
@@ -1609,6 +1613,15 @@ TABELAS_WORDCRAFT_NAO_IMPLANTADAS = frozenset({
     "documentos_editor_emissoes",
 })
 
+# As quatro da 0068 e a da 20261229030000 (cotação externa): escritas e ensaiadas,
+# NÃO aplicadas em produção — fora da contagem até a aplicação ser medida.
+# Matriz de RLS nos arquivos das próprias migrações.
+TABELAS_DA_COTACAO_EXTERNA_NAO_IMPLANTADAS = frozenset({
+    "cotacao_convites", "cotacao_convite_itens",
+    "cotacao_respostas", "cotacao_resposta_itens",
+    "cotacao_conferencias",
+})
+
 # As três da 0042 (índice do PNCP), aplicada em produção em 11/11/2026 —
 # já contam em TABELAS_EM_PRODUCAO. Ficam nomeadas porque a matriz de RLS
 # delas mora no arquivo da própria 0042 — dado público, sem tenant:
@@ -1619,6 +1632,9 @@ TABELAS_DO_INDICE_PNCP = frozenset({
     "precos_pncp_resultados",
     # 0043: a fila de termos da busca nacional — só da credencial de servidor
     "precos_pncp_termos",
+    # 0061: o cabeçalho da contratação, uma vez só; `authenticated` só lê
+    # (a busca recompõe o bruto); matriz no arquivo da 0061
+    "precos_cabecalhos_pncp",
 })
 
 # As duas da 0044 (índice do BPS), aplicada em produção em 12/11/2026 — já
@@ -1637,6 +1653,9 @@ TABELAS_DO_INDICE_BPS = frozenset({
 # servidor.
 TABELAS_DA_FILA_PNCP = frozenset({
     "precos_pncp_tarefas", "precos_pncp_controle",
+    # 0060 (03/12/2026): a recusa rastreável; matriz no arquivo da 0060, só
+    # da credencial de servidor, como as duas da 0045
+    "precos_pncp_recusas",
 })
 
 # As duas da 0046 (referência de custos SINAPI), aplicada em produção em
@@ -1690,7 +1709,8 @@ def test_o_inventario_cobre_todas_as_tabelas():
     implantada fora da conta que a cobre; para mais, dando por
     implantado o que ainda não foi.
     """
-    nao_implantadas = TABELAS_WORDCRAFT_NAO_IMPLANTADAS
+    nao_implantadas = (TABELAS_WORDCRAFT_NAO_IMPLANTADAS
+                       | TABELAS_DA_COTACAO_EXTERNA_NAO_IMPLANTADAS)
     assert nao_implantadas <= set(TABELAS_PRIVADAS)
     assert TABELAS_DA_API <= set(TABELAS_PRIVADAS)
     assert len(set(TABELAS_PRIVADAS) - nao_implantadas) == TABELAS_EM_PRODUCAO, \
@@ -2082,7 +2102,15 @@ def test_toda_tabela_privada_tem_matriz_de_rls_escrita():
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
                   / "0049_precos_sicro_referencia.sql").read_text(encoding="utf-8")
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
-                  / "0050_precos_cmed_teto.sql").read_text(encoding="utf-8"))
+                  / "0050_precos_cmed_teto.sql").read_text(encoding="utf-8")
+               + (Path(__file__).resolve().parent.parent / "supabase/migrations"
+                  / "0060_precos_pncp_escala_e_recusas.sql").read_text(encoding="utf-8")
+               + (Path(__file__).resolve().parent.parent / "supabase/migrations"
+                  / "0061_precos_pncp_bruto_normalizado.sql").read_text(encoding="utf-8")
+               + (Path(__file__).resolve().parent.parent / "supabase/migrations"
+                  / "0068_cotacao_externa.sql").read_text(encoding="utf-8")
+               + (Path(__file__).resolve().parent.parent / "supabase/migrations"
+                  / "20261229030000_cotacao_externa_proposta_assinada.sql").read_text(encoding="utf-8"))
     faltando = [t for t in TABELAS_PRIVADAS if t not in coberto]
     assert not faltando, f"sem matriz de RLS escrita: {faltando}"
 
@@ -2092,6 +2120,7 @@ def test_toda_tabela_privada_tem_matriz_de_rls_escrita():
     proprias = (TABELAS_DA_PESQUISA_DE_PRECOS | TABELAS_DA_MULTI_PREFEITURA
                 | TABELAS_DO_CACHE_DE_GERACAO | TABELAS_DAS_COTACOES
                 | TABELAS_WORDCRAFT_NAO_IMPLANTADAS | TABELAS_DA_API
+                | TABELAS_DA_COTACAO_EXTERNA_NAO_IMPLANTADAS
                 | TABELAS_DO_INDICE_PNCP
                 | TABELAS_DO_INDICE_BPS
                 | TABELAS_DA_FILA_PNCP
@@ -2467,7 +2496,10 @@ def test_catalogo_nao_tem_sequence_aberta(catalogo):
 
 @requer_ensaio
 def test_catalogo_nao_tem_funcao_executavel_por_anon(catalogo):
-    assert [a for a in catalogo if a.get("tipo") == "funcao_executavel"] == []
+    # Só as duas do convite de cotação externa (0068), pelo nome: segredo de
+    # 256 bits, uso único e flag. Qualquer outra continua proibida.
+    abertas = [a for a in catalogo if a.get("tipo") == "funcao_executavel"]
+    assert {a["objeto"] for a in abertas} <= {"cotacao_externa_abrir", "cotacao_externa_responder"}, abertas
 
 
 @requer_ensaio

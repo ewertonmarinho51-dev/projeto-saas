@@ -1,0 +1,6865 @@
+{
+"lote": "Caso 210 — desenvolvimento (pares)",
+"data_corte": "2026-12-22",
+"perfil": "lei_14133",
+"versoes": {
+"barreira_cv": "2026-11-26.cv-abaixo-de-25",
+"equivalencia": "2026-11-29.equivalencia.5"
+},
+"medido_em": "2026-12-23T00:13:27+00:00",
+"itens": 105,
+"processados": 105,
+"prontos": 9,
+"taxa": 0.086,
+"desfechos": {
+"pronto_para_revisao": 15,
+"revisar_similaridade": 26,
+"amostra_insuficiente": 24,
+"consulta_parcial": 15,
+"sem_referencia_compativel": 12,
+"revisar_cv": 7,
+"definir_embalagem": 2,
+"revisar_atipico": 4
+},
+"primeira_proposta_s": 0.9,
+"paralelo": 1,
+"flags": [
+"cotacao_automatica_teto",
+"precos_atributo_provado",
+"precos_cesta_coerente",
+"precos_saneamento_pre_cesta"
+],
+"falhas_de_fonte": {
+"compras_gov_itens": 0,
+"pncp": 61
+},
+"itens_com_falha": 50,
+"tempos": {
+"coleta_s": 24.0,
+"selecao_s": 7.8,
+"coerencia_cv_s": 0.1,
+"total_s": 48.2
+},
+"http_429": 0,
+"duracao_s": 49.7,
+"chamadas_rede": {
+"compras_gov_itens": 0,
+"pncp": 0
+},
+"recorte": {
+"da_rede": 0,
+"do_recorte": 324
+},
+"por_item": [
+{
+"numero": 1,
+"descricao": "ALMOFADA PARA CARIMBO 12 x 9cm ESPECIFICAÇÃO: almofada para carimbo manual, estojo resistente, feltro ou espuma de alta absorção, tamanho aproximado mínimo de 12 x 9 cm, cor conforme nec essidade do setor.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": false,
+"preco": "4.51",
+"na_cesta": 5,
+"elegiveis": 27,
+"brutas": 100,
+"cv": "8,31%",
+"segundos": 0.5,
+"unicas": 99,
+"tecnicamente_validas": 14,
+"descartadas": {
+"produto diferente": 35,
+"abaixo do piso de semelhança": 26,
+"atributo não provado": 16,
+"preço atípico ou inválido": 7,
+"unidade sem conversão": 1
+},
+"selecao_s": 0.094,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.328,
+"total_s": 0.44,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ALMOFADA CARIMBO (PDM 22); ALMOFADA DE ESQUIFE (PDM 2347)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1601010500009202600008",
+"descricao": "Almofada Carimbo material caixa: plástico, material almofada: esponja absorvente revestida de tecido, tamanho: nº 3, cor: vermelha, tipo: entintada Almofada nº 3 (aproximadamente 8 cm x 12 cm), entintada na cor vermelho. Estojo em plástico ABS resistente, fechamento hermético. Almofada em feltro de ",
+"unidade": "UN",
+"valor": "4.32",
+"link": "16010105000092026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9813850591281202600236",
+"descricao": "ALMOFADA CARIMBO, MATERIAL CAIXA PLÁSTICO, MATERIAL ALMOFADA ESPONJAABSORVENTE REVESTIDA DE TECIDO, TAMANHO Nº 3, COR AZUL, TIPO ENTINTADA,COMPRIMENTO 12 CM, LARGURA 8 CM",
+"unidade": "UN",
+"valor": "4.88",
+"link": "98138505912812026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9813850591281202600237",
+"descricao": "ALMOFADA CARIMBO, MATERIAL CAIXA PLÁSTICO, MATERIAL ALMOFADA ESPONJAABSORVENTE REVESTIDA DE TECIDO, TAMANHO Nº 3, COR PRETA, TIPO ENTINTADA,COMPRIMENTO 12 CM, LARGURA 8 CM",
+"unidade": "UN",
+"valor": "4.87",
+"link": "98138505912812026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1603150500077202600002",
+"descricao": "Almofada Carimbo material caixa: plástico, material almofada: esponja absorvente revestida de tecido, tamanho: nº 3, cor: azul, tipo: entintada, comprimento: 12, largura: 8 Almofada carimbo, material caixa: plástico, material almofada: esponja absorvente revestida de tecido, tamanho: nº 3, cor: azul",
+"unidade": "UN",
+"valor": "4.5",
+"link": "16031505000772026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1603150500077202600003",
+"descricao": "Almofada Carimbo material caixa: plástico, material almofada: esponja absorvente revestida de tecido, tamanho: nº 3, cor: preta, tipo: entintada, comprimento: 12, largura: 8 Almofada carimbo, material caixa: plástico, material almofada: esponja absorvente revestida de tecido, tamanho: nº 3, cor: pre",
+"unidade": "UN",
+"valor": "4.0",
+"link": "16031505000772026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 2,
+"descricao": "APONTADOR COM DEPÓSITO ESPECIFICAÇÃO: Corpo plástico resistente e lâmina em aço temperado.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "0.77",
+"na_cesta": 5,
+"elegiveis": 44,
+"brutas": 114,
+"cv": "24,80%",
+"segundos": 0.5,
+"unicas": 114,
+"tecnicamente_validas": 30,
+"descartadas": {
+"atributo não provado": 36,
+"produto diferente": 20,
+"unidade sem conversão": 10,
+"abaixo do piso de semelhança": 10,
+"preço atípico ou inválido": 8
+},
+"selecao_s": 0.14,
+"coerencia_cv_s": 0.11,
+"coleta_s": 0.188,
+"total_s": 0.47,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 14,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — APONTADOR LÁPIS (PDM 46); APONTADOR MICROCOMPUTADOR (PDM 206)"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1603150500077202600007",
+"descricao": "Apontador Lápis material: metal e plástico, tipo: escolar, tamanho: médio, quantidade furos: 1, características adicionais: com depósito, lâmina aço inoxidável Apontador lápis, material: metal e plástico, tipo: escolar, características adicionais: com depósito",
+"unidade": "UN",
+"valor": "0.6",
+"link": "16031505000772026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9283000500014202600008",
+"descricao": "Apontador Lápis material: plástico, tipo: mesa, cor: vermelha, tamanho: grande APONTADOR PLÁSTICO COM DEPÓSITO JUMBO TRIANGULAR MEDINDO 46X15X26 MM, COMPOSIÇÃO DE RESINA TERMOPLASTICA, LÂMINA DE AÇO TEMPERADO, CERTIFICADA PELO INMETRO, SELO FUNDAÇÃO ABRINQ E CERTIFICAÇÃO QUE COMPROVE A AUSÊNCIA DE M",
+"unidade": "UN",
+"valor": "0.96",
+"link": "92830005000142026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1601010500009202600010",
+"descricao": "Apontador Lápis material: acrílico, tipo: escolar, cor: variada, tamanho: médio Apontador escolar, 01 furo, lâmina em aço temperado de alta resistência fixada por parafuso. Corpo em termoplástico rígido com depósito coletor translúcido e fechamento por pressão. Orifício guia com encaixe preciso para",
+"unidade": "UN",
+"valor": "0.55",
+"link": "16010105000092026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "0803220600009202600005",
+"descricao": "Apontador Lápis características adicionais: com depósito, lâmina aço inoxidável, material: metal e plástico, quantidade furos: 1, tamanho: médio, tipo: escolar",
+"unidade": "UN",
+"valor": "0.95",
+"link": "8032206000092026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9269170500026202600005",
+"descricao": "Apontador Lápis material: plástico, tipo: mesa, tamanho: conforme modelo do orgão, quantidade furos: 1, características adicionais: com depósito, lâmina aço inoxidável",
+"unidade": "UN",
+"valor": "0.8",
+"link": "92691705000262026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 3,
+"descricao": "BARBANTE CRU - 8 FIOS. ESPECIFICAÇÃO: Barbante cru, confeccionado em fibras 100% algodão recicla do ou misto de algodão e poliéster de alta qualidade, torcido em 8 fios. Rolo com 1kg.",
+"unidade": "ROLO",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 215,
+"cv": null,
+"segundos": 1.5,
+"unicas": 215,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 98,
+"unidade sem conversão": 60,
+"produto diferente": 56,
+"similar sem prova": 1
+},
+"selecao_s": 0.093,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.625,
+"total_s": 1.5,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — BARBANTE ALGODÃO (PDM 80); BARBANTE (PDM 3324)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 4,
+"descricao": "BASTÃO DE COLA QUENTE FINA ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 8,
+"brutas": 117,
+"cv": "27,70%",
+"segundos": 0.1,
+"unicas": 117,
+"tecnicamente_validas": 2,
+"descartadas": {
+"produto diferente": 109,
+"atributo não provado": 4,
+"CV": 2,
+"unidade sem conversão": 1,
+"abaixo do piso de semelhança": 1
+},
+"selecao_s": 0.016,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.109,
+"total_s": 0.12,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 102,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — BASTÃO (PDM 15153); BASTÃO ANTITUMULTO (PDM 1425)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 5,
+"descricao": "BATERIA ALCALINA 9V ESPECIFICAÇÃO: tensão nominal padrão, embalagem individual.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "14.55",
+"na_cesta": 4,
+"elegiveis": 5,
+"brutas": 107,
+"cv": "20,40%",
+"segundos": 0.5,
+"unicas": 107,
+"tecnicamente_validas": 5,
+"descartadas": {
+"atributo não provado": 99,
+"unidade sem conversão": 2,
+"produto diferente": 1
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.203,
+"total_s": 0.48,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [
+"revisar_similaridade"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — BATERIA - COMPUTADOR (PDM 3463); BATERIA - FLASH (PDM 3464)"
+],
+"cesta": [
+{
+"fonte": "pncp",
+"id": "04972014000128-1-000003/2026#7508694#1",
+"descricao": "BATERIA ALCALINA 9v x 1,5v - Acondicionada em embalagem apropriada, prazo de validade: mínima de 12 (doze) meses.",
+"unidade": "Und",
+"valor": "12.0",
+"link": "04972014000128-1-000003/2026"
+},
+{
+"fonte": "pncp",
+"id": "03238862000145-1-000073/2026#3#1",
+"descricao": "BATERIA ALCALINA 9V DEVE ATENDER AS ESPECIFICAÇÕES MÍNIMAS A SEGUIR: • BATERIA ALCALINA 9V; • DE ZINCO-CARBONO; • TENSÃO 9V; • IGUAL MN-1604; • MARCA REFERÊNCIA: RAYOVAC, PANASONIC, DURACELL.",
+"unidade": "UNIDADE",
+"valor": "18.08",
+"link": "03238862000145-1-000073/2026"
+},
+{
+"fonte": "pncp",
+"id": "12671814000137-1-000055/2026#5#1",
+"descricao": "BATERIA de 9V para equipamentos eletrônicos- Tipo : Alcalina- Fabricada com Grafite Super Condutivo- Bateria de 9V- Pode ser armazenada por até 7 anos sem perder a carga",
+"unidade": "Un",
+"valor": "15.92",
+"link": "12671814000137-1-000055/2026"
+},
+{
+"fonte": "pncp",
+"id": "04283040000149-1-000033/2026#11#1",
+"descricao": "BATERIA,ALCALINA, 9V DE TENSÃO NOMINAL, ALTA DURAÇÃO, EM CARTELA COM 1 UNIDADE,DATA DE VALIDADE MÍNIMA DE 3 ANOS, A PARTIR DA DATA DE ENTREGA DO MATERIAL.",
+"unidade": "UND",
+"valor": "12.189",
+"link": "04283040000149-1-000033/2026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 6,
+"descricao": "BLOCO AUTOADESIVO 38X50 ESPECIFICAÇÃO: Bloco de notas autoadesivas reposicionáveis, tamanho a proximado de 38 x 50 mm, mínimo de 100 folhas por bloco.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 130,
+"cv": null,
+"segundos": 0.5,
+"unicas": 130,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 130
+},
+"selecao_s": 0.094,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.266,
+"total_s": 0.44,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 30,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 130,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — BLOCO (PDM 3593); BLOCO (PDM 3604); BLOCO NOTA FISCAL (PDM 14579); BLOCO NOTA PRODUÇÃO (PDM 15050)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 7,
+"descricao": "BOBINA TÉRMICA 80X40 ESPECIFICAÇÃO: Papel térmico de boa legibilidade e compatível com impressoras tér micas utilizadas pela Administração.",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 210,
+"cv": null,
+"segundos": 0.8,
+"unicas": 210,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 166,
+"atributo não provado": 21,
+"abaixo do piso de semelhança": 19,
+"unidade sem conversão": 4
+},
+"selecao_s": 0.125,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.313,
+"total_s": 0.76,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 210,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — BOBINA AUTO-REFRATOR (PDM 16551); BOBINA BLOQUEIO (PDM 3635); BOBINA PAPEL IMPRESSORA (PDM 14858); BOBINA P",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 8,
+"descricao": "BORRACHA PONTEIRA. ESPECIFICAÇÃO: Cor branca. produzida em borracha sintética ou natural, a tóxica. livre de PVC tóxico e substâncias nocivas. compatível com lápis padrão nº 2.",
+"unidade": "UNIDADE",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 65,
+"cv": null,
+"segundos": 0.2,
+"unicas": 65,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 50,
+"atributo não provado": 15
+},
+"selecao_s": 0.032,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.14,
+"total_s": 0.24,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 65,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — BORRACHA AMORTECEDOR (PDM 15581); BORRACHA CANALETA (PDM 15591); BORRACHA IN NATURA (PDM 3813); BORRACHA IN",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 9,
+"descricao": "CADERNO BROCHURA 96FLS - CAPA DURA GRANDE ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "revisar_cv",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 20,
+"brutas": 115,
+"cv": "101,51%",
+"segundos": 0.3,
+"unicas": 115,
+"tecnicamente_validas": 3,
+"descartadas": {
+"produto diferente": 97,
+"atributo não provado": 10,
+"embalagem": 5,
+"preço atípico ou inválido": 2,
+"CV": 1
+},
+"selecao_s": 0.063,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.203,
+"total_s": 0.27,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [
+"revisar_similaridade"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CADERNO (PDM 196); CADERNO DIGITAL/DIGITALIZADOR (PDM 2083)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 10,
+"descricao": "CADERNO CAPA DURA C/ ARAME 96FLS ESPECIFICAÇÃO: C/ 1 MATÉRIA; FORMATO: 203X280MM.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "6.10",
+"na_cesta": 3,
+"elegiveis": 19,
+"brutas": 116,
+"cv": "0,90%",
+"segundos": 0.3,
+"unicas": 116,
+"tecnicamente_validas": 3,
+"descartadas": {
+"produto diferente": 79,
+"atributo não provado": 32,
+"embalagem": 2
+},
+"selecao_s": 0.062,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.219,
+"total_s": 0.3,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [
+"revisar_similaridade"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CADERNO (PDM 196); CADERNO DIGITAL/DIGITALIZADOR (PDM 2083)"
+],
+"cesta": [
+{
+"fonte": "pncp",
+"id": "98671597000109-1-000363/2026#70#1",
+"descricao": "CADERNO UNIVERSITÁRIO, CAPA DURA E ESPIRAL, 96 FOLHAS, FORMATO 200MM X 275MM",
+"unidade": "un",
+"valor": "6.15",
+"link": "98671597000109-1-000363/2026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9888410500148202600201",
+"descricao": "Caderno material: celulose vegetal, material capa: capa dura, comprimento: 280, largura: 210, quantidade folhas: 96 CADERNO UNIVERSITARIO, COM 96 FOLHAS, COM ESPIRAL, COM CAPA DURA – COTA ME/EPP",
+"unidade": "UN",
+"valor": "6.1",
+"link": "98884105001482026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9888410500148202600006",
+"descricao": "Caderno material: celulose vegetal, material capa: capa dura, comprimento: 280, largura: 210, quantidade folhas: 96 CADERNO UNIVERSITARIO, COM 96 FOLHAS, COM ESPIRAL, COM CAPA DURA",
+"unidade": "UN",
+"valor": "6.04",
+"link": "98884105001482026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 11,
+"descricao": "CAIXA ORGANIZADORA CRISTAL PARA 6 PASTA SUSPENSA ECOLÓGICAS. ESPECIFICAÇÃO: Material polipropileno, dimensões 425 x 145 x 270 mm.",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 3,
+"brutas": 202,
+"cv": null,
+"segundos": 0.5,
+"unicas": 201,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 129,
+"produto diferente": 72
+},
+"selecao_s": 0.14,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.344,
+"total_s": 0.5,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 2,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CAIXA (PDM 4162); CAIXA ACÚSTICA (PDM 4111)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 12,
+"descricao": "CANETA ESFEROGRAFICA ESPECIFICAÇÃO: corpo em resina termoplástica, ponta metálica com esfera de tungst ênio, escrita fina ou média, tinta de secagem rápida, cores azul, preta e vermel ha.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "1.23",
+"na_cesta": 5,
+"elegiveis": 67,
+"brutas": 128,
+"cv": "20,43%",
+"segundos": 0.6,
+"unicas": 128,
+"tecnicamente_validas": 32,
+"descartadas": {
+"unidade sem conversão": 36,
+"produto diferente": 26,
+"preço atípico ou inválido": 18,
+"atributo não provado": 14,
+"abaixo do piso de semelhança": 2
+},
+"selecao_s": 0.094,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.437,
+"total_s": 0.58,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 113,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CANETA ESFEROGRÁFICA (PDM 99); CANETA PONTA POROSA (PDM 1590)"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1587170590005202600125",
+"descricao": "CANETA ESFEROGRÁFICA, MATERIAL PLÁSTICO, QUANTIDADE CARGAS 1 UN, MATERIALPONTA METAL, COR TINTA AZUL, CARACTERÍSTICAS ADICIONAIS IMPRESSÃO EMSILKSCREEN DA LOGOMARCA DA EMPRESA.",
+"unidade": "UN",
+"valor": "1.2",
+"link": "15871705900052026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9871510500023202600006",
+"descricao": "Caneta Esferográfica características adicionais: conforme modelo, cor tinta: azul, material: plástico resistente, material ponta: touch, tipo escrita: média",
+"unidade": "UN",
+"valor": "1.51",
+"link": "98715105000232026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1530630500112202600002",
+"descricao": "Caneta Esferográfica material: plástico, material ponta: esfera de tungstênio, tipo escrita: grossa, cor tinta: azul",
+"unidade": "UN",
+"valor": "1.1",
+"link": "15306305001122026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1530630500112202600003",
+"descricao": "Caneta Esferográfica características adicionais: atóxica, corpo cilíndrico, cor tinta: preta, material: plástico reciclado, material ponta: esfera de tungstênio, tipo escrita: grossa",
+"unidade": "UN",
+"valor": "1.45",
+"link": "15306305001122026"
+},
+{
+"fonte": "pncp",
+"id": "19875046000182-1-000185/2026#13#1",
+"descricao": "CANETA ESFEROGRAFICA TINTA AZUL CANETA ESFEROGRÁFICA TINTA AZUL,CORPO EM RESINA TERMOPLÁSTICA, FORMATO DO CORPO SEXTAVADO, MODELO SIMPLES DESCARTÁVEL, CORPO TRANSLÚCIDO COM FURO PARA RESPIRO NO CENTRO, PONTA EM LATÃO, COM ESFERA DE TUNGSTÊNIO, ESPESSURA DE 1,0 MM, MÉDIA DE RENDIMENTO MÍNIMO DE ESCRI",
+"unidade": "UN",
+"valor": "0.9",
+"link": "19875046000182-1-000185/2026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 13,
+"descricao": "CAPA PARA ENCADERNAÇÃO. ESPECIFICAÇÃO: transparente, formato A4, em PVC ou material equivalente, espessura compatível.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 71,
+"brutas": 208,
+"cv": "40,47%",
+"segundos": 0.5,
+"unicas": 207,
+"tecnicamente_validas": 2,
+"descartadas": {
+"atributo não provado": 74,
+"produto diferente": 60,
+"unidade sem conversão": 43,
+"preço atípico ou inválido": 24,
+"similar sem prova": 6
+},
+"selecao_s": 0.125,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.375,
+"total_s": 0.53,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 8,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CAPA ENCADERNAÇÃO (PDM 4439); CAPA (PDM 88)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 14,
+"descricao": "CLIPE N° 2/0 ESPECIFICAÇÃO: Em arame de aço galvanizado ou niquelado, caixa padrão de mercado.",
+"unidade": "CAIXA",
+"desfecho": "definir_embalagem",
+"pronto": false,
+"preco": "3.69",
+"na_cesta": 3,
+"elegiveis": 13,
+"brutas": 105,
+"cv": "18,16%",
+"segundos": 0.2,
+"unicas": 105,
+"tecnicamente_validas": 6,
+"descartadas": {
+"produto diferente": 81,
+"embalagem": 7,
+"atributo não provado": 5,
+"unidade sem conversão": 4,
+"abaixo do piso de semelhança": 2
+},
+"selecao_s": 0.016,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.141,
+"total_s": 0.19,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 105,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {
+"adotado": "100 un",
+"com_o_adotado": 6,
+"outro_conteudo": 3,
+"nao_informado": 4
+},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CLIPE (PDM 11); CLIPE BATERIA (PDM 18994)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1801750500013202600004",
+"descricao": "Clipe tratamento superficial: galvanizado, aplicação: fixar papéis e similares, tamanho: 2/0, material: arame de aço, formato: trançado Conforme TR",
+"unidade": "CX",
+"valor": "4.45",
+"link": "18017505000132026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9813850591281202600134",
+"descricao": "CLIPE, TRATAMENTO SUPERFICIAL NIQUELADO, TAMANHO 2/0, MATERIAL METAL, FORMATOPARALELO",
+"unidade": "CX",
+"valor": "3.41",
+"link": "98138505912812026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1602180500018202600134",
+"descricao": "Clipe tratamento superficial: niquelado, aplicação: fixar papéis e similares, tamanho: 2/0, material: aço carbono, formato: trançado Qualquer divergência entre a descrição do item no sistema e a apresentada no termo de referência, prevalece aquela constante neste último.",
+"unidade": "CX",
+"valor": "3.2",
+"link": "16021805000182026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 15,
+"descricao": "CLIPE N° 4/0 ESPECIFICAÇÃO: em arame de aço galvanizado ou niquelado, caixa padrão de mercado",
+"unidade": "CAIXA",
+"desfecho": "definir_embalagem",
+"pronto": false,
+"preco": "2.21",
+"na_cesta": 3,
+"elegiveis": 12,
+"brutas": 105,
+"cv": "14,71%",
+"segundos": 0.1,
+"unicas": 105,
+"tecnicamente_validas": 5,
+"descartadas": {
+"produto diferente": 80,
+"embalagem": 7,
+"atributo não provado": 5,
+"unidade sem conversão": 4,
+"abaixo do piso de semelhança": 4
+},
+"selecao_s": 0.016,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.109,
+"total_s": 0.14,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 105,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {
+"adotado": "50 un",
+"com_o_adotado": 5,
+"outro_conteudo": 6,
+"nao_informado": 1
+},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CLIPE (PDM 11); CLIPE BATERIA (PDM 18994)",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "9255090500019202600002",
+"descricao": "Clipe aplicação: material de expediente, formato: paralelo, material: arame de aço, tamanho: 4/0, tratamento superficial: galvanizado",
+"unidade": "CX",
+"valor": "1.84",
+"link": "92550905000192026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1603150500077202600039",
+"descricao": "Clipe tratamento superficial: niquelado, tamanho: 4/0, material: metal, formato: paralelo Clipe, tratamento superficial: niquelado, tamanho:4/0, material: metal, formato: paralelo",
+"unidade": "CX",
+"valor": "2.34",
+"link": "16031505000772026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1559120500017202600013",
+"descricao": "Clipe tratamento superficial: galvanizado, tamanho: 4/0, material: metal, formato: trançado Conforme TR",
+"unidade": "CX",
+"valor": "2.45",
+"link": "15591205000172026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 16,
+"descricao": "CLIPE N° 8/0 ESPECIFICAÇÃO: Em arame de aço galvanizado ou niquelado, caixa padrão de mercado.",
+"unidade": "CAIXA",
+"desfecho": "revisar_cv",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 11,
+"brutas": 105,
+"cv": "40,37%",
+"segundos": 0.2,
+"unicas": 105,
+"tecnicamente_validas": 3,
+"descartadas": {
+"produto diferente": 84,
+"embalagem": 8,
+"atributo não provado": 5,
+"unidade sem conversão": 4,
+"CV": 2,
+"abaixo do piso de semelhança": 1,
+"preço atípico ou inválido": 1
+},
+"selecao_s": 0.016,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.125,
+"total_s": 0.17,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 105,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {
+"adotado": "100 un",
+"com_o_adotado": 3,
+"outro_conteudo": 6,
+"nao_informado": 2
+},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CLIPE (PDM 11); CLIPE BATERIA (PDM 18994)",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 17,
+"descricao": "COLA BRANCA (KG) ESPECIFICAÇÃO:",
+"unidade": "QUILOGRAMA",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 107,
+"cv": null,
+"segundos": 0.3,
+"unicas": 107,
+"tecnicamente_validas": 0,
+"descartadas": {
+"unidade sem conversão": 39,
+"produto diferente": 37,
+"atributo não provado": 31
+},
+"selecao_s": 0.047,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.125,
+"total_s": 0.3,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — COLA (PDM 13894); COLA PARA REPARO DE PNEU (PDM 5321)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 18,
+"descricao": "COLA COLORIDA CX C/ 06 UNIDADES ESPECIFICAÇÃO: 23G CADA",
+"unidade": "CAIXA",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 106,
+"cv": null,
+"segundos": 0.3,
+"unicas": 106,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 78,
+"embalagem": 24,
+"unidade sem conversão": 2,
+"similar sem prova": 1,
+"atributo não provado": 1
+},
+"selecao_s": 0.062,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.109,
+"total_s": 0.34,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 6,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — COLA (PDM 13894); COLA PARA REPARO DE PNEU (PDM 5321)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 19,
+"descricao": "COLA P/ E.V.A 90 GR. ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 2,
+"brutas": 103,
+"cv": null,
+"segundos": 0.3,
+"unicas": 103,
+"tecnicamente_validas": 1,
+"descartadas": {
+"produto diferente": 82,
+"atributo não provado": 18,
+"unidade sem conversão": 2,
+"CV": 1
+},
+"selecao_s": 0.062,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.125,
+"total_s": 0.34,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 3,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 3,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — COLA (PDM 13894); COLA PARA REPARO DE PNEU (PDM 5321)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 20,
+"descricao": "COLCHETE BAILARINA N° 10 ESPECIFICAÇÃO: Em chapa metálica latonada, caixa com 72 unidades.",
+"unidade": "CAIXA",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 25,
+"brutas": 216,
+"cv": null,
+"segundos": 0.4,
+"unicas": 216,
+"tecnicamente_validas": 1,
+"descartadas": {
+"produto diferente": 159,
+"atributo não provado": 39,
+"embalagem": 17,
+"CV": 1
+},
+"selecao_s": 0.109,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.235,
+"total_s": 0.39,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — COLCHETE (PDM 1540); COLCHETE FIXAÇÃO (PDM 33)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 21,
+"descricao": "COLCHETE BAILARINA N° 6 ESPECIFICAÇÃO: Em chapa metálica latonada, caixa com 72 unidades.",
+"unidade": "CAIXA",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 16,
+"brutas": 200,
+"cv": null,
+"segundos": 0.3,
+"unicas": 200,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 173,
+"atributo não provado": 19,
+"embalagem": 8
+},
+"selecao_s": 0.094,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.234,
+"total_s": 0.34,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — COLCHETE (PDM 1540); COLCHETE FIXAÇÃO (PDM 33)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 22,
+"descricao": "CORDÃO PARA CRACHA ESPECIFICAÇÃO: ROLO COM 100MT",
+"unidade": "ROLO",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 0,
+"cv": null,
+"segundos": 0.0,
+"unicas": 0,
+"tecnicamente_validas": 0,
+"descartadas": {},
+"selecao_s": 0,
+"coerencia_cv_s": 0,
+"coleta_s": 0.0,
+"total_s": 0.02,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 3,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CORDAO PARA MICROONDA (PDM 5867); CORDAO PARA TELEFONE (PDM 5868)",
+"nenhuma compra registrada para esse tipo de material na janela consultada",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 23,
+"descricao": "CORRETIVO LÍQUIDO 18ML. ESPECIFICAÇÃO: à base d?água, secagem rápida e boa cobertura, frasco com aproximadamente 18 ml.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_atipico",
+"pronto": false,
+"preco": "1.70",
+"na_cesta": 5,
+"elegiveis": 16,
+"brutas": 200,
+"cv": "23,22%",
+"segundos": 0.6,
+"unicas": 199,
+"tecnicamente_validas": 10,
+"descartadas": {
+"atributo não provado": 100,
+"unidade sem conversão": 39,
+"similar sem prova": 39,
+"preço atípico ou inválido": 8,
+"produto diferente": 3
+},
+"selecao_s": 0.14,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.407,
+"total_s": 0.61,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial",
+"revisar_similaridade"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — CORRETIVO LÍQUIDO (PDM 18); CORRETIVO FITA (PDM 15014)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "9254740500049202600008",
+"descricao": "Corretivo Líquido características adicionais: atóxico, lavável, inodoro, material: base d'água - secagem rápida Corretivo líquido a base d água 18 ml",
+"unidade": "UN",
+"valor": "2.3",
+"link": "92547405000492026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9875630500041202600035",
+"descricao": "Corretivo Líquido Corretivo Líquido, Material:Base D'Água - Secagem Rápida, Apresentação:Frasco, Aplicação:Papel Comum, Volume:18 ML, Características Adicionais:Com Diluente CORRETIVO LÍQUIDO, Material à base de água, pigmentos brancos e resina sintética, apresentação frasco, aplicação papel comum, ",
+"unidade": "UN",
+"valor": "1.69",
+"link": "98756305000412026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9267640500246202600004",
+"descricao": "Corretivo Líquido Corretivo Líquido, Material:Base D'Água - Secagem Rápida, Apresentação:Frasco, Aplicação:Papel Comum, Volume:18 ML, Características Adicionais:Com Diluente Material de Expediente Conforme Termo de Referência",
+"unidade": "UN",
+"valor": "1.6",
+"link": "92676405002462026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9875030500024202600011",
+"descricao": "Corretivo Líquido aplicação: papel comum, características adicionais: formato caneta com ponta metálica, material: base d'água - secagem rápida Corretivo líquido. Blister com 18ml a base de água, não tóxico, secagem rápida, sem cheiro e lavável. Não resseca. Com validade mínima de 12 meses a partir ",
+"unidade": "UN",
+"valor": "1.69",
+"link": "98750305000242026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9313190500006202600030",
+"descricao": "Corretivo Líquido aplicação: papel comum, características adicionais: formato caneta com ponta metálica, material: base d'água - secagem rápida Corretivo líquido, atóxico, para correção de qualquer tipo de escrita, à base de água, inodoro, frasco com 18 ml, validade mínima de 8 (oito) meses a partir",
+"unidade": "UN",
+"valor": "1.2",
+"link": "93131905000062026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 24,
+"descricao": "ENVELOPE AMARELO 260MMX360MM ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 200,
+"cv": null,
+"segundos": 0.9,
+"unicas": 200,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 184,
+"atributo não provado": 14,
+"unidade sem conversão": 1,
+"abaixo do piso de semelhança": 1
+},
+"selecao_s": 0.156,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.359,
+"total_s": 0.89,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ENVELOPE (PDM 19705); ENVELOPE PARA CONVITE (PDM 6588)",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 25,
+"descricao": "ENVELOPE BRANCO 260MMX360MM ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 90,
+"brutas": 203,
+"cv": null,
+"segundos": 0.4,
+"unicas": 203,
+"tecnicamente_validas": 1,
+"descartadas": {
+"produto diferente": 185,
+"atributo não provado": 16,
+"unidade sem conversão": 1,
+"CV": 1
+},
+"selecao_s": 0.109,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.282,
+"total_s": 0.41,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 3,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ENVELOPE (PDM 19705); ENVELOPE PARA CONVITE (PDM 6588)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 26,
+"descricao": "ENVELOPE OURO 162MMX229MM ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 207,
+"cv": null,
+"segundos": 0.5,
+"unicas": 207,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 189,
+"atributo não provado": 18
+},
+"selecao_s": 0.093,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.172,
+"total_s": 0.45,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ENVELOPE (PDM 19705); ENVELOPE PARA CONVITE (PDM 6588)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 27,
+"descricao": "ENVELOPE SACO BRANCO 260X360 ESPECIFICAÇÃO: gramatura compatível com acondicionamento de documentos A4 sem dobras.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 2,
+"brutas": 207,
+"cv": null,
+"segundos": 0.9,
+"unicas": 207,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 186,
+"atributo não provado": 18,
+"unidade sem conversão": 3
+},
+"selecao_s": 0.11,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.36,
+"total_s": 0.91,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ENVELOPE (PDM 19705); ENVELOPE PARA CONVITE (PDM 6588)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 28,
+"descricao": "ESPIRAL PARA ENCADERNAÇÃO 12MM ESPECIFICAÇÃO: plástico, pacote padrão de mercado.",
+"unidade": "PACOTE",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 211,
+"cv": null,
+"segundos": 0.8,
+"unicas": 211,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 156,
+"atributo não provado": 36,
+"abaixo do piso de semelhança": 11,
+"unidade sem conversão": 8
+},
+"selecao_s": 0.141,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.297,
+"total_s": 0.75,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 11,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 11,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ESPIRAL ENCADERNAÇÃO (PDM 29); ESPIRAL NEUROVASCULAR (PDM 14804)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 29,
+"descricao": "ESPIRAL PARA ENCADERNAÇÃO 20MM ESPECIFICAÇÃO: plástico, pacote padrão de mercado.",
+"unidade": "PACOTE",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 212,
+"cv": null,
+"segundos": 0.8,
+"unicas": 212,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 158,
+"atributo não provado": 41,
+"abaixo do piso de semelhança": 7,
+"unidade sem conversão": 6
+},
+"selecao_s": 0.141,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.265,
+"total_s": 0.73,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 12,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 12,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ESPIRAL ENCADERNAÇÃO (PDM 29); ESPIRAL NEUROVASCULAR (PDM 14804)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 30,
+"descricao": "ESPIRAL PARA ENCADERNAÇÃO 33MM ESPECIFICAÇÃO: plástico, pacote padrão de mercado.",
+"unidade": "PACOTE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 2,
+"brutas": 216,
+"cv": null,
+"segundos": 0.7,
+"unicas": 216,
+"tecnicamente_validas": 1,
+"descartadas": {
+"atributo não provado": 76,
+"produto diferente": 70,
+"abaixo do piso de semelhança": 48,
+"unidade sem conversão": 20,
+"embalagem": 1,
+"CV": 1
+},
+"selecao_s": 0.125,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.297,
+"total_s": 0.7,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {
+"adotado": "25 un",
+"com_o_adotado": 1,
+"outro_conteudo": 0,
+"nao_informado": 1
+},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ESPIRAL ENCADERNAÇÃO (PDM 29); ESPIRAL NEUROVASCULAR (PDM 14804)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 31,
+"descricao": "ESPIRAL PARA ENCADERNAÇÃO 9MM ESPECIFICAÇÃO: plástico, pacote padrão de mercado.",
+"unidade": "PACOTE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 211,
+"cv": null,
+"segundos": 0.6,
+"unicas": 211,
+"tecnicamente_validas": 1,
+"descartadas": {
+"produto diferente": 154,
+"atributo não provado": 40,
+"abaixo do piso de semelhança": 14,
+"unidade sem conversão": 2,
+"CV": 1
+},
+"selecao_s": 0.125,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.219,
+"total_s": 0.64,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 11,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 11,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {
+"adotado": "100 un",
+"com_o_adotado": 1,
+"outro_conteudo": 0,
+"nao_informado": 0
+},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ESPIRAL ENCADERNAÇÃO (PDM 29); ESPIRAL NEUROVASCULAR (PDM 14804)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 32,
+"descricao": "ESTILETE LARGO 18MM. ESPECIFICAÇÃO: Retrátil, corpo resistente, trava de segurança e compatível com lâ mina de 18 mm.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "1.06",
+"na_cesta": 5,
+"elegiveis": 71,
+"brutas": 188,
+"cv": "20,89%",
+"segundos": 0.5,
+"unicas": 188,
+"tecnicamente_validas": 55,
+"descartadas": {
+"produto diferente": 62,
+"abaixo do piso de semelhança": 42,
+"preço atípico ou inválido": 14,
+"atributo não provado": 13,
+"unidade sem conversão": 2
+},
+"selecao_s": 0.141,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.25,
+"total_s": 0.47,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 183,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 5,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ESTILETE (PDM 1499); ESTILETE DESENHO (PDM 7134)"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1604310500094202600070",
+"descricao": "Estilete tipo: lâmina retrátil, espessura: 18, material corpo: emborrachado, características adicionais: com trava de segurança",
+"unidade": "UN",
+"valor": "1.0",
+"link": "16043105000942026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "0802650600015202600006",
+"descricao": "Estilete tipo: lâmina retrátil, espessura: 18, material corpo: emborrachado, características adicionais: com trava de segurança",
+"unidade": "UN",
+"valor": "1.25",
+"link": "8026506000152026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1600780500058202600056",
+"descricao": "Estilete tipo: lâmina retrátil, espessura: 18, material corpo: plástico, comprimento: 100, características adicionais: trava segurança, trilho metálico para lâmina",
+"unidade": "UN",
+"valor": "1.09",
+"link": "16007805000582026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1604180500031202600064",
+"descricao": "Estilete Estilete, Tipo:Lâmina Retrátil, Espessura:18 MM, Material Corpo:Plástico, Comprimento:100 MM, Características Adicionais:Trava Segurança, Trilho Metálico Para Lâmina",
+"unidade": "UN",
+"valor": "1.24",
+"link": "16041805000312026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1559120500017202600051",
+"descricao": "Estilete Estilete, Tipo:Lâmina Retrátil, Espessura:18 MM, Material Corpo:Emborrachado, Características Adicionais:Com Trava De Segurança Conforme TR",
+"unidade": "UN",
+"valor": "0.71",
+"link": "15591205000172026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 33,
+"descricao": "ETIQUETAS ADESIVAS PARA CONVITES FORMATO REDONDO. ESPECIFICAÇÃO: Medida 13mm, pacote com 420 unidades.",
+"unidade": "PACOTE",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 208,
+"cv": null,
+"segundos": 0.8,
+"unicas": 208,
+"tecnicamente_validas": 0,
+"descartadas": {
+"embalagem": 172,
+"atributo não provado": 36
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.329,
+"total_s": 0.8,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 8,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 8,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ETIQUETA ADESIVA (PDM 21); ETIQUETA AUTO-ADESIVA (PDM 13856)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 34,
+"descricao": "EVA COM GLITER CORES VARIADAS ESPECIFICAÇÃO: tamanho 41cm x 50cm cores, branca, prateado, dourado, vermelho, verde, etc",
+"unidade": "FOLHA",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 1,
+"cv": null,
+"segundos": 0.0,
+"unicas": 1,
+"tecnicamente_validas": 0,
+"descartadas": {
+"abaixo do piso de semelhança": 1
+},
+"selecao_s": 0.0,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.0,
+"total_s": 0.02,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"nem a descrição nem o termo da busca corresponderam a um grupo do catálogo oficial (o primeiro termo deve nomear o material, ex.: \"CANETA esferográfica…\", \"ANAL"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 35,
+"descricao": "EXTRATOR DE GRAMPO PIRANHA ESPECIFICAÇÃO: corpo resistente, acabamento regular e boa ergonomia.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_cv",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 68,
+"brutas": 201,
+"cv": "79,04%",
+"segundos": 0.4,
+"unicas": 200,
+"tecnicamente_validas": 4,
+"descartadas": {
+"produto diferente": 100,
+"atributo não provado": 89,
+"abaixo do piso de semelhança": 7,
+"CV": 3,
+"preço atípico ou inválido": 1
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.25,
+"total_s": 0.39,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 186,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — EXTRATOR GRAMPO (PDM 18066); EXTRATOR (PDM 8992)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 36,
+"descricao": "FITA ADESIVA 12X40. ESPECIFICAÇÃO: transparente, em filme plástico resistente e adesivo uniforme.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 177,
+"cv": null,
+"segundos": 0.7,
+"unicas": 177,
+"tecnicamente_validas": 1,
+"descartadas": {
+"produto diferente": 100,
+"atributo não provado": 65,
+"unidade sem conversão": 8,
+"similar sem prova": 3,
+"CV": 1
+},
+"selecao_s": 0.093,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.313,
+"total_s": 0.69,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 161,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 161,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA ADESIVA (PDM 18071); FITA PLÁSTICA (PDM 1345)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 37,
+"descricao": "FITA ADESIVA 45X50. ESPECIFICAÇÃO: Transparente, em filme plástico resistente e adesivo uniforme.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 161,
+"cv": null,
+"segundos": 0.6,
+"unicas": 161,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 97,
+"atributo não provado": 62,
+"similar sem prova": 2
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.266,
+"total_s": 0.62,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 161,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 161,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA ADESIVA (PDM 18071); FITA ADESIVA - SILICONE (PDM 7550); FITA PLÁSTICA (PDM 1345)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 38,
+"descricao": "FITA ADESIVA, TRANSPARENTE, DIMENSÃO 50MM X 50M ESPECIFICAÇÃO: Fita adesiva, transparente, fabricada em celulose, ade sivo em resina de borracha natural, rolo com dimensão 50 mm x 50 m. Embalagem: un idades separadas com material anti-adesivo, contendo a marca do fabricante.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 4,
+"brutas": 210,
+"cv": null,
+"segundos": 0.8,
+"unicas": 210,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 106,
+"atributo não provado": 87,
+"similar sem prova": 10,
+"unidade sem conversão": 7
+},
+"selecao_s": 0.141,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.641,
+"total_s": 0.81,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 10,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA ADESIVA EMBALAGEM (PDM 7556); FITA ADESIVA (PDM 18071)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 39,
+"descricao": "FITA CREPE 25X50 ESPECIFICAÇÃO: adesão adequada e remoção compatível com uso em escritório.",
+"unidade": "ROLO",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 203,
+"cv": null,
+"segundos": 0.8,
+"unicas": 203,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 105,
+"atributo não provado": 98
+},
+"selecao_s": 0.109,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.375,
+"total_s": 0.76,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 103,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 203,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 5,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA CREPE ADESIVA - USO HOSPITALAR (PDM 30372); FITA (PDM 7563); FITA PARA MÁQUINA DE ESCRITÓRIO (PDM 1357",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 40,
+"descricao": "FITA DE CETIM 2CM CORES VARIADAS ESPECIFICAÇÃO: peça com 10mts",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 211,
+"cv": null,
+"segundos": 0.6,
+"unicas": 211,
+"tecnicamente_validas": 1,
+"descartadas": {
+"atributo não provado": 108,
+"abaixo do piso de semelhança": 54,
+"unidade sem conversão": 28,
+"produto diferente": 20,
+"CV": 1
+},
+"selecao_s": 0.11,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.219,
+"total_s": 0.58,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 11,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA (PDM 7563); FITA (PDM 1526)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 41,
+"descricao": "FITA DUPLA FACE MASSA ADESIVA 19MM X 1.5M. ESPECIFICAÇÃO: Fita adesiva dupla face com base em massa adesiva acrílica de alta performance.",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 107,
+"cv": null,
+"segundos": 0.5,
+"unicas": 107,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 69,
+"produto diferente": 38
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.172,
+"total_s": 0.47,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA ADESIVA (PDM 18071); FITA ADESIVA - SILICONE (PDM 7550)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 42,
+"descricao": "FITA MÉTRICA - 150CM ESPECIFICAÇÃO: EM POLIESTER",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 110,
+"cv": null,
+"segundos": 0.2,
+"unicas": 110,
+"tecnicamente_validas": 1,
+"descartadas": {
+"abaixo do piso de semelhança": 102,
+"unidade sem conversão": 7,
+"CV": 1
+},
+"selecao_s": 0.047,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.078,
+"total_s": 0.23,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 10,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA METRICA DE ARTIFICE (PDM 7601); FITA MÉTRICA COSTURA (PDM 1541)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 43,
+"descricao": "FITA ZEBRADA 70MMX200M ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 200,
+"cv": null,
+"segundos": 0.6,
+"unicas": 200,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 108,
+"produto diferente": 92
+},
+"selecao_s": 0.11,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.234,
+"total_s": 0.59,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA (PDM 7563); FITA (PDM 1526)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 44,
+"descricao": "FITILHO PLÁSTICO - ROLO 1KG. ESPECIFICAÇÃO: Fitilho plástico tipo F10, produzido em polipropileno, rolo com 1kg.",
+"unidade": "ROLO",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 104,
+"cv": null,
+"segundos": 0.3,
+"unicas": 104,
+"tecnicamente_validas": 0,
+"descartadas": {
+"unidade sem conversão": 101,
+"similar sem prova": 2,
+"produto diferente": 1
+},
+"selecao_s": 0.032,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.11,
+"total_s": 0.31,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 4,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITILHO (PDM 7613)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 45,
+"descricao": "GIZ DE CERA ESTACA AZUL ESPECIFICAÇÃO: caixa com 12 unidades",
+"unidade": "CAIXA",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 27,
+"brutas": 215,
+"cv": "43,14%",
+"segundos": 0.4,
+"unicas": 215,
+"tecnicamente_validas": 2,
+"descartadas": {
+"embalagem": 124,
+"produto diferente": 47,
+"atributo não provado": 42,
+"CV": 2
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.265,
+"total_s": 0.39,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — GIZ CERA (PDM 120); GIZ (PDM 31)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 46,
+"descricao": "GRAMPEADOR DE MESA ESPECIFICAÇÃO: base antiderrapante, estrutura resistente, capacidade mínima compa tível com uso administrativo comum e compatível com grampo 26/6.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": false,
+"preco": "12.07",
+"na_cesta": 5,
+"elegiveis": 58,
+"brutas": 200,
+"cv": "23,45%",
+"segundos": 0.5,
+"unicas": 200,
+"tecnicamente_validas": 43,
+"descartadas": {
+"produto diferente": 146,
+"preço atípico ou inválido": 5,
+"atributo não provado": 3,
+"unidade sem conversão": 2,
+"abaixo do piso de semelhança": 1
+},
+"selecao_s": 0.062,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.375,
+"total_s": 0.48,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — GRAMPEADOR (PDM 27); GRAMPEADOR CIRÚRGICO (PDM 8058)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "9877890500096202600039",
+"descricao": "Grampeador material: metal, tipo: mesa, capacidade: 25, tamanho grampo: 26/6, características adicionais: base de borracha",
+"unidade": "UN",
+"valor": "11.49",
+"link": "98778905000962026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9254480590067202500017",
+"descricao": "GRAMPEADOR, MATERIAL METAL, TIPO MESA, CAPACIDADE 25 FL, TAMANHO GRAMPO 26/6,CARACTERÍSTICAS ADICIONAIS BASE DE BORRACHA",
+"unidade": "UN",
+"valor": "14.31",
+"link": "92544805900672025"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1603600500211202600027",
+"descricao": "Grampeador Grampeador, Material:Metal, Tipo:Mesa, Capacidade:25 FL, Tamanho Grampo:26/6, Características Adicionais:Base De Borracha Grampeador, material metal, tipo mesa, capacidade mínimo 25 fl, tamanho grampo 26/6, características adicionais base de borracha.",
+"unidade": "UN",
+"valor": "7.83",
+"link": "16036005002112026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "4624060500022202600043",
+"descricao": "Grampeador capacidade: 15, material: metal / borracha, tamanho grampo: 26/6, tipo: mesa",
+"unidade": "UN",
+"valor": "11.71",
+"link": "46240605000222026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9260400500180202600054",
+"descricao": "Grampeador Grampeador, Material:Metal, Tipo:Mesa, Capacidade:30 FL, Tamanho Grampo:26/6, Características Adicionais:Pintura Epóxi",
+"unidade": "UN",
+"valor": "15.0",
+"link": "92604005001802026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 47,
+"descricao": "GRAMPEADOR GRANDE CAPACIDADE ESPECIFICAÇÃO: estrutura metálica, para no mínimo 60 a 100 folhas, conforme padrã o do item, compatível com grampo específico.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": false,
+"preco": "55.12",
+"na_cesta": 3,
+"elegiveis": 3,
+"brutas": 200,
+"cv": "13,18%",
+"segundos": 0.5,
+"unicas": 200,
+"tecnicamente_validas": 3,
+"descartadas": {
+"produto diferente": 106,
+"embalagem": 88,
+"unidade sem conversão": 3
+},
+"selecao_s": 0.062,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.375,
+"total_s": 0.47,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial",
+"revisar_similaridade"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — GRAMPEADOR (PDM 27); GRAMPEADOR CIRÚRGICO (PDM 8058)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "9813850591281202600140",
+"descricao": "GRAMPEADOR, TRATAMENTO SUPERFICIAL PINTADO, MATERIAL METAL, TIPO MESA,CAPACIDADE 100 FL, TAMANHO GRAMPO 23/6, 23/8, 23/10, E 23/13",
+"unidade": "UN",
+"valor": "63.21",
+"link": "98138505912812026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1604180500031202600079",
+"descricao": "Grampeador Grampeador, Material:Metal, Tipo:Profissional, Capacidade:100 FL, Tamanho Grampo:23/6, 23/8, 23/10, E 23/13, Características Adicionais:Base Protetora Antiderrapante/Guia Ajustável Para",
+"unidade": "UN",
+"valor": "49.15",
+"link": "16041805000312026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1583440600037202600013",
+"descricao": "Grampeador Grampeador, Material:Metal, Tipo:Profissional, Capacidade:100 FL, Tamanho Grampo:23/6, 23/8, 23/10, E 23/13, Características Adicionais:Ajuste De Profundidade/Base Emborrachada",
+"unidade": "UN",
+"valor": "53.0",
+"link": "15834406000372026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 48,
+"descricao": "GRAMPEADOR TIPO ALICATE ESPECIFICAÇÃO: estrutura metálica ou metal/plástico de alta resistência, compatível com grampo 26/6.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "17.77",
+"na_cesta": 5,
+"elegiveis": 58,
+"brutas": 209,
+"cv": "20,66%",
+"segundos": 0.5,
+"unicas": 209,
+"tecnicamente_validas": 10,
+"descartadas": {
+"produto diferente": 183,
+"abaixo do piso de semelhança": 8,
+"atributo não provado": 7,
+"preço atípico ou inválido": 1
+},
+"selecao_s": 0.047,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.328,
+"total_s": 0.42,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 9,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — GRAMPEADOR (PDM 27); GRAMPEADOR CIRÚRGICO (PDM 8058)"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "9284960600026202600024",
+"descricao": "Grampeador material: metal, tipo: alicate, capacidade: 25, tamanho grampo: 26/6, características adicionais: apoio emborrachado",
+"unidade": "UN",
+"valor": "17.95",
+"link": "92849606000262026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1600850500096202600009",
+"descricao": "Grampeador material: metal, tipo: alicate, capacidade: 30, tamanho grampo: 26/6, características adicionais: apoio emborrachado",
+"unidade": "UN",
+"valor": "18.9",
+"link": "16008505000962026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9280780500001202600028",
+"descricao": "Grampeador capacidade: 25, características adicionais: apoio emborrachado, material: metal, tamanho grampo: 26/6, tipo: alicate",
+"unidade": "UN",
+"valor": "15.85",
+"link": "92807805000012026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1602180500018202600062",
+"descricao": "Grampeador material: metal, tipo: alicate, capacidade: 25, tamanho grampo: 26/6, características adicionais: apoio emborrachado Qualquer divergência entre a descrição do item no sistema e a apresentada no termo de referência, prevalece aquela constante neste último.",
+"unidade": "UN",
+"valor": "13.13",
+"link": "16021805000182026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "4501610602829202600008",
+"descricao": "Grampeador material: metal, tipo: alicate, capacidade: 30, tamanho grampo: 26/6, características adicionais: apoio emborrachado",
+"unidade": "UN",
+"valor": "23.0",
+"link": "45016106028292026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 49,
+"descricao": "GRAMPO 23/8 ESPECIFICAÇÃO: galvanizado, caixa padrão de mercado.",
+"unidade": "CAIXA",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 115,
+"cv": null,
+"segundos": 0.3,
+"unicas": 115,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 62,
+"produto diferente": 51,
+"unidade sem conversão": 1,
+"abaixo do piso de semelhança": 1
+},
+"selecao_s": 0.031,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.125,
+"total_s": 0.31,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 110,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 110,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 5,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — GRAMPO (PDM 15324); GRAMPO ANCORAGEM (PDM 18898)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 50,
+"descricao": "GRAMPO 26/6. ESPECIFICAÇÃO: galvanizado, caixa padrão de mercado, compatível com gra mpeadores comuns de escritório.",
+"unidade": "CAIXA",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 115,
+"cv": null,
+"segundos": 0.4,
+"unicas": 115,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 62,
+"produto diferente": 50,
+"abaixo do piso de semelhança": 2,
+"unidade sem conversão": 1
+},
+"selecao_s": 0.031,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.14,
+"total_s": 0.38,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 110,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 110,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 5,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — GRAMPO (PDM 15324); GRAMPO ANCORAGEM (PDM 18898)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 51,
+"descricao": "GRAMPO PARA GRAMPEADOR 24/10 CX COM 5000 ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 4,
+"brutas": 116,
+"cv": null,
+"segundos": 0.1,
+"unicas": 116,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 108,
+"atributo não provado": 8
+},
+"selecao_s": 0.016,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.094,
+"total_s": 0.14,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — GRAMPO GRAMPEADOR (PDM 28); GRAMPO PARA GRAMPEADOR TIPO EMBALAGEM (PDM 8075)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 52,
+"descricao": "LANTERNA DE MÃO PEQUENA - PILHA 3A ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 13,
+"brutas": 122,
+"cv": null,
+"segundos": 0.2,
+"unicas": 121,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 120,
+"atributo não provado": 1
+},
+"selecao_s": 0.031,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.141,
+"total_s": 0.2,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 121,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — LANTERNA CAPACETE (PDM 14724); LANTERNA DE CABEÇA/CAPACETE (PDM 14359)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 53,
+"descricao": "LIGA ELÁSTICA 100G ESPECIFICAÇÃO: de látex ou material equivalente, pacote com aproximadamente 100g.",
+"unidade": "PACOTE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 9,
+"cv": null,
+"segundos": 0.1,
+"unicas": 9,
+"tecnicamente_validas": 1,
+"descartadas": {
+"atributo não provado": 8,
+"CV": 1
+},
+"selecao_s": 0.0,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.031,
+"total_s": 0.06,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 8,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 8,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — LIGA DE DEVERDAS (PDM 8216); LIGA DE RANEY (PDM 8217)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 54,
+"descricao": "LIVRO ATA 200 FLS ESPECIFICAÇÃO: capa dura e folhas internas apropriadas para registros permanentes.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": false,
+"preco": "17.96",
+"na_cesta": 3,
+"elegiveis": 4,
+"brutas": 100,
+"cv": "9,34%",
+"segundos": 0.2,
+"unicas": 99,
+"tecnicamente_validas": 3,
+"descartadas": {
+"produto diferente": 73,
+"embalagem": 20,
+"atributo não provado": 2,
+"preço atípico ou inválido": 1
+},
+"selecao_s": 0.031,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.172,
+"total_s": 0.23,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial",
+"revisar_similaridade"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — LIVRO REGISTRO / CONTROLE - FOLHA SOLTA ( REFIL ) (PDM 8894); LIVRO ATA (PDM 200)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1603150500077202600076",
+"descricao": "Livro Ata material: papel sulfite, quantidade folhas: 200, gramatura: 75, comprimento: 297, largura: 210, características adicionais: horizontal Livro ata, material: papel sulfite, quantidade folhas:200 fl, gramatura:75 g /m2, comprimento:297 mm, largura:210 mm",
+"unidade": "UN",
+"valor": "16.99",
+"link": "16031505000772026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1569560500025202600105",
+"descricao": "Livro Ata material: papel sulfite, quantidade folhas: 200, gramatura: 75, comprimento: 297, largura: 210 LIVRO ATA DE 200 FOLHAS. LIVRO ATA DE FOLHAS NUMERADAS E PAUTADAS, EM PAPEL OFF-SET BRANCO, CAPA DURA NA COR PRETA. QUANTIDADE DE FOLHAS: 200. GRAMATURA MÍNIMA: 56G/M². DIMENSÕES: 310MM X 220MM (",
+"unidade": "UN",
+"valor": "17.0",
+"link": "15695605000252026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "4956000600021202600011",
+"descricao": "Livro Ata material: papel off-set, quantidade folhas: 200, gramatura: 75, comprimento: 320, largura: 220 LIVRO ATA, MATERIAL:PAPEL OFF-SET, QUANTIDADE FOLHAS:200 FL, GRAMATURA:75 G/M2, COMPRIMENTO:320 MM, LARGURA:220 MM",
+"unidade": "UN",
+"valor": "19.9",
+"link": "49560006000212026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 55,
+"descricao": "LIVRO PROTOCOLO 100 FLS ESPECIFICAÇÃO: Capa dura, folhas numeradas sequencialmente quando aplicável.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": false,
+"preco": "9.50",
+"na_cesta": 5,
+"elegiveis": 16,
+"brutas": 100,
+"cv": "19,81%",
+"segundos": 0.3,
+"unicas": 100,
+"tecnicamente_validas": 16,
+"descartadas": {
+"embalagem": 70,
+"produto diferente": 9,
+"unidade sem conversão": 5
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.204,
+"total_s": 0.33,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial",
+"revisar_similaridade"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — LIVRO PROTOCOLO (PDM 201); LIVRO REGISTRO / CONTROLE - FOLHA SOLTA ( REFIL ) (PDM 8894)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1603150500077202600077",
+"descricao": "Livro Protocolo material: papel off-set, quantidade folhas: 100, comprimento: 230, largura: 170, tipo capa: dura, características adicionais: com folhas pautadas e numeradas seqüencialmente, material capa: papelão, gramatura folhas: 54 Livro protocolo, material: papel off-set, quantidade folhas:100 ",
+"unidade": "UN",
+"valor": "8.99",
+"link": "16031505000772026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9813850591281202600077",
+"descricao": "LIVRO PROTOCOLO, MATERIAL PAPEL OFF-SET, QUANTIDADE FOLHAS 100 FL, COMPRIMENTO230 MM, LARGURA 170 MM, TIPO CAPA DURA, CARACTERÍSTICAS ADICIONAIS COM FOLHASPAUTADAS E NUMERADAS SEQÜENCIALMENTE, MATERIAL CAPA PAPELÃO, GRAMATURA FOLHAS54 G/M2",
+"unidade": "UN",
+"valor": "11.37",
+"link": "98138505912812026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1603420590014202500064",
+"descricao": "LIVRO PROTOCOLO, QUANTIDADE FOLHAS 100 FL, COMPRIMENTO 215 MM, LARGURA 157 MM,CARACTERÍSTICAS ADICIONAIS NUMERADAS FRENTE E VERSO, MATERIAL CAPA PAPELÃO,GRAMATURA FOLHAS 120 G/M2, MATERIAL FOLHAS PAPEL OFF-SET",
+"unidade": "UN",
+"valor": "8.75",
+"link": "16034205900142025"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9848650500109202600014",
+"descricao": "Livro Protocolo características adicionais: impressão ofsete, duas faces, cor preta, comprimento: 220, gramatura folhas: 75, largura: 155, material capa: papelão, material folhas: papel apergaminhado, quantidade folhas: 100, tipo capa: dura LIVRO PARA PROTOCOLO, VERTICAL, CAPA DURA, MINIMO DE 14 X 2",
+"unidade": "UN",
+"valor": "7.0",
+"link": "98486505001092026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1550220500057202600061",
+"descricao": "Livro Protocolo Livro Protocolo, Material:Papel Off-Set, Quantidade Folhas:100 FL, Comprimento:230 MM, Largura:170 MM, Tipo Capa:Dura, Características Adicionais:Com Folhas Pautadas E Numeradas Seqüencialmente, Material Capa:Papelão, Gramatura Folhas:54 G/M2",
+"unidade": "UN",
+"valor": "11.4",
+"link": "15502205000572026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 56,
+"descricao": "LÁPIS DE COR GRANDE CX C/ 12 UNIDADES ESPECIFICAÇÃO:",
+"unidade": "CAIXA",
+"desfecho": "revisar_atipico",
+"pronto": false,
+"preco": "4.89",
+"na_cesta": 5,
+"elegiveis": 30,
+"brutas": 200,
+"cv": "15,33%",
+"segundos": 0.3,
+"unicas": 200,
+"tecnicamente_validas": 24,
+"descartadas": {
+"embalagem": 135,
+"unidade sem conversão": 28,
+"preço atípico ou inválido": 6,
+"produto diferente": 6,
+"abaixo do piso de semelhança": 1
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.188,
+"total_s": 0.31,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — LÁPIS (PDM 18768); LÁPIS DE COR (PDM 16)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "9289960500002202600024",
+"descricao": "Lápis De Cor material: madeira, cor: diversas, características adicionais: 24 cores LÁPIS DE COR GRANDE CONDICIONADO EM EMBALAGEM DE PAPELÃO COM APROXIMADAMENTE 13 CM COM PONTA AFIADA MATERIAL EM MADEIRA. FORMA DE ENTREGA : EM CAIXA DE 12 UNIDADES.",
+"unidade": "CX",
+"valor": "4.99",
+"link": "92899605000022026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9264340500020202600036",
+"descricao": "Lápis De Cor Lápis De Cor, Material:Madeira, Cor:Diversas, Características Adicionais:Tamanho Grande Com 12 Cores Lápis de cor sextavado, caixa com 12 unidades. Em caso de divergência com o CATMAT, prevalecem as especificações do edital.",
+"unidade": "CX",
+"valor": "4.76",
+"link": "92643405000202026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1531670500107202600198",
+"descricao": "Lápis De Cor Lápis De Cor, Material:Madeira, Cor:Diversas, Características Adicionais:Tamanho Grande",
+"unidade": "CX",
+"valor": "5.0",
+"link": "15316705001072026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9881830500050202600035",
+"descricao": "Lápis De Cor características adicionais: tamanho grande com 12 cores, comprimento total: 170, cor: diversas, diâmetro carga: 2, formato: cilíndrico, material: madeira",
+"unidade": "CX",
+"valor": "5.9",
+"link": "98818305000502026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1603150500077202600072",
+"descricao": "Lápis De Cor material: madeira, cor: diversas, características adicionais: tamanho grande Lápis de cor, material: madeira, cor: diversas, características adicionais: tamanho grande",
+"unidade": "CX",
+"valor": "3.8",
+"link": "16031505000772026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 57,
+"descricao": "MARCA TEXTO PONTA CHATA (CORES DIVERSAS) A BASE DE AGUA SECAGEM RAPIDA ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 0,
+"cv": null,
+"segundos": 0.0,
+"unicas": 0,
+"tecnicamente_validas": 0,
+"descartadas": {},
+"selecao_s": 0,
+"coerencia_cv_s": 0,
+"coleta_s": 0.0,
+"total_s": 0.0,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"nem a descrição nem o termo da busca corresponderam a um grupo do catálogo oficial (o primeiro termo deve nomear o material, ex.: \"CANETA esferográfica…\", \"ANAL",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 58,
+"descricao": "MARCADOR PARA QUADRO BRANCO. ESPECIFICAÇÃO: ponta redonda ou cônica, tinta apagável a seco, baixo odor, cores variadas.",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 102,
+"cv": null,
+"segundos": 0.4,
+"unicas": 102,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 102
+},
+"selecao_s": 0.062,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.14,
+"total_s": 0.39,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 102,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 102,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 5,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — MARCADOR COMBUSTÍVEL (PDM 14060); MARCADOR DE INSTRUMENTAL (PDM 17711)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 59,
+"descricao": "MASSA DE MODELAR GRANDE C/12 ESPECIFICAÇÃO: NO MINIMO 180G.",
+"unidade": "CAIXA",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 100,
+"cv": null,
+"segundos": 0.4,
+"unicas": 100,
+"tecnicamente_validas": 0,
+"descartadas": {
+"unidade sem conversão": 98,
+"similar sem prova": 1,
+"embalagem": 1
+},
+"selecao_s": 0.062,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.141,
+"total_s": 0.39,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — MASSA MODELAR (PDM 9423); MASSA DE MODELAR PARA FUNDICAO (PDM 9417)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 60,
+"descricao": "ORGANIZADOR DE MESA ESPECIFICAÇÃO: porta-canetas, clips e lembretes, em acrílico, poliestireno ou material equivalente.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "36.93",
+"na_cesta": 3,
+"elegiveis": 19,
+"brutas": 200,
+"cv": "14,23%",
+"segundos": 0.4,
+"unicas": 198,
+"tecnicamente_validas": 5,
+"descartadas": {
+"produto diferente": 130,
+"atributo não provado": 59,
+"abaixo do piso de semelhança": 4
+},
+"selecao_s": 0.11,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.265,
+"total_s": 0.42,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — ORGANIZADOR (PDM 18472); ORGANIZADOR CABOS (PDM 14755)",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1023130500197202600008",
+"descricao": "Organizador material: poliestireno, características adicionais: triplo, 3 divisórias, largura: 25, altura: 26, profundidade: 25,5, cor: preta Organizador de mesa confeccionado em poliestireno, na cor preta, com 3 divisórias em níveis escalonados, destinado à organização de documentos, papéis e corre",
+"unidade": "UN",
+"valor": "34.0",
+"link": "10231305001972026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "4624060500022202600098",
+"descricao": "Organizador altura: 28, capacidade: 4 bandejas/2 porta-caneta/1 gaveta/2 organizadores, características adicionais: bandejas deslizantes, alça para transporte, comprimento: 40,5, cor: preta, largura: 30,50, material: aço aramado, profundidade: 40,5, tamanho: médio",
+"unidade": "UN",
+"valor": "43.0",
+"link": "46240605000222026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9837810500065202600211",
+"descricao": "Organizador altura: 28, capacidade: 4 bandejas/2 porta-caneta/1 gaveta/2 organizadores, características adicionais: bandejas deslizantes, alça para transporte, comprimento: 40,5, cor: preta, largura: 30,50, material: aço aramado, profundidade: 40,5, tamanho: médio",
+"unidade": "UN",
+"valor": "33.8",
+"link": "98378105000652026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 61,
+"descricao": "PAPEL 40 KG ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 0,
+"cv": null,
+"segundos": 0.0,
+"unicas": 0,
+"tecnicamente_validas": 0,
+"descartadas": {},
+"selecao_s": 0,
+"coerencia_cv_s": 0,
+"coleta_s": 0.0,
+"total_s": 0.02,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL R (PDM 19786); PAPEL ABRASIVO (PDM 10355)",
+"nenhuma compra registrada para esse tipo de material na janela consultada",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 62,
+"descricao": "PAPEL CARBONO A4 CX C/100 ESPECIFICAÇÃO:",
+"unidade": "CAIXA",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 4,
+"brutas": 107,
+"cv": null,
+"segundos": 0.2,
+"unicas": 107,
+"tecnicamente_validas": 1,
+"descartadas": {
+"atributo não provado": 95,
+"produto diferente": 7,
+"unidade sem conversão": 2,
+"embalagem": 2,
+"preço atípico ou inválido": 1
+},
+"selecao_s": 0.063,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.125,
+"total_s": 0.22,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL CARBONO (PDM 26); PAPEL R (PDM 19786)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 63,
+"descricao": "PAPEL CARTOLINA CORES VARIADAS ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": false,
+"preco": "0.95",
+"na_cesta": 5,
+"elegiveis": 62,
+"brutas": 100,
+"cv": "20,89%",
+"segundos": 0.3,
+"unicas": 100,
+"tecnicamente_validas": 33,
+"descartadas": {
+"unidade sem conversão": 36,
+"preço atípico ou inválido": 27,
+"abaixo do piso de semelhança": 2,
+"produto diferente": 1,
+"atributo não provado": 1
+},
+"selecao_s": 0.047,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.093,
+"total_s": 0.27,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL CARTOLINA (PDM 75); PAPEL R (PDM 19786)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "9875030500022202600066",
+"descricao": "Papel Cartolina Papel Cartolina, Material:Celulose, Gramatura:150 G/M2, Cor:Natural, Comprimento:660 MM, Largura:500 MM Papel Cartolina, tamanho mínimo 50 x 66 cm, 140g/m² (de várias cores que serão definidas por ocasião no pedido).",
+"unidade": "UN",
+"valor": "0.75",
+"link": "98750305000222026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1542150600113202600070",
+"descricao": "Papel Cartolina material: celulose vegetal, gramatura: 140, cor: várias cores, comprimento: 50, largura: 60, características adicionais: pacote c/ 100 folhas",
+"unidade": "UN",
+"valor": "0.89",
+"link": "15421506001132026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1602180500018202600026",
+"descricao": "Papel Cartolina material: celulose vegetal, gramatura: 150, cor: rosa, comprimento: 660, largura: 480, tipo: comum Qualquer divergência entre a descrição do item no sistema e a apresentada no termo de referência, prevalece aquela constante neste último.",
+"unidade": "UN",
+"valor": "0.8",
+"link": "16021805000182026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9266390500004202600091",
+"descricao": "Papel Cartolina material: celulose vegetal, gramatura: 150, cor: vermelha, comprimento: 660, largura: 480",
+"unidade": "UN",
+"valor": "1.18",
+"link": "92663905000042026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9266390500004202600084",
+"descricao": "Papel Cartolina material: celulose vegetal, gramatura: 180, cor: amarela, comprimento: 660, largura: 480, tipo: guache",
+"unidade": "UN",
+"valor": "1.15",
+"link": "92663905000042026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 64,
+"descricao": "PAPEL CARTÃO CORES VARIADAS ESPECIFICAÇÃO: cor, preto, vermelho, verde bandeira, branco, azul royal, azul tur queza, rosa, lilá, marrom, amarelo, etc.",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 11,
+"brutas": 107,
+"cv": "68,69%",
+"segundos": 0.3,
+"unicas": 107,
+"tecnicamente_validas": 2,
+"descartadas": {
+"produto diferente": 52,
+"unidade sem conversão": 34,
+"abaixo do piso de semelhança": 19,
+"CV": 2
+},
+"selecao_s": 0.032,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.234,
+"total_s": 0.28,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 7,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL CARTÃO (PDM 145); PAPEL PRETO (PDM 10400)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 65,
+"descricao": "PAPEL CONTACT CORES DIVERSAS ESPECIFICAÇÃO:",
+"unidade": "METRO",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 9,
+"cv": null,
+"segundos": 0.0,
+"unicas": 9,
+"tecnicamente_validas": 0,
+"descartadas": {
+"unidade sem conversão": 9
+},
+"selecao_s": 0.015,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.0,
+"total_s": 0.01,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 9,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL R (PDM 19786); PAPEL ABRASIVO (PDM 10355)",
+"nenhuma compra registrada para esse tipo de material na janela consultada"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 66,
+"descricao": "PAPEL CREPOM_CORES VARIADAS ESPECIFICAÇÃO: rolo 48cm x 2metros",
+"unidade": "FOLHA",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 100,
+"cv": null,
+"segundos": 0.2,
+"unicas": 100,
+"tecnicamente_validas": 0,
+"descartadas": {
+"unidade sem conversão": 100
+},
+"selecao_s": 0.032,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.078,
+"total_s": 0.2,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL CREPOM (PDM 10364); PAPEL R (PDM 19786)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 67,
+"descricao": "PAPEL MADEIRA ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 0,
+"cv": null,
+"segundos": 0.0,
+"unicas": 0,
+"tecnicamente_validas": 0,
+"descartadas": {},
+"selecao_s": 0,
+"coerencia_cv_s": 0,
+"coleta_s": 0.0,
+"total_s": 0.0,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL R (PDM 19786); PAPEL ABRASIVO (PDM 10355)",
+"nenhuma compra registrada para esse tipo de material na janela consultada",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 68,
+"descricao": "PAPEL PARANÁ ESPECIFICAÇÃO:",
+"unidade": "UNIDADE",
+"desfecho": "revisar_cv",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 4,
+"brutas": 5,
+"cv": "59,86%",
+"segundos": 0.0,
+"unicas": 5,
+"tecnicamente_validas": 4,
+"descartadas": {
+"preço atípico ou inválido": 4,
+"unidade sem conversão": 1
+},
+"selecao_s": 0.0,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.0,
+"total_s": 0.02,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 5,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL R (PDM 19786); PAPEL ABRASIVO (PDM 10355)",
+"nenhuma compra registrada para esse tipo de material na janela consultada"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 69,
+"descricao": "PAPEL SULFITE A3 ESPECIFICAÇÃO: branco, 297 x 420 mm, gramatura 75 g/m², resma com 500 folhas.",
+"unidade": "RESMA",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 129,
+"cv": null,
+"segundos": 0.3,
+"unicas": 128,
+"tecnicamente_validas": 1,
+"descartadas": {
+"atributo não provado": 93,
+"embalagem": 21,
+"produto diferente": 12,
+"unidade sem conversão": 1,
+"CV": 1
+},
+"selecao_s": 0.047,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.203,
+"total_s": 0.31,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 118,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 11,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL IMPRESSÃO LIVRO (PDM 10393); PAPEL PARA IMPRESSÃO BOBINADO (PDM 19745); PAPEL R (PDM 19786); PAPEL AB"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 70,
+"descricao": "PAPEL SULFITE A4 ESPECIFICAÇÃO: branco, 210 x 297 mm, gramatura 75 g/m², alcalino, alta alvura, re sma com 500 folhas.",
+"unidade": "RESMA",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 12,
+"cv": null,
+"segundos": 0.2,
+"unicas": 12,
+"tecnicamente_validas": 1,
+"descartadas": {
+"produto diferente": 6,
+"unidade sem conversão": 4,
+"embalagem": 1,
+"CV": 1
+},
+"selecao_s": 0.0,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.016,
+"total_s": 0.23,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 118,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 12,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL R (PDM 19786); PAPEL ABRASIVO (PDM 10355)",
+"nenhuma compra registrada para esse tipo de material na janela consultada"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 71,
+"descricao": "PAPEL VERGÊ (CORES VARIADAS) ESPECIFICAÇÃO: PACOTE COM 50 UNIDADES.",
+"unidade": "PACOTE",
+"desfecho": "revisar_atipico",
+"pronto": false,
+"preco": "15.29",
+"na_cesta": 5,
+"elegiveis": 8,
+"brutas": 115,
+"cv": "12,61%",
+"segundos": 0.2,
+"unicas": 115,
+"tecnicamente_validas": 7,
+"descartadas": {
+"embalagem": 76,
+"abaixo do piso de semelhança": 24,
+"unidade sem conversão": 7,
+"preço atípico ou inválido": 1
+},
+"selecao_s": 0.047,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.125,
+"total_s": 0.2,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL VERGÊ (PDM 50); PAPEL R (PDM 19786)"
+],
+"cesta": [
+{
+"fonte": "pncp",
+"id": "18685438000116-1-000091/2026#162#1",
+"descricao": "PAPEL VERGÊ 120GRS120grs; formato: 210mm x 297mm. Pacote com 50 unidades. Cores variadas.",
+"unidade": "UN",
+"valor": "14.75",
+"link": "18685438000116-1-000091/2026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1601010500009202600131",
+"descricao": "Papel Vergê material: celulose vegetal, cor: verde, gramatura: 120, dimensões: 210x297 Papel vergê, celulose, comprimento 297 mm, largura 210 mm, 120 g/m², cor verde, Pacote com 50 folhas.",
+"unidade": "PCT",
+"valor": "14.15",
+"link": "16010105000092026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1601010500009202600132",
+"descricao": "Papel Vergê material: celulose vegetal, cor: diversas, gramatura: 120, dimensões: 210x297, comprimento: 297, largura: 210, formato: a4 Papel vergê, celulose, comprimento 297 mm, largura 210 mm, 120 g/m², cor vermelho, Pacote com 50 folhas.",
+"unidade": "PCT",
+"valor": "14.11",
+"link": "16010105000092026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1540420600340202600011",
+"descricao": "Papel Vergê material: celulose vegetal, tipo: colorido, cor: palha, gramatura: 180, comprimento: 297, largura: 210, formato: a4 Papel vergê A4, pacote com 50 folhas",
+"unidade": "PCT",
+"valor": "14.73",
+"link": "15404206003402026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1601010500009202600130",
+"descricao": "Papel Vergê material: celulose vegetal, cor: diversas, gramatura: 120, dimensões: 210x297, comprimento: 297, largura: 210, formato: a4 Papel vergê, celulose, comprimento 297 mm, largura 210 mm, 120 g/m², cor azul-turquesa, Pacote com 50 folhas.",
+"unidade": "PCT",
+"valor": "18.69",
+"link": "16010105000092026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 72,
+"descricao": "PASTA ABA ELÁSTICO FINA ESPECIFICAÇÃO: em polipropileno ou cartão plastificado, formato A4 ou ofício.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 216,
+"cv": null,
+"segundos": 0.8,
+"unicas": 216,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 116,
+"produto diferente": 100
+},
+"selecao_s": 0.11,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.343,
+"total_s": 0.8,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PASTA (PDM 18911); PASTA ABRASIVA (PDM 10480)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 73,
+"descricao": "PASTA AZ LOMBO FINO. ESPECIFICAÇÃO: em cartão rígido revestido, ferragem niquelada, visor e olhal metá lico.",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 200,
+"cv": null,
+"segundos": 0.8,
+"unicas": 200,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 101,
+"atributo não provado": 99
+},
+"selecao_s": 0.109,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.312,
+"total_s": 0.84,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PASTA (PDM 18911); PASTA ABRASIVA (PDM 10480)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 74,
+"descricao": "PASTA CATÁLOGO 100 ENVS ESPECIFICAÇÃO: formato A4 ou ofício, capa resistente com visor de ident ificação e 100 envelopes plásticos.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 200,
+"cv": null,
+"segundos": 1.1,
+"unicas": 200,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 101,
+"atributo não provado": 99
+},
+"selecao_s": 0.125,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.422,
+"total_s": 1.06,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PASTA (PDM 18911); PASTA ABRASIVA (PDM 10480)",
+"PNCP: nenhum pregão homologado encontrado para a descrição"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 75,
+"descricao": "PASTA CATÁLOGO TIPO YES. ESPECIFICAÇÃO: Com 50 folhas, tamanho A4, cor cristal.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 210,
+"cv": null,
+"segundos": 1.0,
+"unicas": 210,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 106,
+"produto diferente": 101,
+"embalagem": 3
+},
+"selecao_s": 0.125,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.344,
+"total_s": 1.02,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 10,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PASTA (PDM 18911); PASTA ABRASIVA (PDM 10480)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 76,
+"descricao": "PASTA COM ELÁSTICO ESPECIFICAÇÃO: Características: material: cartolina plastificada, tip o: com abas, largura: 235 mm, altura: 340 mm, cor: variada. Características adicionais: com elástico.",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 200,
+"cv": null,
+"segundos": 0.9,
+"unicas": 200,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 100,
+"atributo não provado": 99,
+"unidade sem conversão": 1
+},
+"selecao_s": 0.14,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.344,
+"total_s": 0.89,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PASTA (PDM 18911); PASTA ABRASIVA (PDM 10480)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 77,
+"descricao": "PASTA EM L ESPECIFICAÇÃO: transparente, formato A4 ou ofício, em PVC ou polipropileno.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 3,
+"brutas": 134,
+"cv": null,
+"segundos": 0.4,
+"unicas": 134,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 99,
+"produto diferente": 35
+},
+"selecao_s": 0.093,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.219,
+"total_s": 0.36,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 134,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PASTA TRANSPORTE PROCESSO (PDM 15661); PASTA (PDM 18911)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 78,
+"descricao": "PASTA L ESPECIFICAÇÃO: PASTA TRANSPARENTE SEM DIVISÓRIA, FECHADA EM BAIXO",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 11,
+"brutas": 142,
+"cv": null,
+"segundos": 0.3,
+"unicas": 142,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 99,
+"produto diferente": 43
+},
+"selecao_s": 0.079,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.203,
+"total_s": 0.33,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 134,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 8,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PASTA TRANSPORTE PROCESSO (PDM 15661); PASTA (PDM 18911)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 79,
+"descricao": "PASTA SUSPENSA: ESPECIFICAÇÃO: em cartão resistente, com hastes, visor, etiqueta e grampo trilho interno",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 200,
+"cv": null,
+"segundos": 0.8,
+"unicas": 200,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 99,
+"produto diferente": 98,
+"abaixo do piso de semelhança": 3
+},
+"selecao_s": 0.109,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.297,
+"total_s": 0.77,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PASTA (PDM 18911); PASTA ABRASIVA (PDM 10480)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 80,
+"descricao": "PERFURADOR 2 FUROS 25 FLS ESPECIFICAÇÃO: metálico, com base antiderrapante e capacidade mínima para 25 folh as",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": "28.35",
+"na_cesta": 2,
+"elegiveis": 2,
+"brutas": 128,
+"cv": "9,23%",
+"segundos": 0.6,
+"unicas": 128,
+"tecnicamente_validas": 2,
+"descartadas": {
+"produto diferente": 97,
+"atributo não provado": 22,
+"embalagem": 6,
+"unidade sem conversão": 1
+},
+"selecao_s": 0.047,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.25,
+"total_s": 0.59,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 113,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 113,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PERFURADOR  CRACHÁ (PDM 10664); PERFURADOR PAPEL (PDM 56)"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1603420590014202500080",
+"descricao": "PERFURADOR PAPEL, MATERIAL METAL, TIPO PEQUENO, TRATAMENTO SUPERFICIALNIQUELADO, CAPACIDADE PERFURAÇÃO 25 FL, FUNCIONAMENTO MANUAL",
+"unidade": "UN",
+"valor": "26.5",
+"link": "16034205900142025"
+},
+{
+"fonte": "pncp",
+"id": "01616678000166-1-000042/2025#61#1",
+"descricao": "Perfurador médio, com 02 furos. Com capacidade para perfurar até 25folhas.",
+"unidade": "Unidade",
+"valor": "30.2",
+"link": "01616678000166-1-000042/2025"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 81,
+"descricao": "PERFURADOR DE PAPEL 2 FUROS P/100 FOLHAS ESPECIFICAÇÃO: FERRO FUNDIDO",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 5,
+"brutas": 115,
+"cv": null,
+"segundos": 0.3,
+"unicas": 115,
+"tecnicamente_validas": 1,
+"descartadas": {
+"embalagem": 107,
+"preço atípico ou inválido": 5,
+"unidade sem conversão": 3
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.187,
+"total_s": 0.3,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 113,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 2,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PERFURADOR PAPEL (PDM 56); PERFURADOR  CRACHÁ (PDM 10664)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 82,
+"descricao": "PILHA ALCALINA AAA ESPECIFICAÇÃO: embalagem com 2 unidades e tensão nominal padrão.",
+"unidade": "CARTELA",
+"desfecho": "revisar_cv",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 10,
+"brutas": 216,
+"cv": "76,07%",
+"segundos": 0.4,
+"unicas": 216,
+"tecnicamente_validas": 3,
+"descartadas": {
+"produto diferente": 166,
+"embalagem": 40,
+"unidade sem conversão": 3,
+"abaixo do piso de semelhança": 3,
+"preço atípico ou inválido": 3,
+"atributo não provado": 1
+},
+"selecao_s": 0.094,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.25,
+"total_s": 0.42,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PILHA (PDM 10708); PILHA RECARREGAVEL (PDM 10710)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 83,
+"descricao": "PINCEL ATOMICO - CORES CX 12X1 ESPECIFICAÇÃO:",
+"unidade": "CAIXA",
+"desfecho": "revisar_cv",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 18,
+"brutas": 214,
+"cv": "34,22%",
+"segundos": 0.3,
+"unicas": 214,
+"tecnicamente_validas": 3,
+"descartadas": {
+"atributo não provado": 98,
+"unidade sem conversão": 96,
+"embalagem": 13,
+"abaixo do piso de semelhança": 4,
+"CV": 3
+},
+"selecao_s": 0.094,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.172,
+"total_s": 0.31,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 14,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PINCEL ATÔMICO (PDM 108); PINCEL (PDM 10733)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 84,
+"descricao": "PINCEL CHATO ARTISTICO Nº 02 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 2,
+"brutas": 215,
+"cv": null,
+"segundos": 1.3,
+"unicas": 215,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 148,
+"produto diferente": 67
+},
+"selecao_s": 0.125,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.484,
+"total_s": 1.31,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 300,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PINCEL PINTURA PREDIAL (PDM 10734); PINCEL (PDM 10733)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 85,
+"descricao": "PINCEL CHATO ARTISTICO Nº 06 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 2,
+"brutas": 215,
+"cv": null,
+"segundos": 1.3,
+"unicas": 215,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 132,
+"produto diferente": 83
+},
+"selecao_s": 0.11,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.484,
+"total_s": 1.27,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 300,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PINCEL PINTURA PREDIAL (PDM 10734); PINCEL (PDM 10733)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 86,
+"descricao": "PINCEL CHATO ARTISTICO Nº 10 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 2,
+"brutas": 300,
+"cv": null,
+"segundos": 1.2,
+"unicas": 300,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 230,
+"produto diferente": 70
+},
+"selecao_s": 0.141,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.578,
+"total_s": 1.17,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 300,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PINCEL (PDM 10733); PINCEL ATÔMICO (PDM 108); PINCEL PINTURA PREDIAL (PDM 10734)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 87,
+"descricao": "PINCEL CHATO ARTISTICO Nº 14 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 2,
+"brutas": 315,
+"cv": null,
+"segundos": 1.3,
+"unicas": 315,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 232,
+"produto diferente": 83
+},
+"selecao_s": 0.156,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.672,
+"total_s": 1.34,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 300,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PINCEL (PDM 10733); PINCEL ATÔMICO (PDM 108); PINCEL PINTURA PREDIAL (PDM 10734)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 88,
+"descricao": "PINCEL CHATO ARTISTICO Nº 18 ESPECIFICAÇÃO: Cerdas: Natural, Indicado para: Tinta Acrílica, Artesanato, Cerâmi ca, Tecido, Tela/ Acrílica, Tela/ Óleo, Tintas à base de água, Tintas diversas, Pintura escolar.",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 300,
+"cv": null,
+"segundos": 1.3,
+"unicas": 300,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 229,
+"produto diferente": 71
+},
+"selecao_s": 0.157,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.672,
+"total_s": 1.33,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 300,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PINCEL (PDM 10733); PINCEL ATÔMICO (PDM 108); PINCEL PINTURA PREDIAL (PDM 10734)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 89,
+"descricao": "PINCEL P/ QUADRO MAGNÉTICO CORES VARIADAS ESPECIFICAÇÃO: Sistema de recarga simples sem desperdício com abertura na tampa t raseiro do pincel.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_atipico",
+"pronto": false,
+"preco": "1.61",
+"na_cesta": 5,
+"elegiveis": 77,
+"brutas": 200,
+"cv": "20,60%",
+"segundos": 0.6,
+"unicas": 200,
+"tecnicamente_validas": 36,
+"descartadas": {
+"atributo não provado": 100,
+"preço atípico ou inválido": 41,
+"abaixo do piso de semelhança": 15,
+"unidade sem conversão": 8
+},
+"selecao_s": 0.109,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.313,
+"total_s": 0.61,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [
+"consulta_parcial"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PINCEL QUADRO BRANCO / MAGNÉTICO (PDM 10736); PINCEL (PDM 10733)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "9254480590067202500035",
+"descricao": "PINCEL QUADRO BRANCO / MAGNÉTICO, MATERIAL PLÁSTICO, MATERIAL PONTA FELTRO,TIPO CARGA RECARREGÁVEL, COR DIVERSAS",
+"unidade": "UN",
+"valor": "1.45",
+"link": "92544805900672025"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1585170500037202600147",
+"descricao": "Pincel Quadro Branco / Magnético Pincel Quadro Branco / Magnético, Material:Plástico, Material Ponta:Acrílico, Cor:Vermelha, Características Adicionais:Espessura Escrita 2 Mm MARCADOR PARA QUADRO BRANCO, COR VERMELHA",
+"unidade": "UN",
+"valor": "2.19",
+"link": "15851705000372026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "2544200500524202600079",
+"descricao": "Pincel Quadro Branco / Magnético material: plástico, material ponta: feltro, cor: azul, características adicionais: tampa protetora e presilha fixação bolso",
+"unidade": "UN",
+"valor": "1.5",
+"link": "25442005005242026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "2544200500524202600081",
+"descricao": "Pincel Quadro Branco / Magnético material: plástico, material ponta: feltro, cor: vermelho, características adicionais: tampa protetora e presilha fixação bolso",
+"unidade": "UN",
+"valor": "1.55",
+"link": "25442005005242026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9869690500118202600104",
+"descricao": "Pincel Quadro Branco / Magnético material: plástico, material ponta: fibra sintética, tipo carga: recarregável, cor: azul, características adicionais: escrita 2mm, ponta arredondada",
+"unidade": "UN",
+"valor": "1.36",
+"link": "98696905001182026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 90,
+"descricao": "PISTOLA PARA COLA QUENTE GROSSA ESPECIFICAÇÃO: Caracteristica: Pistola p/ cola quente de resina plástica, p/ refi s de cola grossa: 11,5 cm de diâmetro e 30cm de comprimento , Bivolt 110x220 volts",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 4,
+"brutas": 115,
+"cv": null,
+"segundos": 0.3,
+"unicas": 115,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 107,
+"abaixo do piso de semelhança": 7,
+"produto diferente": 1
+},
+"selecao_s": 0.063,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.234,
+"total_s": 0.33,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PISTOLA (PDM 10799); PISTOLA APLICADORA (PDM 10792)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 91,
+"descricao": "POUCH PLÁSTICO PARA PLASTIFICAÇÃO A4 - 220X307 0,03175 MIC. ESPECIFICAÇÃO: Pacote com 100 unidades.",
+"unidade": "PACOTE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 0,
+"cv": null,
+"segundos": 0.0,
+"unicas": 0,
+"tecnicamente_validas": 0,
+"descartadas": {},
+"selecao_s": 0,
+"coerencia_cv_s": 0,
+"coleta_s": 0.0,
+"total_s": 0.0,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"nem a descrição nem o termo da busca corresponderam a um grupo do catálogo oficial (o primeiro termo deve nomear o material, ex.: \"CANETA esferográfica…\", \"ANAL",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 92,
+"descricao": "PRENDEDOR DE PAPEL (GRAMPOMOL) 25mm. ESPECIFICAÇÃO: Tamanho 25mm, caixa com 12 unidades.",
+"unidade": "CAIXA",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": "5.03",
+"na_cesta": 2,
+"elegiveis": 3,
+"brutas": 165,
+"cv": "0,70%",
+"segundos": 0.4,
+"unicas": 165,
+"tecnicamente_validas": 2,
+"descartadas": {
+"embalagem": 76,
+"produto diferente": 74,
+"abaixo do piso de semelhança": 6,
+"atributo não provado": 4,
+"unidade sem conversão": 3
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.172,
+"total_s": 0.36,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 149,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 16,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PRENDEDOR PAPEL (PDM 107); PRENDEDOR DE CABELO (PDM 17729)"
+],
+"cesta": [
+{
+"fonte": "pncp",
+"id": "17744558000184-1-000096/2026#278#1",
+"descricao": "Prendedor de papel tipo grampomol 25mm, (caixa com 12 unidades).",
+"unidade": "Unidade",
+"valor": "5.05",
+"link": "17744558000184-1-000096/2026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9289960500002202600076",
+"descricao": "Prendedor Papel material: metal, tipo: mola, tamanho mola: 25 PRENDEDOR DE PAPEL TIPO BINDER CLIP, TAMANHO 51mm, EM AÇO COM PINTURA PRETA E HASTES METÁLICAS. FORMA DDE ENTREGA: EM EMBALAGENS COM 12 UNIDADES.",
+"unidade": "UN",
+"valor": "5.0",
+"link": "92899605000022026"
+}
+],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 93,
+"descricao": "PRENDEDOR TIPO BINDER ESPECIFICAÇÃO: corpo metálico com abas móveis, tamanhos compatíveis com uso em es critório.",
+"unidade": "CAIXA",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 163,
+"cv": null,
+"segundos": 0.6,
+"unicas": 163,
+"tecnicamente_validas": 0,
+"descartadas": {
+"unidade sem conversão": 155,
+"abaixo do piso de semelhança": 8
+},
+"selecao_s": 0.078,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.234,
+"total_s": 0.56,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 149,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 149,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 14,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 14,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PRENDEDOR DE CABELO (PDM 17729); PRENDEDOR DE CRACHÁ (PDM 11167)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 94,
+"descricao": "QUADRO DE AVISO FELTRO 100X80 ESPECIFICAÇÃO: Quadro feltro standart, chapa de fibra de madeira reflorestada. Ch apa de fibra PO triplex e veltron verde. Moldura aluminio natunal frizado 100 x 80 , cantos retos, orifício na moldura para fixação na parede.",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 27,
+"brutas": 204,
+"cv": null,
+"segundos": 0.9,
+"unicas": 204,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 186,
+"atributo não provado": 18
+},
+"selecao_s": 0.141,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.656,
+"total_s": 0.86,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 4,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — QUADRO AVISOS (PDM 14399); QUADRO (PDM 16348)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 95,
+"descricao": "REFIL PARA ESTILETE 9MM ESPECIFICAÇÃO: lâmina segmentada, caixa padrão de mercado.",
+"unidade": "CAIXA",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 200,
+"cv": null,
+"segundos": 0.6,
+"unicas": 198,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 144,
+"produto diferente": 54
+},
+"selecao_s": 0.109,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.219,
+"total_s": 0.62,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — REFIL (PDM 13530); REFIL CARIMBO (PDM 15214)",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 96,
+"descricao": "RÉGUA 50CM: ESPECIFICAÇÃO: em plástico resistente, graduação em mm e cm.",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 1,
+"cv": null,
+"segundos": 0.0,
+"unicas": 1,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 1
+},
+"selecao_s": 0.0,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.0,
+"total_s": 0.02,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — REGUA \" T \" PARA DESENHO (PDM 11567); REGUA DE DESENHO (PDM 11582)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 97,
+"descricao": "RÉGUA EM PLÁSTICO INCOLOR 30 CM ESPECIFICAÇÃO: Graduada, medindo 30 cm, subdivisão em mm.",
+"unidade": "UNIDADE",
+"desfecho": "consulta_parcial",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 1,
+"cv": null,
+"segundos": 0.0,
+"unicas": 1,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 1
+},
+"selecao_s": 0.0,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.0,
+"total_s": 0.03,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+}
+],
+"falhas_por_fonte": {
+"pncp": 1
+},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — REGUA \" T \" PARA DESENHO (PDM 11567); REGUA DE DESENHO (PDM 11582)",
+"a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 98,
+"descricao": "TESOURA DE ESCRITÓRIO 21CM ESPECIFICAÇÃO: em aço inox, cabo anatômico em polipropileno ou equivalente.",
+"unidade": "UNIDADE",
+"desfecho": "revisar_cv",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 8,
+"brutas": 202,
+"cv": "76,17%",
+"segundos": 0.5,
+"unicas": 201,
+"tecnicamente_validas": 3,
+"descartadas": {
+"produto diferente": 93,
+"atributo não provado": 60,
+"abaixo do piso de semelhança": 43,
+"preço atípico ou inválido": 2,
+"CV": 2,
+"unidade sem conversão": 1
+},
+"selecao_s": 0.094,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.281,
+"total_s": 0.45,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 2,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — TESOURA (PDM 249); TESOURA (PDM 3442)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 99,
+"descricao": "TESOURA ESCOLAR ESPECIFICAÇÃO: em lâmina de aço inox, com cabo plástico resistente, pontas arredondadas.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "8.88",
+"na_cesta": 3,
+"elegiveis": 132,
+"brutas": 206,
+"cv": "15,81%",
+"segundos": 0.5,
+"unicas": 205,
+"tecnicamente_validas": 5,
+"descartadas": {
+"atributo não provado": 178,
+"produto diferente": 18,
+"preço atípico ou inválido": 2,
+"unidade sem conversão": 1,
+"abaixo do piso de semelhança": 1
+},
+"selecao_s": 0.094,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.281,
+"total_s": 0.45,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 6,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — TESOURA (PDM 249); TESOURA (PDM 3442)"
+],
+"cesta": [
+{
+"fonte": "compras_gov_precos",
+"id": "1801750500013202600044",
+"descricao": "Tesoura material: aço inoxidável, material cabo: propileno, comprimento: 5, características adicionais: cor preta/extra corte/uso escolar CONFORME TR",
+"unidade": "UN",
+"valor": "8.2",
+"link": "18017505000132026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1581970600031202600030",
+"descricao": "Tesoura material: aço inoxidável, material cabo: polímetro anatômico, comprimento: 4, características adicionais: tipo escolar com ponta arredondada",
+"unidade": "UN",
+"valor": "7.94",
+"link": "15819706000312026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9254630600328202600010",
+"descricao": "Tesoura Tesoura, Material:Aço Inoxidável, Comprimento:8 POL, Características Adicionais:Tipo Escolar Com Ponta Arredondada",
+"unidade": "UN",
+"valor": "10.49",
+"link": "92546306003282026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 100,
+"descricao": "TINTA PARA CARIMBO 40ML ESPECIFICAÇÃO: cores conforme necessidade, compatível com almofadas e carimbos comuns.",
+"unidade": "UNIDADE",
+"desfecho": "pronto_para_revisao",
+"pronto": true,
+"preco": "3.40",
+"na_cesta": 5,
+"elegiveis": 26,
+"brutas": 215,
+"cv": "10,32%",
+"segundos": 0.7,
+"unicas": 215,
+"tecnicamente_validas": 16,
+"descartadas": {
+"produto diferente": 65,
+"unidade sem conversão": 49,
+"similar sem prova": 40,
+"atributo não provado": 34,
+"preço atípico ou inválido": 11
+},
+"selecao_s": 0.125,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.328,
+"total_s": 0.66,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 200,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [
+"revisar_similaridade"
+],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — TINTA PARA CARIMBO (PDM 18258); TINTA (PDM 18210)"
+],
+"cesta": [
+{
+"fonte": "pncp",
+"id": "88201298000149-1-001331/2026#144#1",
+"descricao": "TINTA PARA CARIMBO - TAMANHO: MINÍMO 40ML, COR: PRETA,COMPOSIÇÃO: ÁLCOOL, GLICÓIS, RESINAS, CORANTES E ADITIVOS.",
+"unidade": "un",
+"valor": "3.8",
+"link": "88201298000149-1-001331/2026"
+},
+{
+"fonte": "pncp",
+"id": "98671597000109-1-000363/2026#401#1",
+"descricao": "TINTA PARA CARIMBO DE 40ML",
+"unidade": "un",
+"valor": "3.25",
+"link": "98671597000109-1-000363/2026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "7420500500302202600085",
+"descricao": "Tinta Para Carimbo cor: preta, componentes: base d'água, corante, solventes e aditivos, aspecto físico: líquido TINTA PARA CARIMBO.TINTA PARA CARIMBO, MATERIAL TINTA À BASE DE ÁGUA, COR PRETA, FRASCO COM 40ML. Entrega em São Paulo/SP",
+"unidade": "UN",
+"valor": "3.0",
+"link": "74205005003022026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "9875630500041202600099",
+"descricao": "Tinta Tinta, Componente Básico:Água, Corante, Solvente E Aditivos, Cor:Preta, Aplicação:Carimbo, Características Adicionais:Sem Óleo TINTA PARA CARIMBO, ATÓXICA, COR PRETA E AZUL, frasco mínimo de 40 ml, composição: resina, água, glicóis e corantes. Para reabastecimento de almofadas de carimbos e ca",
+"unidade": "UN",
+"valor": "3.73",
+"link": "98756305000412026"
+},
+{
+"fonte": "compras_gov_precos",
+"id": "1540540500429202600065",
+"descricao": "Tinta Para Carimbo Tinta Para Carimbo, Cor:Azul, Componentes:Base D'Água, Aspecto Físico:Líquido Composição: Água, glicerina e corantes, Aplicação: Almofadas, Tintas e Carimbos. Unidade de Fornecimento: Frasco 40ml.",
+"unidade": "UN",
+"valor": "3.2",
+"link": "15405405004292026"
+}
+],
+"falso_positivo_lido_a_mao": ""
+},
+{
+"numero": 101,
+"descricao": "TINTA REABASTECEDOR P/ PINCEL P/ QUADRO BRANCO 500ml ESPECIFICAÇÃO: CORES VARIADAS",
+"unidade": "UNIDADE",
+"desfecho": "sem_referencia_compativel",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 0,
+"brutas": 1,
+"cv": null,
+"segundos": 0.0,
+"unicas": 1,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 1
+},
+"selecao_s": 0.0,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.0,
+"total_s": 0.02,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 1,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — TINTA PINCEL ATÔMICO (PDM 259); TINTA PINCEL MARCADOR (PDM 255)",
+"nenhuma compra registrada para esse tipo de material na janela consultada"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 102,
+"descricao": "FITA ADESIVA LARGA 50X50MM",
+"unidade": "UNIDADE",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 4,
+"brutas": 115,
+"cv": "44,05%",
+"segundos": 0.3,
+"unicas": 115,
+"tecnicamente_validas": 2,
+"descartadas": {
+"produto diferente": 62,
+"atributo não provado": 39,
+"similar sem prova": 7,
+"unidade sem conversão": 5,
+"CV": 2
+},
+"selecao_s": 0.079,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.171,
+"total_s": 0.33,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 15,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — FITA ADESIVA (PDM 18071); FITA ADESIVA - SILICONE (PDM 7550)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 103,
+"descricao": "PAPEL A4 RECICLADO:",
+"unidade": "RESMA",
+"desfecho": "revisar_similaridade",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 42,
+"cv": null,
+"segundos": 0.1,
+"unicas": 42,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 40,
+"unidade sem conversão": 1,
+"produto diferente": 1
+},
+"selecao_s": 0.031,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.047,
+"total_s": 0.11,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+},
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 32,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": "a busca do PNCP não respondeu agora; a pesquisa continua nas demais fontes"
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 10,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — PAPEL RECICLADO (PDM 10401); PAPEL R (PDM 19786); PAPEL IMPRESSÃO LIVRO (PDM 10393)"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 104,
+"descricao": "DIVISÓRIA PARA FICHÁRIO",
+"unidade": "JOGO",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 1,
+"brutas": 100,
+"cv": null,
+"segundos": 0.2,
+"unicas": 100,
+"tecnicamente_validas": 0,
+"descartadas": {
+"atributo não provado": 100
+},
+"selecao_s": 0.047,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.078,
+"total_s": 0.17,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 100,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — DIVISÓRIA (PDM 815); DIVISORIA DE PUBLICACAO (PDM 6367)",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+},
+{
+"numero": 105,
+"descricao": "BORRACHA PONTEIRA (UND)",
+"unidade": "UNIDADE",
+"desfecho": "amostra_insuficiente",
+"pronto": false,
+"preco": null,
+"na_cesta": 0,
+"elegiveis": 12,
+"brutas": 50,
+"cv": null,
+"segundos": 0.1,
+"unicas": 50,
+"tecnicamente_validas": 0,
+"descartadas": {
+"produto diferente": 50
+},
+"selecao_s": 0.016,
+"coerencia_cv_s": 0.0,
+"coleta_s": 0.047,
+"total_s": 0.09,
+"consultas": [
+{
+"fonte": "compras_gov_itens",
+"origem": "recorte",
+"s": 0.0,
+"refs": 50,
+"falha": ""
+},
+{
+"fonte": "pncp",
+"origem": "recorte",
+"s": 0.0,
+"refs": 0,
+"falha": ""
+}
+],
+"falhas_por_fonte": {},
+"embalagem": {},
+"extras": [],
+"ocorrencias": [
+"busca pela descrição: grupo(s) do catálogo oficial — BORRACHA AMORTECEDOR (PDM 15581); BORRACHA CANALETA (PDM 15591)",
+"PNCP: as contratações encontradas não têm item homologado equivalente dentro da janela da pesquisa"
+],
+"cesta": [],
+"falso_positivo_lido_a_mao": null
+}
+]
+}

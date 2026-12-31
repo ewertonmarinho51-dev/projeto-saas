@@ -65,6 +65,146 @@ por nós: subir o orçamento sem medir 429 só piora.
   `falhas_gravacao` nos totais; exceção inesperada volta a tarefa com
   `inesperado: ...` — a pista não morre calada.
 
+## Dia parcial do Compras.gov e recuperação dirigida (v5, 03/12/2026)
+
+Autorizado pelo dono em 03/12/2026. Medido antes: 34 dias em `falha` por
+1 a 50 resultados ausentes em 6 a 11 mil; a falta vinha de COMPRAS (cabeçalho
+ou itens ausentes na fonte, ou 400 numa compra), não da paginação; cada nova
+tentativa relia o dia inteiro (~500–1.000 chamadas) e voltava em minutos, na
+frente dos 1.235 dias ainda não lidos.
+
+- O dia grava todo resultado válido e registra `esperados`, `recebidos`,
+  `validados`, `faltantes`, `cobertura` e `compras_faltantes` (id → motivo).
+- Com falta, fica `parcial` — nunca `concluida`, nunca `falha` por isso — com
+  `erro` "parcial: faltaram X de Y (cobertura …; recuperação n/6)".
+- Recuperação dirigida: as linhas das compras que faltaram (sem dado de pessoa
+  física) vão para o checkpoint (`recuperar`, até 2.000 linhas) e a tentativa
+  seguinte lê SÓ essas compras (2 chamadas cada), sem reler o dia. Falta da
+  paginação, ou maior que o teto, relê o dia. Espera: 6 h, 12 h, 1 d, 2 d,
+  4 d, 7 d; esgotada, 30 d — continua `parcial`. A chave do índice deduplica.
+- 400 numa compra é recusa do pedido: a compra vira falta com o corpo da
+  resposta e o dia segue; 400 na página do dia espera 6 h. 429 nunca vira
+  `falha`: respeita o `Retry-After` e espera crescente.
+- O limitador volta 20% por sucesso (antes, à metade: o Compras.gov oscilava
+  entre 429 e o ritmo cheio) e a madrugada não dobra o ritmo do Compras.gov.
+
+## Três grupos de executores (v5)
+
+| Grupo | Executores | Orçamento |
+|---|---|---|
+| `comprasgov_lote` | 3 | 2 req/s do host (fixo, sem dobro noturno) |
+| `pncp_contratacao` | `--concorrencia` (até 12), teto vivo em `precos_pncp_controle.concorrencia` | `req_por_s` do controle × regulador |
+| `pncp_descoberta` | 1 | teto próprio de 0,5 req/s, dentro do mesmo orçamento do host |
+
+Por que a descoberta crescia mais que a leitura: uma página de descoberta
+traz 50 contratações; cada contratação custa ~6,6 chamadas (itens, contagem e
+um pedido por item homologado). Na mesma pista e pela mesma prioridade, a
+descoberta enchia a fila (78 mil → 182 mil pendentes entre 30/11 e 03/12).
+Agora ela tem um executor e um teto, e as contratações têm os demais. Sem item
+homologado, a contratação não pede a contagem (38% das lidas, ~6% das chamadas).
+
+## Escala, recusas rastreáveis e coberturas (v6, 0060)
+
+- **Até 32 executores** nas contratações. O processo abre as threads
+  (`CONCORRENCIA`, padrão 32, `--memory 1g`); quantas TRABALHAM decide
+  `precos_pncp_controle.concorrencia` (1–32), lido a cada minuto. As
+  proteções do regulador continuam acima disso: disco do banco (pausa a
+  85% de `LIMITE_DISCO_GB`), conexões, consultas longas, bloqueios,
+  latência do banco, cotação viva, timeouts de gravação, CPU e memória do
+  VPS (1 executor) e rajada de 429 por host.
+- Medido em 03/12/2026 (v5, 8 executores, 8 req/s): 6,8 req/s efetivos no
+  PNCP, 420 s de espera no limitador contra 3.330 s de requisição — os
+  executores estavam saturados pela latência (~1,16 s/chamada). Ritmo do
+  PNCP ≈ executores ÷ latência, até o `req_por_s` do controle.
+- **Ritmo do Compras.gov pelo controle**: `req_por_s_lote` (0,1–10; nulo =
+  `--req-por-s-lote`), sem reiniciar. Nunca dobra de madrugada.
+- **Recusa rastreável** (`precos_pncp_recusas`): cada registro do
+  Compras.gov recusado pela validação ou que faltou na fonte ganha uma
+  linha — `registro` (`idCompraItem:sequencial`), contratação, item,
+  motivo estável, detalhe com o dado da fonte que causou a recusa
+  (`situacao do item na fonte: '1'`, critério de julgamento, erro da
+  fonte), tarefa e versão. Chave única `(fonte, registro, motivo)`: reler
+  o dia só atualiza `ultima_em`. Sem dado de fornecedor. Falha ao
+  registrar nunca derruba o preço: conta em `falhas_registro_recusa`.
+- **Três coberturas** nos totais do dia: `cobertura_compras` (compras
+  lidas ÷ compras do dia), `cobertura_itens` (resultados lidos ÷
+  declarados pela fonte) e `precos_validos` / `taxa_validos` (o que virou
+  preço, e a fração do lido). `cobertura` continua = `cobertura_itens`.
+
+Rampa em produção: `update precos_pncp_controle set concorrencia = N` (12 →
+16 → 24 → 32) e `req_por_s` junto; medir 15 min por degrau pela contagem de
+`precos_pncp_resultados` e pelos `tempos` das tarefas; voltar um degrau se
+aparecer 429 em rajada, latência do banco > 1,5 s ou gravação lenta.
+
+## Controle adaptativo e conexão persistente (v7, 03/12/2026)
+
+**O achado.** Produção, v6, 16 executores, VPS de 1 vCPU: o regulador ia de
+16 executores a 1 (`banco_lento`, `cpu_host 2.43/cpu`, fator 0,3) e voltava a
+cada minuto. O profiling (`scripts/perfil_importador.py`) mostrou de onde
+vinha a CPU:
+
+| Operação (CPU, máquina de desenvolvimento) | ms |
+|---|---|
+| transformar + validar + hash + serializar **um preço** | 0,32 |
+| serialização do lote para o banco, por preço | 0,03 |
+| **uma chamada HTTPS com `urlopen`** (contexto TLS + aperto de mão) | **41,7** |
+| só criar o contexto TLS | 26–28 |
+| uma chamada HTTPS na conexão viva | 3–6 |
+
+A ~7 chamadas/s, o TLS refeito a cada chamada consumia a vCPU; JSON,
+validação e gravação somados ficam abaixo de 1%. Gravação em lote entre
+contratações foi avaliada e **não** feita: ~4 idas ao banco por contratação,
+na conexão viva do cliente do Supabase, ~1% da CPU.
+
+**Conexão persistente.** `_abrir` mantém UMA conexão por thread e por host
+(`http.client`, que não é seguro entre threads) e UM contexto TLS por
+processo. Conexão que o servidor fechou é refeita uma vez (GET é
+idempotente); `Connection: close` é respeitado; redirecionamento seguido até
+3 vezes; erro de rede continua `FalhaTransitoria`.
+
+**Concorrência adaptativa** (`Adaptativo`, ligado por padrão; `--sem-adaptativo`
+volta ao regulador de antes):
+
+- CPU do host por `/proc/stat` (fração ocupada desde a amostra anterior;
+  `steal` conta como ocupada), amostrada a cada 30 s, em média móvel
+  exponencial (α 0,3). A carga média de 1 min, atrasada e contando thread
+  em espera de rede, só decide a saturação GRAVE.
+- Histerese: média acima de 85% desce; abaixo de 70% pode subir; entre os
+  dois mantém.
+- Intervalo mínimo: desce depois de 90 s do último ajuste; sobe depois de
+  300 s, que é a janela que mede a vazão do nível.
+- Passos: desce ×0,75 (pelo menos 1); sobe de 1 em 1. Começa na metade do
+  teto. O nível que estourou a CPU não é retentado por 30 min.
+- Busca da vazão máxima: cada janela mede **preços novos por hora** (linha
+  nova no índice, `INCORPORADAS`; atualização e repetição não contam) no
+  nível. Se subir um nível rendeu menos que o de baixo (tolerância 5%),
+  volta e fica no melhor por 30 min. O log `adaptativo` traz nível, CPU
+  média, `vazao_por_nivel` e `melhor`.
+- Pressão moderada do banco (latência > 1,5 s, gravação lenta, conexões,
+  consultas longas, bloqueios, timeouts de gravação, memória < 8%) desce um
+  passo por intervalo, não derruba a 1, e não corta o ritmo.
+- Cotação de usuário viva continua com 1 executor (regra de produto).
+- **Crítico pausa na hora** (0 executores, sem esperar intervalo): disco do
+  banco a 85% do limite, disco local < 1 GB, banco sem resposta ou com
+  latência > 4 s, 3 timeouts de gravação em 10 min, carga média > 4/CPU,
+  memória livre < 3%. Ao voltar, o nível recomeça da metade.
+- `precos_pncp_controle.concorrencia` continua sendo o TETO do operador.
+
+**Taxa adaptativa, à parte** (`RitmoAdaptativo`): 429 de uma fonte numa
+janela de 60 s desce o ritmo DELA ×0,7 (mínimo 10% do configurado); 120 s
+sem 429 sobe 0,1. O 429 não mexe mais na concorrência. O teto continua
+sendo `req_por_s` / `req_por_s_lote` do controle.
+
+**Capacidade do banco** (v7): o limite é **90 GB** desde 19/12/2026
+(24 GB em 03/12, 40 GB em 08/12; a carga parou em 17/12 na pausa de 34 GB)
+(`LIMITE_DISCO_PADRAO_GB`, o mesmo do script); a pausa vem a 85% (76,5 GB).
+O plano Pro inclui 8 GB e cobra o excedente por GB-mês; a organização está
+em `tier_payg` (sem teto de gasto), então o disco cresce sozinho — a pausa
+do importador é o teto financeiro. `AlertaCapacidade` avisa no log
+(`alerta_capacidade`) a 60%, 70% e 80% do limite e quando a pausa, no ritmo
+de crescimento das últimas até 6 h, está a menos de 48 h. Normalização do
+`bruto`: `docs/PNCP_BRUTO_NORMALIZACAO.md`.
+
 ## Pistas e orçamento
 
 - **Duas pistas** no mesmo processo (threads), um limitador por host: a
@@ -155,3 +295,25 @@ paga a mais é decisão do dono, com medição.
 - atas, contratos/empenhos e documentos: coletores complementares;
 - a atualização é lida só para ONTEM (plano do dia); atualizações de
   dias anteriores à subida do serviço chegam pela releitura por idade.
+
+## Itens sem preço durante a cotação (v9, 27/12/2026)
+
+Antes, com uma cotação rodando, tudo caía a 1 executor e 30% do ritmo — e os
+preços dos itens sem preço chegavam depois que a busca acabava. Agora, se há
+contratação desses itens na fila (`prioridade <= -10`) e o banco está folgado:
+
+| | regra antiga | com item sem preço na fila |
+|---|---|---|
+| executores das contratações | 1 | 4 (`--executores-na-cotacao`) |
+| ritmo no PNCP | 30% | 70% (o resto fica para a cotação) |
+| Compras.gov e descoberta | 1 executor | 1 executor |
+
+Volta sozinho à regra antiga com qualquer sinal de pressão: saúde do banco,
+latência, gravação lenta, um timeout de gravação, memória ou CPU acima de 85%.
+O 429 continua baixando a taxa. No log, o motivo `itens_sem_preco` mostra
+quando está acelerado.
+
+Desligar sem reiniciar: `precos_pncp_controle.concorrencia = 1` (vale para
+tudo, também fora da cotação). Só este recurso: `--executores-na-cotacao 1`.
+Limite que continua: o portal de BUSCA aceita ~1 descrição por minuto, então
+os itens entram na fila nesse passo, qualquer que seja o número de executores.

@@ -29,6 +29,7 @@ from src import formulario_matriz as fm
 from src import planilha, rag
 from src.config import DOCUMENTOS
 
+from .envio import MIME_XLSX, corpo_xlsx, ler_com_teto
 from .erros import ErroApi
 from .processos import _COLUNAS, _etag, _falha, _sem_aspas
 from .seguranca import Identidade, exigir_identidade
@@ -36,8 +37,6 @@ from .supabase_rest import ClienteRest
 
 _log = logging.getLogger("govconect_api")
 
-MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-LIMITE_PLANILHA = 5 * 1024 * 1024
 LIMITE_MEMORANDO = 15 * 1024 * 1024
 EXTENSOES_MEMORANDO = ("pdf", "docx", "txt", "md")
 
@@ -111,6 +110,11 @@ def _contrato(linha: dict) -> Formulario:
         etapa=int(linha.get("etapa") or 0),
         versao=str(linha.get("atualizado_em") or ""),
     )
+
+
+async def _corpo_memorando(request: Request,
+                           _eu: Identidade = Depends(exigir_identidade)) -> bytes:
+    return await ler_com_teto(request, LIMITE_MEMORANDO, "O arquivo passa de 15 MB")
 
 
 def rotas() -> APIRouter:
@@ -206,18 +210,9 @@ def rotas() -> APIRouter:
             responses={413: {"description": "Planilha acima do limite"},
                        415: {"description": "Não é XLSX"},
                        422: {"description": "Planilha ilegível ou sem itens"}})
-    async def ler_planilha(processo_id: uuid.UUID, request: Request,
-                           eu: Identidade = Depends(exigir_identidade)) -> PlanilhaLida:
-        tipo = (request.headers.get("content-type") or "").split(";")[0].strip()
-        if tipo != MIME_XLSX:
-            raise ErroApi(415, "UNSUPPORTED_MEDIA_TYPE", "Envie a planilha em XLSX")
-        if int(request.headers.get("content-length") or 0) > LIMITE_PLANILHA:
-            raise ErroApi(413, "PAYLOAD_TOO_LARGE", "A planilha passa de 5 MB")
-        conteudo = await request.body()
-        if len(conteudo) > LIMITE_PLANILHA:
-            raise ErroApi(413, "PAYLOAD_TOO_LARGE", "A planilha passa de 5 MB")
-        if not conteudo.startswith(b"PK"):
-            raise ErroApi(415, "UNSUPPORTED_MEDIA_TYPE", "O arquivo não é um XLSX válido")
+    def ler_planilha(processo_id: uuid.UUID, request: Request,
+                     eu: Identidade = Depends(exigir_identidade),
+                     conteudo: bytes = Depends(corpo_xlsx)) -> PlanilhaLida:
         _obter(_rest(request), eu, str(processo_id))  # só quem enxerga o processo
         try:
             importados = planilha.importar_de_xlsx(conteudo)
@@ -233,17 +228,13 @@ def rotas() -> APIRouter:
             responses={413: {"description": "Arquivo acima do limite"},
                        415: {"description": "Formato não suportado"},
                        422: {"description": "Sem texto extraível"}})
-    async def ler_memorando(processo_id: uuid.UUID, request: Request,
-                            nome: str = Query(..., min_length=1, max_length=200),
-                            eu: Identidade = Depends(exigir_identidade)) -> MemorandoLido:
+    def ler_memorando(processo_id: uuid.UUID, request: Request,
+                      nome: str = Query(..., min_length=1, max_length=200),
+                      eu: Identidade = Depends(exigir_identidade),
+                      conteudo: bytes = Depends(_corpo_memorando)) -> MemorandoLido:
         extensao = nome.rsplit(".", 1)[-1].lower() if "." in nome else ""
         if extensao not in EXTENSOES_MEMORANDO:
             raise ErroApi(415, "UNSUPPORTED_MEDIA_TYPE", "Envie PDF, DOCX, TXT ou MD")
-        if int(request.headers.get("content-length") or 0) > LIMITE_MEMORANDO:
-            raise ErroApi(413, "PAYLOAD_TOO_LARGE", "O arquivo passa de 15 MB")
-        conteudo = await request.body()
-        if len(conteudo) > LIMITE_MEMORANDO:
-            raise ErroApi(413, "PAYLOAD_TOO_LARGE", "O arquivo passa de 15 MB")
         _obter(_rest(request), eu, str(processo_id))
         try:
             texto = rag.extrair_texto(nome, conteudo)

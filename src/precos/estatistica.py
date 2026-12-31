@@ -22,6 +22,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from decimal import ROUND_HALF_UP, Decimal
+from fractions import Fraction
+from functools import lru_cache
 
 from .matching import Comparabilidade
 from .modelo import (CENTAVO, MOTIVO_NATUREZA_NAO_COMPARAVEL,
@@ -180,6 +182,31 @@ class Anomalia:
                 "id_externo": self.referencia.id_externo}
 
 
+def _faixa_iqr(estatisticas: Estatisticas) -> tuple[Decimal, Decimal]:
+    return (estatisticas.q1 - FATOR_IQR * estatisticas.iqr,
+            estatisticas.q3 + FATOR_IQR * estatisticas.iqr)
+
+
+def criterios_de_atipico(valor: Decimal, estatisticas: Estatisticas) -> list[str]:
+    """Os critérios (IQR, MAD) pelos quais `valor` sai da faixa usual."""
+    inferior, superior = _faixa_iqr(estatisticas)
+    criterios = []
+    if estatisticas.iqr > 0 and not (inferior <= valor <= superior):
+        criterios.append("IQR")
+    corte_mad = CONSISTENCIA_MAD * FATOR_MAD * estatisticas.mad
+    if estatisticas.mad > 0 and abs(valor - estatisticas.mediana) > corte_mad:
+        criterios.append("MAD")
+    return criterios
+
+
+def serie_sem_atipico(valores: list[Decimal]) -> bool:
+    """Nenhum valor da série seria sinalizado por `detectar_anomalias`."""
+    estatisticas = calcular(valores)
+    if estatisticas is None or estatisticas.quantidade < 4:
+        return True
+    return not any(criterios_de_atipico(v, estatisticas) for v in valores)
+
+
 def detectar_anomalias(referencias: list[Referencia],
                        estatisticas: Estatisticas) -> list[Anomalia]:
     """
@@ -196,20 +223,14 @@ def detectar_anomalias(referencias: list[Referencia],
     if estatisticas.quantidade < 4:
         return []
 
-    limite_inferior = estatisticas.q1 - FATOR_IQR * estatisticas.iqr
-    limite_superior = estatisticas.q3 + FATOR_IQR * estatisticas.iqr
-    corte_mad = CONSISTENCIA_MAD * FATOR_MAD * estatisticas.mad
+    limite_inferior, limite_superior = _faixa_iqr(estatisticas)
 
     anomalias: list[Anomalia] = []
     for ref in referencias:
         valor = ref.valor_unitario_normalizado
         if valor is None:
             continue
-        criterios = []
-        if estatisticas.iqr > 0 and not (limite_inferior <= valor <= limite_superior):
-            criterios.append("IQR")
-        if estatisticas.mad > 0 and abs(valor - estatisticas.mediana) > corte_mad:
-            criterios.append("MAD")
+        criterios = criterios_de_atipico(valor, estatisticas)
         if not criterios:
             continue
 
@@ -355,6 +376,27 @@ class Cesta:
     # segurou FORA da cesta: candidatas, gravadas com o motivo, à espera
     # da revisão do servidor.
     em_revisao_cv: list[Referencia] = field(default_factory=list)
+    # Pacote 2.0: apresentação sem prova (conteúdo omitido, campo × texto
+    # divergentes, conversão sem decisão do pedido). Candidatas à revisão
+    # do servidor, nunca da cesta automática.
+    em_revisao_prova: list[Referencia] = field(default_factory=list)
+    # As de `retidas` que saíram pela barreira por atributo: no automático
+    # só uma amostra é gravada (`retidas_a_gravar`); o resto fica contado.
+    barradas_atributo: list[Referencia] = field(default_factory=list)
+    # As de `retidas` por fator de conversão extremo (N-06): também por
+    # amostra no automático — a mesma busca traz dezenas de caixas.
+    retidas_conversao: list[Referencia] = field(default_factory=list)
+    # Abaixo do piso de semelhança, mas com o atributo que define o
+    # produto PROVADO (`atributos.confirmado`): vão para o servidor.
+    atributo_confirmado: list[Referencia] = field(default_factory=list)
+    # Flag `precos_cesta_coerente`: a cesta reprovada no CV foi refeita com
+    # a primeira combinação COERENTE na mesma ordem técnica
+    # (`recompor_coerente`). Vazio = não tentou; ver `para_registro`.
+    coerencia: dict = field(default_factory=dict)
+    # Flag `precos_atributo_provado`: o item é por pacote/caixa e não diz
+    # quantas unidades vêm; a cesta usou UM conteúdo só, à espera de
+    # confirmação do servidor. Vazio = o item diz, ou não é embalagem.
+    embalagem: dict = field(default_factory=dict)
 
     @property
     def valores(self) -> list[Decimal]:
@@ -413,6 +455,9 @@ class PoliticaAmostraAutomatica:
     # Compras.gov; o manual continua pedindo 500
     limite_por_grupo: int = 100
     reserva: int = 10
+    # barradas por atributo gravadas por item, para cada desfecho
+    # (rejeitada | revisão). 19/12/2026: um item de grampo gravava ~150.
+    barradas_por_desfecho: int = 10
     # Maior teto que uma versão desta política já teve. A EMISSÃO e o
     # aviso de integridade perguntam por ele, não pelo teto de hoje: cesta
     # de 6 a 15 formada sob a .3 é histórico legítimo e continua emitível;
@@ -480,6 +525,28 @@ def cv_aceito(cv: Decimal | None) -> bool:
     return cv is not None and cv < CV_DISPERSAO
 
 
+def cv_abaixo_do_limite(valores: list[Decimal],
+                        limite: Decimal = CV_DISPERSAO) -> bool | None:
+    """
+    CV amostral < `limite`, decidido em aritmética RACIONAL exata — sem
+    raiz quadrada nem arredondamento (pacote 2.0, CV01–CV07).
+
+    Com S = Σp e Q = Σp², CV < L ⇔ m(mQ − S²) < L²(m − 1)S². Para L = 25%:
+    16m(mQ − S²) < (m − 1)S². `None` para série com menos de 2 preços (CV
+    indisponível); 75, 100 e 125 dão os dois lados iguais — reprova.
+    """
+    serie = [Fraction(v) for v in valores if v is not None]
+    m = len(serie)
+    if m < 2:
+        return None
+    s = sum(serie, Fraction(0))
+    q = sum((v * v for v in serie), Fraction(0))
+    if s <= 0:
+        return None
+    lim = Fraction(limite)
+    return m * (m * q - s * s) < lim * lim * (m - 1) * s * s
+
+
 def avaliar_barreira_cv(preservados: list[Decimal],
                         novos: list[Decimal]) -> BarreiraCV:
     """A série proposta (preservados + novos) passa pela regra do CV?"""
@@ -493,22 +560,138 @@ def avaliar_barreira_cv(preservados: list[Decimal],
         return BarreiraCV(aprovada=True, motivo="", **base)
     if cv is None:
         return BarreiraCV(aprovada=False, motivo=CV_INDISPONIVEL, **base)
-    if not cv_aceito(cv):
+    # a decisão é a racional exata; o `cv` decimal fica para exibição
+    if not cv_abaixo_do_limite(serie):
         return BarreiraCV(aprovada=False, motivo=CV_ACIMA_DO_LIMITE, **base)
     return BarreiraCV(aprovada=True, motivo="", **base)
 
 
+# ---------------------------------------------------------------------------
+# Cesta coerente (22/12/2026, flag `precos_cesta_coerente`)
+#
+# Medido em produção no caso de 210 itens (19/12): nenhum item saiu cotado
+# pela automação. 127 itens ficaram "amostra insuficiente" com 19 elegíveis
+# em média, e os 55 "ok" (24 elegíveis) também — a cesta das 5 primeiras na
+# ordem técnica reprovava no CV (apagador: 182 elegíveis, mediana R$ 4,37,
+# cesta com CV de 36,6%) e ia inteira para revisão.
+#
+# A regra "nunca por preço" continua: a ordem é a técnica (prioridade de
+# fonte, comparabilidade, rodízio por fonte), e o preço NÃO escolhe — só
+# VETA o conjunto incoerente. Entre as `JANELA_COERENCIA` primeiras da
+# ordem, vale a combinação de menor soma de posições (desempate: a
+# lexicográfica) cuja série, com as escolhas de pessoa, passa na regra
+# exata do CV E não tem preço atípico (IQR/MAD, `detectar_anomalias`) —
+# senão a cesta refeita só troca "revisar CV" por "revisar atípico"
+# (medido: 12 dos 19 itens recompostos no lote de desenvolvimento). Nenhuma preferência por barato ou caro: duas combinações
+# de mesma soma de posições ficam na ordem das posições, nunca do valor.
+# Tenta 5, depois 4, depois 3 — nunca menos que `MINIMO_COERENTE` na cesta,
+# contando as escolhas de pessoa (com 3 delas, uma nova basta). Sem
+# combinação coerente, tudo fica como antes (revisão pelo CV).
+# ---------------------------------------------------------------------------
+VERSAO_COERENCIA = "2026-12-22.coerencia.4"
+JANELA_COERENCIA = 25
+MINIMO_COERENTE = 3
+MOTIVO_FORA_PELA_COERENCIA = (
+    "elegível, fora da cesta automática: com ela a série proposta não "
+    "ficava abaixo do CV de 25% — disponível para inclusão manual")
+
+
+@lru_cache(maxsize=64)
+def _combinacoes_por_posicao(n: int, k: int) -> tuple[tuple[int, ...], ...]:
+    """Combinações de k posições entre n, em ordem de (soma, lexicográfica)."""
+    from itertools import combinations
+
+    return tuple(sorted(combinations(range(n), k), key=lambda c: (sum(c), c)))
+
+
+def recompor_coerente(cesta: "Cesta", preservados: list[Decimal], *,
+                      alvo: int | None = None) -> bool:
+    """
+    Refaz `cesta.selecionadas` com a primeira combinação coerente na ordem
+    técnica (selecionadas, depois excedentes). Devolve True se achou; a
+    trilha fica em `cesta.coerencia`. Não toca em nada quando não acha.
+    """
+    na_cesta = {id(r) for r in cesta.selecionadas}
+    ordem = [r for r in cesta.selecionadas + cesta.excedentes
+             if r.valor_unitario_normalizado is not None
+             and (id(r) in na_cesta
+                  or r.chave_dedupe not in cesta.sinalizar)][:JANELA_COERENCIA]
+    # `alvo`: tamanho que a cesta TINHA (depois do Jev, maior que o que
+    # restou nela); sem ele, o de agora
+    alvo = len(cesta.selecionadas) if alvo is None else int(alvo)
+    tentadas = 0
+    registro = {"versao": VERSAO_COERENCIA, "janela": len(ordem),
+                "alvo": alvo, "achou": False}
+    # pré-filtro em ponto flutuante, com folga: só o conjunto que ele deixa
+    # passar vai para a regra EXATA, que é quem decide
+    reais = [float(r.valor_unitario_normalizado) for r in ordem]
+    fixos = [float(v) for v in preservados if v is not None]
+    s0, q0, m0 = sum(fixos), sum(v * v for v in fixos), len(fixos)
+    lim2 = float(CV_DISPERSAO) ** 2
+    # o mínimo é da CESTA, não das novas: escolha de pessoa conta nele
+    piso = max(1, MINIMO_COERENTE - len(fixos))
+    for k in range(min(alvo, len(ordem)), piso - 1, -1):
+        for posicoes in _combinacoes_por_posicao(len(ordem), k):
+            tentadas += 1
+            s = s0 + sum(reais[i] for i in posicoes)
+            q = q0 + sum(reais[i] * reais[i] for i in posicoes)
+            m = m0 + k
+            if s <= 0 or m * (m * q - s * s) >= lim2 * (m - 1) * s * s * 1.000001:
+                continue
+            valores = [ordem[i].valor_unitario_normalizado for i in posicoes]
+            serie = [*preservados, *valores]
+            if cv_abaixo_do_limite(serie) and serie_sem_atipico(serie):
+                escolhidas = [ordem[i] for i in posicoes]
+                _trocar_cesta(cesta, escolhidas)
+                registro.update(achou=True, k=k, posicoes=list(posicoes),
+                                tentadas=tentadas)
+                cesta.coerencia = registro
+                return True
+    registro["tentadas"] = tentadas
+    cesta.coerencia = registro
+    return False
+
+
+def _trocar_cesta(cesta: "Cesta", escolhidas: list[Referencia]) -> None:
+    motivo_teto = ("elegível, fora da cesta automática pelo teto de "
+                   "referências da cotação automática — disponível para "
+                   "inclusão manual")
+    ficam = {id(r) for r in escolhidas}
+    saem = [r for r in cesta.selecionadas if id(r) not in ficam]
+    fora = {id(r) for r in cesta.excedentes}
+    cesta.excedentes = [r for r in cesta.excedentes if id(r) not in ficam]
+    for referencia in escolhidas:
+        if id(referencia) in fora:
+            if motivo_teto in referencia.motivos:
+                referencia.motivos.remove(motivo_teto)
+            referencia.status = StatusReferencia.SELECIONADA
+    for referencia in saem:
+        referencia.status = StatusReferencia.CANDIDATA
+        referencia.com_motivo(MOTIVO_FORA_PELA_COERENCIA)
+    cesta.selecionadas = list(escolhidas)
+    cesta.excedentes = saem + cesta.excedentes
+
+
 def aplicar_barreira_cv(cesta: "Cesta",
-                        preservados: list[Decimal] | None = None
-                        ) -> BarreiraCV:
+                        preservados: list[Decimal] | None = None,
+                        coerente: bool = False) -> BarreiraCV:
     """
     Avalia a cesta que a automação montou e, reprovada, devolve as
     selecionadas à REVISÃO MANUAL (`cesta.em_revisao_cv`), com o motivo. A
     cesta fica só com o que já era de pessoa — vazia, se não havia nada.
+
+    `coerente` (flag `precos_cesta_coerente`): antes de desistir, procura
+    a primeira combinação coerente na mesma ordem técnica
+    (`recompor_coerente`) e reavalia.
     """
     barreira = avaliar_barreira_cv(list(preservados or []), cesta.valores)
     if barreira.aprovada:
         return barreira
+    if coerente and cesta.selecionadas and \
+            recompor_coerente(cesta, list(preservados or [])):
+        barreira = avaliar_barreira_cv(list(preservados or []), cesta.valores)
+        if barreira.aprovada:
+            return barreira
     for referencia in cesta.selecionadas:
         # "Para conferência" na tela (13/11/2026): a pendência do CV é do
         # servidor decidir, e como candidata ela sumia entre as demais
@@ -537,6 +720,10 @@ def registrar_barreira(estimativa: "Estimativa",
         estimativa.pendencias.append(texto)
 
 
+# Classes de `equivalencia` que a cotação automática nunca põe na cesta.
+FORA_DA_CESTA = ("similar", "incompativel")
+
+
 def selecionar_cesta(
     ranqueadas: list[tuple[Referencia, Comparabilidade]],
     perfil: PerfilNormativo = PADRAO,
@@ -544,12 +731,18 @@ def selecionar_cesta(
     teto: int | None = None,
     saneamento=None,
     texto_item: str = "",
+    prova_estrita: bool = False,
+    *,
+    motor_v2: bool = False,
+    quantidade_item=None,
 ) -> Cesta:
     """
     Monta a cesta por COMPARABILIDADE e prioridade de fonte — nunca por
     preço.
 
-    A ordem é: fonte de maior prioridade normativa primeiro, e dentro
+    Na cotação automática com teto o V2 seleciona por composição de fontes,
+    diversidade de compradores e ordem técnica, respeitando as vagas livres.
+    Para chamadas legadas a ordem é fonte de maior prioridade e dentro
     dela a maior comparabilidade. "Pegue os três menores" produziria uma
     cesta falsa, barata e incomparável (§12).
 
@@ -567,21 +760,32 @@ def selecionar_cesta(
     objetiva e suspeita estatística corroborada. Só as elegíveis concorrem
     à cesta; as demais ficam em `retidas`, com status e motivo técnico.
     `None` = sem triagem, exatamente como antes.
+
+    `prova_estrita` (flag `precos_atributo_provado`): toda característica do
+    nome do item precisa estar escrita na fonte (`prova`), e pacotes de
+    conteúdo diferente ou não informado não se misturam na cesta.
     """
     cesta = Cesta()
     prioridade = {tipo: i for i, tipo
                   in enumerate(perfil.prioridade_de_fontes)}
 
     # Segunda auditoria de 18/10/2026 (N-06): fator de conversão extremo
-    # sem respaldo dos pares sai ANTES de tudo, com ou sem triagem — um
-    # preço multiplicado por 500 também desloca a mediana com que a
-    # triagem julga os outros.
-    ranqueadas = _barreira_de_conversao(ranqueadas, cesta)
+    # sem respaldo dos pares sai antes da triagem — um preço multiplicado
+    # por 500 também desloca a mediana com que a triagem julga os outros.
+    # Auditoria de 18/10/2026 (C-1): o atributo que define o produto
+    # (formato, numeração, tipo, finalidade) é confrontado com o item
+    # ANTES da triagem — produto diferente não entra na estatística.
+    # 22/12/2026: o atributo vem ANTES da conversão. Grampo 23/13 vendido
+    # em caixa de 5.000 é outro produto, não conversão a conferir; e os
+    # pares que respaldam a conversão são do mesmo produto.
+    ranqueadas = _barreira_de_apresentacao(ranqueadas, cesta, texto_item)
     if saneamento is not None:
-        # Auditoria de 18/10/2026 (C-1): o atributo que define o produto
-        # (formato, numeração, tipo, finalidade) é confrontado com o item
-        # ANTES da triagem — produto diferente não entra na estatística.
-        ranqueadas = _barreira_de_atributos(ranqueadas, cesta, texto_item)
+        ranqueadas = _barreira_de_atributos(ranqueadas, cesta, texto_item,
+                                            prova_estrita)
+    ranqueadas = _barreira_de_conversao(ranqueadas, cesta)
+    if saneamento is not None and prova_estrita:
+        ranqueadas = _barreira_de_conteudo(ranqueadas, cesta, texto_item, piso)
+    if saneamento is not None:
         ranqueadas = _triagem_pre_cesta(ranqueadas, cesta, piso, saneamento,
                                         texto_item)
 
@@ -589,6 +793,10 @@ def selecionar_cesta(
     for referencia, comparabilidade in ranqueadas:
         if referencia.valor_unitario_normalizado is None:
             referencia.status = StatusReferencia.REJEITADA
+            if comparabilidade is not None and \
+                    comparabilidade.classe_equivalencia == "incompativel":
+                referencia.com_motivo("[barreira por atributo] "
+                                      + comparabilidade.equivalencia.explicacao)
             cesta.descartadas.append(referencia)
             continue
         # A natureza é conferida ANTES da comparabilidade, e a ordem
@@ -609,7 +817,7 @@ def selecionar_cesta(
         # atributo essencial fica com o servidor; divergência essencial sai
         # da série, com a autoria do sistema ("[barreira por atributo]").
         classe = getattr(comparabilidade, "classe_equivalencia", "")
-        if classe in ("similar", "incompativel"):
+        if classe in FORA_DA_CESTA:
             explicacao = comparabilidade.equivalencia.explicacao
             if classe == "incompativel":
                 referencia.status = StatusReferencia.REJEITADA
@@ -619,6 +827,11 @@ def selecionar_cesta(
                 referencia.com_motivo(f"{explicacao} — disponível para "
                                       "inclusão manual, com o comparativo")
             cesta.descartadas.append(referencia)
+            if saneamento is not None and comparabilidade.score >= piso:
+                # antes era a triagem que as gravava para o servidor; agora
+                # entram na amostra das barradas, com o motivo certo
+                cesta.retidas.append(referencia)
+                cesta.barradas_atributo.append(referencia)
             continue
         if comparabilidade.score < piso:
             referencia.status = StatusReferencia.REVISAO_MANUAL
@@ -626,16 +839,26 @@ def selecionar_cesta(
                 f"comparabilidade {comparabilidade.percentual}% abaixo do "
                 f"piso automático — disponível para inclusão manual")
             cesta.descartadas.append(referencia)
+            provado = _atributo_provado(texto_item, referencia)
+            if provado:
+                referencia.com_motivo(f"mesma {provado} do item; a redação "
+                                      "da fonte difere — confira e inclua")
+                cesta.atributo_confirmado.append(referencia)
             continue
         elegiveis.append((referencia, comparabilidade))
 
-    elegiveis.sort(key=lambda par: (
-        prioridade.get(par[0].fonte.tipo, 99), -par[1].score))
-
-    if teto is not None:
-        elegiveis = _rodizio_por_fonte(elegiveis)
-
     limite = len(elegiveis) if teto is None else max(0, int(teto))
+    if motor_v2:
+        from .sombra import ordenar_oficial
+
+        elegiveis, limite = ordenar_oficial(
+            elegiveis, quantidade_item, limite)
+    else:
+        elegiveis.sort(key=lambda par: (
+            prioridade.get(par[0].fonte.tipo, 99), -par[1].score))
+        if teto is not None:
+            elegiveis = _rodizio_por_fonte(elegiveis)
+
     escolhidas = [r for r, _ in elegiveis[:limite]]
     reservas = [r for r, _ in elegiveis[limite:]]
     if saneamento is not None and teto is not None and escolhidas:
@@ -659,9 +882,12 @@ def selecionar_cesta(
         referencia.status = StatusReferencia.CANDIDATA
         # sem o número: numa reconsulta o teto que sobra é menor que o da
         # política, e "teto de 2" leria como regra diferente
-        referencia.com_motivo(
-            "elegível, fora da cesta automática pelo teto de referências "
-            "da cotação automática — disponível para inclusão manual")
+        if motor_v2 and not limite and teto:
+            referencia.com_motivo("seleção V2 sem cesta suficiente — disponível para revisão")
+        else:
+            referencia.com_motivo(
+                "elegível, fora da cesta automática pelo teto de referências "
+                "da cotação automática — disponível para inclusão manual")
         cesta.excedentes.append(referencia)
 
     # retidas pela triagem (atributo, conversão, saneamento) não são "abaixo
@@ -670,6 +896,47 @@ def selecionar_cesta(
         cesta.motivos.append(
             "nenhuma referência atingiu a comparabilidade mínima")
     return cesta
+
+
+def _atributo_provado(texto_item: str, referencia: Referencia) -> str:
+    from . import atributos
+
+    return (atributos.confirmado(texto_item, referencia.descricao_original)
+            if texto_item else "")
+
+
+def retidas_a_gravar(cesta: Cesta, politica: PoliticaAmostraAutomatica,
+                     ja_gravadas: set[tuple[str, str]] = frozenset()
+                     ) -> list[Referencia]:
+    """
+    As retidas que a cotação automática grava. Todas, menos as barradas por
+    atributo e as de conversão extrema, que entram por amostra
+    (`barradas_por_desfecho` por grupo, na ordem da comparabilidade):
+    centenas de grampos de outra bitola ou de caixas de 5.000 não ajudam a
+    revisão. A que JÁ tem linha no item é sempre regravada, para o status
+    antigo não sobreviver, e ocupa a amostra; o total vai para a trilha.
+    """
+    grupo = {id(r): ("atributo", r.status) for r in cesta.barradas_atributo}
+    grupo.update({id(r): ("conversao",) for r in cesta.retidas_conversao})
+
+    def gravada(r: Referencia) -> bool:
+        return (r.fonte.id, r.id_externo) in ja_gravadas
+
+    vagas: dict = {}
+    for r in cesta.retidas:
+        if id(r) in grupo:
+            g = grupo[id(r)]
+            vagas.setdefault(g, politica.barradas_por_desfecho)
+            vagas[g] -= gravada(r)
+    saida = []
+    for r in cesta.retidas:
+        g = grupo.get(id(r))
+        if g is not None and not gravada(r):
+            if vagas[g] <= 0:
+                continue
+            vagas[g] -= 1
+        saida.append(r)
+    return saida
 
 
 def _rodizio_por_fonte(elegiveis):
@@ -693,6 +960,47 @@ def _rodizio_por_fonte(elegiveis):
     for rodada in range(max((len(f) for f in filas), default=0)):
         saida.extend(f[rodada] for f in filas if rodada < len(f))
     return saida
+
+
+def _contradita(referencia, comparabilidade, texto_item: str) -> bool:
+    """Outro produto pela equivalência ou pelo atributo do item: essa
+    contradição prevalece sobre a falta de prova da apresentação."""
+    if getattr(comparabilidade, "classe_equivalencia", "") == "incompativel":
+        return True
+    if not texto_item:
+        return False
+    from . import atributos
+
+    achado = atributos.conflito_da_referencia(texto_item, referencia)
+    return achado is not None and achado.tipo == atributos.CONTRADIZ
+
+
+def _barreira_de_apresentacao(ranqueadas, cesta: Cesta, texto_item: str = ""):
+    """
+    Apresentação sem prova (`apresentacao`, pacote 2.0) sai da disputa
+    antes da estatística: revisão quando falta prova ou a fonte se
+    contradiz (`em_revisao_prova`, disponível ao servidor), rejeitada
+    quando a apresentação exata foi contrariada. Referência que já é OUTRO
+    produto segue para as barreiras de produto, que dão o motivo certo —
+    uma contradição prevalece sobre a omissão.
+    """
+    seguem = []
+    for referencia, comparabilidade in ranqueadas:
+        decisao = (referencia.apresentacao or {}).get("decisao")
+        if decisao not in ("revisao", "veto") and \
+                (referencia.identidade or {}).get("conflito"):
+            decisao = "revisao"          # conflito de identidade entre portais
+        if decisao not in ("revisao", "veto") or _contradita(
+                referencia, comparabilidade, texto_item):
+            seguem.append((referencia, comparabilidade))
+            continue
+        cesta.descartadas.append(referencia)
+        if decisao == "revisao":
+            referencia.status = StatusReferencia.REVISAO_MANUAL
+            cesta.em_revisao_prova.append(referencia)
+        else:
+            referencia.status = StatusReferencia.REJEITADA
+    return seguem
 
 
 def _barreira_de_conversao(ranqueadas, cesta: Cesta):
@@ -722,15 +1030,78 @@ def _barreira_de_conversao(ranqueadas, cesta: Cesta):
         referencia.status = StatusReferencia.REVISAO_MANUAL
         referencia.com_motivo(extrema.motivo())
         cesta.retidas.append(referencia)
+        cesta.retidas_conversao.append(referencia)
     return seguem
 
 
-def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str):
+def _barreira_de_conteudo(ranqueadas, cesta: Cesta, texto_item: str, piso):
+    """
+    Item por pacote ou caixa que não diz quantas unidades vêm nela: a cesta
+    só soma referências do MESMO conteúdo declarado (o mais frequente entre
+    as comparáveis; o preço não escolhe). As outras vão para revisão com o
+    motivo, e o item não fica pronto: quem define a embalagem é o servidor.
+    """
+    from . import apresentacao, atributos, prova
+
+    item = atributos._norm(texto_item)
+    # "85 FOLHAS" do espiral é capacidade, não conteúdo: mesma leitura de
+    # `apresentacao.avaliar`, senão nenhuma das duas conferia a embalagem
+    folhas = not apresentacao._folha_e_atributo(texto_item)
+    if not item or apresentacao.conteudo_do_texto(texto_item, folhas=folhas) is not None:
+        return ranqueadas               # `apresentacao` já exige e converte
+    # "CX 12X1": o item diz o conteúdo numa forma que `apresentacao` não lê
+    como_unidade = prova.folha_e_unidade(item)
+    pedido = prova.conteudo_do_pacote(item, folhas=como_unidade)
+
+    def disputa(r, c) -> bool:
+        return (r.unidade_normalizada in prova.EMBALAGENS_SEM_CONTEUDO
+                and r.valor_unitario_normalizado is not None
+                and r.natureza_valor in NATUREZAS_COMPARAVEIS
+                and c is not None and c.score >= piso)
+
+    conteudos = {id(r): prova.conteudo_do_pacote(
+        atributos._norm(r.descricao_original), r.capacidade_embalagem,
+        folhas=como_unidade)
+        for r, c in ranqueadas if disputa(r, c)}
+    if not conteudos:
+        return ranqueadas
+    adotado = pedido or prova.conteudo_dominante(list(conteudos.values()))
+    seguem = []
+    for referencia, comparabilidade in ranqueadas:
+        conteudo = conteudos.get(id(referencia))
+        if conteudo is None or (adotado and conteudo == adotado):
+            seguem.append((referencia, comparabilidade))
+            continue
+        referencia.status = StatusReferencia.REVISAO_MANUAL
+        referencia.com_motivo(
+            (f"embalagem com {conteudo} na fonte; o item pede {pedido}"
+             if conteudo and pedido else
+             f"embalagem com {conteudo} na fonte; o item não diz o conteúdo e a cesta "
+             f"usa só embalagens com {adotado}" if conteudo else
+             "a fonte não informa quantas unidades vêm na embalagem; o item pede "
+             f"{pedido}" if pedido else
+             "a fonte não informa quantas unidades vêm na embalagem, e o item também não")
+            + "; requer conferência [barreira por atributo]")
+        cesta.retidas.append(referencia)
+        cesta.barradas_atributo.append(referencia)
+    if pedido:
+        return seguem                   # nada a definir: o item já diz
+    cesta.embalagem = {
+        "adotado": adotado, "com_o_adotado": sum(
+            1 for c in conteudos.values() if adotado and c == adotado),
+        "outro_conteudo": sum(1 for c in conteudos.values() if c and c != adotado),
+        "nao_informado": sum(1 for c in conteudos.values() if not c)}
+    return seguem
+
+
+def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str,
+                           rigor: bool = False):
     """
     Tira da disputa o que a própria descrição da fonte mostra ser outro
     produto (rejeitada) ou não permite conferir (revisão). As duas ficam
-    em `retidas` — GRAVADAS com o motivo, para o servidor reincluir se
-    discordar. Nunca some referência.
+    em `retidas` com o motivo, para o servidor reincluir se discordar; a
+    cotação automática grava uma amostra e conta o resto na trilha
+    (`retidas_a_gravar`).
     """
     from . import atributos
 
@@ -738,7 +1109,8 @@ def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str):
         return ranqueadas
     seguem = []
     for referencia, comparabilidade in ranqueadas:
-        achado = atributos.conflito(texto_item, referencia.descricao_original)
+        achado = atributos.conflito_da_referencia(texto_item, referencia,
+                                                  rigor=rigor)
         if achado is None:
             seguem.append((referencia, comparabilidade))
             continue
@@ -747,6 +1119,7 @@ def _barreira_de_atributos(ranqueadas, cesta: Cesta, texto_item: str):
                              else StatusReferencia.REVISAO_MANUAL)
         referencia.com_motivo(atributos.motivo(achado))
         cesta.retidas.append(referencia)
+        cesta.barradas_atributo.append(referencia)
     return seguem
 
 
@@ -761,8 +1134,13 @@ def _triagem_pre_cesta(ranqueadas, cesta: Cesta, piso: Decimal, politica,
 
     def entra(referencia, comparabilidade) -> bool:
         # invalidação objetiva vale para qualquer referência; a estatística,
-        # só para as comparáveis (o motor não mistura objetos diferentes)
+        # só para as comparáveis (o motor não mistura objetos diferentes).
+        # Similar e incompatível nunca entram na cesta, então também não
+        # formam a mediana que julga as outras: no item 377 (27/12/2026),
+        # luvas e joelhos a R$ 8,60 tiravam os tubos certos, de R$ 25 a 45.
         return (comparabilidade.score >= piso
+                and getattr(comparabilidade, "classe_equivalencia", "")
+                not in FORA_DA_CESTA
                 or referencia.valor_unitario_normalizado is None
                 or not referencia.tem_preco)
 

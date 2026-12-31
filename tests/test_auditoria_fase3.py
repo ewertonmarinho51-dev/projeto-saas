@@ -149,7 +149,23 @@ def test_papel_convertido_longe_dos_pares_vai_para_revisao_n06(
         saneamento_ligado, PAPEL_A4)
     assert texto not in {r.descricao_original for r in escolha.selecionadas}
     assert len(escolha.selecionadas) == 6
-    [retida] = [r for r in escolha.retidas if r.descricao_original == texto]
+    [retida] = [r for r in (escolha.retidas + escolha.em_revisao_prova
+                            + escolha.descartadas)
+                if r.descricao_original == texto][:1]
+    if retida.apresentacao is not None:
+        # Pacote 2.0 (16/12/2026): o pedido declara 500 folhas e a fonte
+        # não prova o mesmo conteúdo (campo 25 × texto "500 folhas"; caixa
+        # de 10 sem a contagem de folhas). Antes de qualquer fator, a
+        # APRESENTAÇÃO segura a referência para revisão — o fator extremo
+        # nem chega a ser calculado.
+        # a caixa de 10 é também papel offset (o item pede sulfite): a
+        # contradição de produto prevalece e ela sai rejeitada
+        assert retida.apresentacao["decisao"] == "revisao"
+        assert retida.valor_unitario_normalizado is None
+        assert any("[apresentação" in m for m in retida.motivos)
+        assert retida.status in (StatusReferencia.REVISAO_MANUAL,
+                                 StatusReferencia.REJEITADA)
+        return
     assert retida.status == StatusReferencia.REVISAO_MANUAL
     [motivo] = [m for m in retida.motivos if "[conversão extrema]" in m]
     assert f"preço convertido pelo fator {fator} (R$ {de} na unidade da "         f"fonte → R$ {para} na unidade do item)" in motivo

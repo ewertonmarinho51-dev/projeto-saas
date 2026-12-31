@@ -19,6 +19,8 @@ const TRECHOS: Record<string, string> = {
   sicro: "Custos de transportes (SICRO)",
   cmed: "Teto de medicamentos (CMED)",
   itens: "Itens",
+  fornecedores: "Fornecedores",
+  registrar: "Registrar cotação",
   admin: "Administração",
   instituicao: "Instituição",
   "base-conhecimento": "Base de Conhecimento",
@@ -30,7 +32,7 @@ const TRECHOS: Record<string, string> = {
   editar: "Editar documento",
 };
 
-const RECURSO: Record<string, string> = { processos: "Processo", precos: "Pesquisa", itens: "Item", documentos: "Documento" };
+const RECURSO: Record<string, string> = { processos: "Processo", precos: "Pesquisa", itens: "Item", documentos: "Documento", fornecedores: "Cotação" };
 
 /** Editor de documento: a casca entra em modo de trabalho (tela inteira, barra lateral recolhida). */
 export function emEditor(caminho: string): boolean {

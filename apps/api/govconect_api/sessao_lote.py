@@ -62,6 +62,10 @@ def expiracao(token: str) -> float | None:
         return None
 
 
+# A lista do Celery no Redis (a fila padrão, a única que o worker consome).
+FILA_DO_WORKER = "celery"
+
+
 class Cofre(Protocol):
     def guardar(self, job_id: str, dados: dict, validade_s: int) -> None: ...
     def ler(self, job_id: str) -> dict | None: ...
@@ -72,6 +76,12 @@ class Cofre(Protocol):
     def soltar(self, job_id: str, dono: str) -> None: ...
     def travado(self, job_id: str) -> bool: ...
     def marcar(self, job_id: str, validade_s: int) -> bool: ...
+    def ha_espera(self) -> bool: ...
+    # Vigília do lote (`vigilia.py`): o estado que decide, fora do alcance
+    # do cliente. Chave própria, ao lado da sessão do mesmo job.
+    def guardar_vigilia(self, job_id: str, dados: dict, validade_s: int) -> None: ...
+    def ler_vigilia(self, job_id: str) -> dict | None: ...
+    def apagar_vigilia(self, job_id: str) -> None: ...
 
 
 class CofreRedis:
@@ -81,6 +91,15 @@ class CofreRedis:
         import redis
 
         self._r = redis.Redis.from_url(redis_url, socket_timeout=10)
+
+    def ha_espera(self) -> bool:
+        """Outro pedido aguarda o worker? Fila ilegível: segue o lote."""
+        import redis
+
+        try:
+            return bool(self._r.llen(FILA_DO_WORKER))
+        except redis.RedisError:
+            return False
 
     @staticmethod
     def _sessao(job_id: str) -> str:
@@ -140,6 +159,26 @@ class CofreRedis:
         return bool(self._r.set(f"{PREFIXO}:{job_id}:reenfileirado", "1", nx=True,
                                 ex=validade_s))
 
+    @staticmethod
+    def _vigilia(job_id: str) -> str:
+        return f"{PREFIXO}:{job_id}:vigilia"
+
+    def guardar_vigilia(self, job_id: str, dados: dict, validade_s: int) -> None:
+        self._r.set(self._vigilia(job_id), json.dumps(dados), ex=max(1, int(validade_s)))
+
+    def ler_vigilia(self, job_id: str) -> dict | None:
+        bruto = self._r.get(self._vigilia(job_id))
+        if not bruto:
+            return None
+        try:
+            dados = json.loads(bruto)
+        except ValueError:
+            return None
+        return dados if isinstance(dados, dict) else None
+
+    def apagar_vigilia(self, job_id: str) -> None:
+        self._r.delete(self._vigilia(job_id))
+
 
 class CofreMemoria:
     """O mesmo contrato, em memória (provas e pilha sem Redis)."""
@@ -147,7 +186,12 @@ class CofreMemoria:
     def __init__(self) -> None:
         self.dados: dict[str, tuple[dict, float]] = {}
         self.travas: dict[str, tuple[str, float]] = {}
+        self.vigilias: dict[str, tuple[dict, float]] = {}
         self._lock = threading.Lock()
+        self.espera = False
+
+    def ha_espera(self):
+        return self.espera
 
     def guardar(self, job_id, dados, validade_s):
         with self._lock:
@@ -203,6 +247,21 @@ class CofreMemoria:
                 return False
             self.travas[chave] = ("1", time.time() + validade_s)
             return True
+
+    def guardar_vigilia(self, job_id, dados, validade_s):
+        with self._lock:
+            self.vigilias[job_id] = (dict(dados), time.time() + validade_s)
+
+    def ler_vigilia(self, job_id):
+        with self._lock:
+            par = self.vigilias.get(job_id)
+            if not par or par[1] < time.time():
+                return None
+            return dict(par[0])
+
+    def apagar_vigilia(self, job_id):
+        with self._lock:
+            self.vigilias.pop(job_id, None)
 
 
 @dataclass
@@ -276,6 +335,11 @@ class Credencial:
     @property
     def expira(self) -> float | None:
         return expiracao(self._acesso)
+
+    @property
+    def limite(self) -> float | None:
+        """Fim da sessão própria do lote (prazo máximo), ou None."""
+        return self._limite if self.propria else None
 
     def token(self, *, forcar: bool = False) -> str:
         """Token válido por pelo menos `MARGEM_DE_RENOVACAO_S` (com sessão

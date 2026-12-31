@@ -432,6 +432,19 @@ INDICE_PNCP_SIMULTANEAS = 4
 _VAGAS_INDICE_PNCP = __import__("threading").BoundedSemaphore(INDICE_PNCP_SIMULTANEAS)
 
 
+def rpc_da_busca_do_indice() -> str:
+    """
+    Qual RPC do índice chamar: a busca em camadas (0064) só com a flag
+    LIDA e ligada. Flag que não pôde ser lida fica na busca antiga — a
+    função nova nunca liga por acidente.
+    """
+    try:
+        ligada = db.flag_ativa(governanca.FLAG_BUSCA_INDICE_CAMADAS)
+    except Exception:  # noqa: BLE001 — leitura de flag nunca liga a novidade
+        ligada = False
+    return "precos_pncp_buscar_camadas" if ligada else "precos_pncp_buscar"
+
+
 def buscar_indice_pncp(termos: list[str], *, uf: str | None = None,
                        desde=None, ate=None, limite: int = 50) -> list[dict]:
     """
@@ -441,8 +454,99 @@ def buscar_indice_pncp(termos: list[str], *, uf: str | None = None,
     derruba a busca é a fonte (`pncp_indice.PNCPIndice`).
     """
     with _VAGAS_INDICE_PNCP:
-        resposta = _cliente().rpc("precos_pncp_buscar", {
+        resposta = _cliente().rpc(rpc_da_busca_do_indice(), {
             "p_termos": [str(t) for t in termos],
+            "p_uf": (uf or None) and str(uf).upper(),
+            "p_desde": desde.isoformat() if desde else None,
+            "p_ate": ate.isoformat() if ate else None,
+            "p_limite": int(limite)}).execute()
+    return resposta.data
+
+
+def resultados_do_indice_pncp(ids: list[str]) -> list[dict]:
+    """
+    As linhas VIGENTES do índice com estas chaves, com o `bruto` inteiro — o
+    mesmo contrato de linha de `buscar_indice_pncp`. O cabeçalho da
+    contratação mora à parte desde a 0061 e é juntado aqui, em duas leituras
+    por chave primária. Linha cujo cabeçalho não veio fica de fora. Erro sobe.
+    """
+    saida: list[dict] = []
+    for inicio in range(0, len(ids), 50):
+        linhas = (_cliente().table("precos_pncp_resultados")
+                  .select("id_externo,bruto,cabecalho_hash,versao_coletor,"
+                          "coletado_em,plataforma,hash_linha,vigente")
+                  .in_("id_externo", list(ids[inicio:inicio + 50]))
+                  .eq("vigente", True).execute()).data or []
+        hashes = sorted({str(l["cabecalho_hash"]) for l in linhas
+                         if l.get("cabecalho_hash")})
+        cabecalhos = {}
+        if hashes:
+            cabecalhos = {c["hash"]: c["cabecalho"] for c in (
+                _cliente().table("precos_cabecalhos_pncp")
+                .select("hash,cabecalho").in_("hash", hashes)
+                .execute()).data or []}
+        for linha in linhas:
+            guardado = linha.pop("cabecalho_hash", None)
+            if guardado:
+                if guardado not in cabecalhos:
+                    continue
+                linha["bruto"] = {**(linha.get("bruto") or {}),
+                                  "contratacao": cabecalhos[guardado]}
+            saida.append(linha)
+    return saida
+
+
+def busca_dos_novos_ligada() -> bool:
+    """A busca do que entrou depois (0065) só com a flag LIDA e ligada."""
+    try:
+        return bool(db.flag_ativa(governanca.FLAG_BUSCA_INDICE_NOVOS))
+    except Exception:  # noqa: BLE001 — leitura de flag nunca liga a novidade
+        return False
+
+
+def flag_lida(nome: str) -> bool:
+    """Flag de comportamento novo: ilegível = desligada."""
+    try:
+        return bool(db.flag_ativa(nome))
+    except Exception:  # noqa: BLE001
+        return False
+
+
+def mudancas_do_indice_pncp(termos: list[str], *, visivel_desde, apos=None,
+                            uf: str | None = None, desde=None, ate=None,
+                            limite: int = 50) -> dict:
+    """
+    Uma página das mudanças do índice do PNCP depois de `visivel_desde`,
+    em ordem estável (visivel_em, id_externo), a partir do cursor `apos`
+    (0066). Devolve `{"linhas", "continua", "cursor"}`. Erro sobe — quem
+    transforma falha em `desconhecido` é a sonda.
+    """
+    apos_visivel, apos_id = (apos or (None, None))
+    with _VAGAS_INDICE_PNCP:
+        resposta = _cliente().rpc("precos_pncp_mudancas_pagina", {
+            "p_termos": [str(t) for t in termos],
+            "p_visivel_desde": visivel_desde.isoformat(),
+            "p_apos_visivel": apos_visivel,
+            "p_apos_id": apos_id,
+            "p_uf": (uf or None) and str(uf).upper(),
+            "p_desde": desde.isoformat() if desde else None,
+            "p_ate": ate.isoformat() if ate else None,
+            "p_limite": int(limite)}).execute()
+    return resposta.data
+
+
+def buscar_indice_pncp_novos(termos: list[str], *, visivel_desde, uf: str | None = None,
+                             desde=None, ate=None, limite: int = 50) -> list[dict]:
+    """
+    As linhas do índice do PNCP que ficaram visíveis DEPOIS de
+    `visivel_desde` (0065) e casam com pelo menos metade dos termos — o
+    filtro de instante vem antes do ranking e do limite. Mesmo contrato de
+    linha de `buscar_indice_pncp`. Erro sobe.
+    """
+    with _VAGAS_INDICE_PNCP:
+        resposta = _cliente().rpc("precos_pncp_buscar_novos", {
+            "p_termos": [str(t) for t in termos],
+            "p_visivel_desde": visivel_desde.isoformat(),
             "p_uf": (uf or None) and str(uf).upper(),
             "p_desde": desde.isoformat() if desde else None,
             "p_ate": ate.isoformat() if ate else None,
@@ -906,9 +1010,62 @@ def confirmar_item(item_id: str, *, atual: EstadoItem | str = EstadoItem.EM_REVI
         raise db._traduzir_erro(exc) from exc  # noqa: SLF001
 
 
+def confirmar_itens(ids: list[str]) -> list[str]:
+    """
+    REVISÃO → COMPLETO de vários itens (a conclusão da cotação), sem
+    justificativa. Devolve os que mudaram: item que saiu da revisão no
+    meio do caminho fica como está. Um a um, 380 itens levavam minutos.
+    """
+    estados.transitar_item(EstadoItem.EM_REVISAO, EstadoItem.COMPLETO)
+    feitos: list[str] = []
+    try:
+        for i in range(0, len(ids), LOTE_DE_IDS):
+            resposta = (_cliente().table(TABELA_ITENS)
+                        .update({"estado": EstadoItem.COMPLETO.value})
+                        .in_("id", ids[i:i + LOTE_DE_IDS])
+                        .eq("estado", EstadoItem.EM_REVISAO.value).execute())
+            feitos += [str(linha["id"]) for linha in resposta.data or []]
+        return feitos
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise db._traduzir_erro(exc) from exc  # noqa: SLF001
+
+
 # ---------------------------------------------------------------------------
 # Referências
 # ---------------------------------------------------------------------------
+# Ids num `in.(…)`: a URL do PostgREST tem limite.
+LOTE_DE_IDS = 50
+
+
+def referencias_dos_itens(ids: list[str], pagina: int = 1000) -> dict[str, list[dict]]:
+    """
+    `listar_referencias` de vários itens, em poucas idas ao banco. Uma ida
+    por item custava quase um segundo cada: com 380 itens, a emissão do
+    relatório não abria.
+    """
+    saida: dict[str, list[dict]] = {str(i): [] for i in ids}
+    try:
+        for i in range(0, len(ids), LOTE_DE_IDS):
+            lidas = 0
+            while True:
+                linhas = (_cliente().table(TABELA_REFERENCIAS).select("*")
+                          .in_("item_id", ids[i:i + LOTE_DE_IDS])
+                          .order("score", desc=True).order("id")
+                          .range(lidas, lidas + pagina - 1).execute()).data or []
+                for linha in linhas:
+                    saida[str(linha["item_id"])].append(linha)
+                lidas += len(linhas)
+                if len(linhas) < pagina:
+                    break
+        return saida
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise db._traduzir_erro(exc) from exc  # noqa: SLF001
+
+
 def registrar_referencias(
         item_id: str, coletadas: list[Referencia] | list[tuple],
         ) -> list[dict]:
@@ -1050,6 +1207,24 @@ def registrar_evento(pesquisa_id: str, tipo: str, *,
         return None
 
 
+def registrar_eventos_dos_itens(pesquisa_id: str, tipo: str, ids: list[str], *,
+                                ator: str | None, descricao: str) -> None:
+    """O mesmo ato em vários itens: um evento por item, numa escrita só.
+    Falha vira incidente, como em `registrar_evento`."""
+    registros = [{"pesquisa_id": pesquisa_id, "tenant_id": db.tenant_atual(),
+                  "item_id": i, "ator": ator, "automatico": False, "tipo": tipo,
+                  "descricao": descricao, "payload": {}, "idempotency_key": ""}
+                 for i in ids]
+    if not registros:
+        return
+    try:
+        _cliente().table(TABELA_EVENTOS).insert(registros).execute()
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        db.registrar_incidente(exc, contexto="trilha da pesquisa de preços")
+
+
 TABELA_EMISSOES = "pesquisa_preco_emissoes"
 
 
@@ -1148,18 +1323,36 @@ def listar_eventos(pesquisa_id: str, limite: int = 200) -> list[dict]:
         raise db._traduzir_erro(exc) from exc  # noqa: SLF001
 
 
-def buscas_da_pesquisa(pesquisa_id: str, limite: int = 5000) -> list[dict]:
-    """As buscas da trilha (item, data, modo), da mais nova para a mais velha."""
+def buscas_da_pesquisa(pesquisa_id: str, limite: int = 20000,
+                       pagina: int = 1000) -> list[dict]:
+    """
+    As buscas da trilha (item, data, modo), da mais nova para a mais velha.
+
+    Paginado (15/12/2026): o PostgREST devolve no máximo mil linhas por
+    pedido, e o `limit(5000)` de antes era cortado em silêncio — a cotação
+    de 383 itens já tem 1.417 buscas, e o item cuja última busca caísse
+    depois da milésima parecia nunca buscado.
+    """
+    saida: list[dict] = []
     try:
-        resposta = (_cliente().table(TABELA_EVENTOS)
-                    .select("item_id,criado_em,modo:payload->>modo,"
-                            "expansao:payload->expansao,"
-                            "desfecho:payload->>desfecho,"
-                            "assinatura:payload->>assinatura")
-                    .eq("pesquisa_id", pesquisa_id)
-                    .in_("tipo", ["busca_concluida", "busca_falhou"])
-                    .order("criado_em", desc=True).limit(limite).execute())
-        return resposta.data or []
+        while len(saida) < limite:
+            resposta = (_cliente().table(TABELA_EVENTOS)
+                        .select("item_id,criado_em,modo:payload->>modo,"
+                                "expansao:payload->expansao,"
+                                "desfecho:payload->>desfecho,"
+                                "desfechos:payload->desfechos,"
+                                "assinatura:payload->>assinatura,"
+                                "adiadas:payload->fontes_adiadas")
+                        .eq("pesquisa_id", pesquisa_id)
+                        .in_("tipo", ["busca_concluida", "busca_falhou"])
+                        .order("criado_em", desc=True).order("id", desc=True)
+                        .range(len(saida), min(limite, len(saida) + pagina) - 1)
+                        .execute())
+            linhas = resposta.data or []
+            saida.extend(linhas)
+            if len(linhas) < pagina:
+                break
+        return saida
     except SemSessao:
         raise
     except Exception as exc:  # noqa: BLE001
@@ -1189,6 +1382,26 @@ def evento_decisao(pesquisa_id: str, item_id: str, chave: str) -> dict | None:
                 .eq("item_id", item_id).eq("idempotency_key", chave)
                 .limit(1).execute())
     return resposta.data[0]["payload"] if resposta.data else None
+
+
+def item_da_chave(pesquisa_id: str, chave: str) -> str | None:
+    """O item que o ato com esta chave de idempotência já incluiu, ou None.
+
+    A chave mora no evento de inclusão (índice único `(pesquisa_id,
+    idempotency_key)` da 0021): repetir o pedido cujo retorno se perdeu
+    devolve o mesmo item em vez de gravar outro (QA-12)."""
+    if not chave:
+        return None
+    try:
+        resposta = (_cliente().table(TABELA_EVENTOS).select("item_id")
+                    .eq("tenant_id", db.tenant_atual()).eq("pesquisa_id", pesquisa_id)
+                    .eq("idempotency_key", chave).limit(1).execute())
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise db._traduzir_erro(exc) from exc  # noqa: SLF001
+    linha = (resposta.data or [None])[0]
+    return str(linha["item_id"]) if linha and linha.get("item_id") else None
 
 
 def analises_do_item(item_id: str) -> list[dict]:

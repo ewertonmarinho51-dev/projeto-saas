@@ -3,16 +3,15 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { EsqueletoDoPainel } from "@/components/esqueletos";
+import { IndicadoresDeProcessos } from "@/components/indicadores-processos";
 import { ListaDeProcessos } from "@/components/lista-processos";
 import { rotuloEstadoPesquisa } from "@/components/precos";
-import { situacaoDaPesquisa, STATUS } from "@/components/situacao";
-import { Alert, Button, Card, EmptyState, Icon, KpiCard, PageHead, StatusBadge } from "@/design-system";
-import { chamarApi, precosHabilitado, type Pagina, type Processo, type ResumoPesquisa } from "@/lib/api";
+import { endereco } from "@/components/processos-url";
+import { situacaoDaPesquisa } from "@/components/situacao";
+import { Alert, Button, Card, EmptyState, Icon, PageHead, StatusBadge } from "@/design-system";
+import { chamarApi, precosHabilitado, type Pagina, type PainelDeProcessos, type Processo, type ResumoPesquisa } from "@/lib/api";
 
 export const metadata: Metadata = { title: "Início" };
-
-/** O máximo que a API entrega numa página: os indicadores contam sobre ela. */
-const AMOSTRA = 100;
 
 /** Pesquisas recentes, ou `null` quando o módulo está desligado ou a leitura falhou. */
 async function pesquisasRecentes(): Promise<{ itens: ResumoPesquisa[] } | { falhou: true } | null> {
@@ -26,8 +25,8 @@ async function pesquisasRecentes(): Promise<{ itens: ResumoPesquisa[] } | { falh
 
 /**
  * Painel inicial (HomeScreen do ui_kit) com dados da API, só:
- * indicadores contados sobre os processos que a pessoa pode ver (o RLS
- * decide quais), situação e progresso como o domínio calculou, e as
+ * indicadores contados no banco sobre todos os processos que a pessoa
+ * pode ver (o RLS decide quais), situação e progresso como o domínio calculou, e as
  * pesquisas de preços recentes quando o módulo está ligado. Nenhum valor
  * monetário é somado aqui — o que aparece de dinheiro é a `exibicao` da
  * API, como veio.
@@ -60,58 +59,32 @@ export default function Inicio() {
 }
 
 async function Painel() {
-  const [{ dados }, pesquisas] = await Promise.all([
-    chamarApi<Pagina<Processo>>(`/processos?limit=${AMOSTRA}`),
+  const [{ dados }, { dados: numeros }, pesquisas] = await Promise.all([
+    chamarApi<Pagina<Processo>>("/processos?limit=5"),
+    chamarApi<PainelDeProcessos>("/processos/painel"),
     pesquisasRecentes(),
   ]);
   const processos = dados.itens;
-  const parcial = dados.proximo_cursor !== null;
-  const escopo = parcial ? `entre os ${AMOSTRA} mais recentes` : "no seu acesso";
-
-  const contar = (status: string) => processos.filter((p) => p.status === status).length;
-  const concluidos = contar(STATUS.concluido);
-  const emRevisao = contar(STATUS.emRevisao);
-  const andamento = processos.length - concluidos - contar(STATUS.arquivado);
-  const aguardando = processos.filter((p) => p.status === STATUS.aguardandoPrecos);
-  const aprovados = processos.reduce((s, p) => s + p.progresso.feitos, 0);
-  const exigidos = processos.reduce((s, p) => s + p.progresso.total, 0);
-  const comPrecos = pesquisas !== null;
+  const aguardando = numeros.aguardando_precos;
 
   return (
     <>
-      {processos.length > 0 && (
-        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          <KpiCard label="Processos em andamento" value={andamento} icon="folder-open" footnote={escopo} />
-          <KpiCard
-            label="Documentos aprovados"
-            value={aprovados}
-            icon="file-text"
-            footnote={`de ${exigidos} exigidos pelos processos`}
-          />
-          <KpiCard
-            label="Em revisão"
-            value={emRevisao}
-            icon="eye"
-            footnote="documento gerado esperando conferência"
-          />
-          <KpiCard label="Concluídos" value={concluidos} icon="check-circle" footnote="todos os documentos aprovados" />
-        </div>
-      )}
+      {numeros.total > 0 && <IndicadoresDeProcessos painel={numeros} />}
 
-      {aguardando.length > 0 && (
+      {aguardando > 0 && (
         <Alert
           variant="warning"
           title={
-            aguardando.length === 1
+            aguardando === 1
               ? "1 processo aguardando pesquisa de preços"
-              : `${aguardando.length} processos aguardando pesquisa de preços`
+              : `${aguardando} processos aguardando pesquisa de preços`
           }
           actions={
             <>
-              <Button size="sm" variant="secondary" href={`/app/processos/${aguardando[0].id}`}>
-                Abrir {aguardando.length === 1 ? "o processo" : "o mais recente"}
+              <Button size="sm" variant="secondary" href={endereco({ situacao: "aguardando_precos" })}>
+                Ver {aguardando === 1 ? "o processo" : "os processos"}
               </Button>
-              {comPrecos && (
+              {pesquisas !== null && (
                 <Button size="sm" variant="ghost" href="/app/precos">
                   Ir para Preços
                 </Button>
@@ -136,7 +109,7 @@ async function Painel() {
         }
       >
         {processos.length > 0 ? (
-          <ListaDeProcessos processos={processos.slice(0, 5)} />
+          <ListaDeProcessos processos={processos} />
         ) : (
           <EmptyState
             title="Nenhum processo ainda"
@@ -183,7 +156,7 @@ async function Painel() {
                       )}
                     </span>
                     <span className="gc-num text-[length:var(--gc-fs-sm)] text-secundario">
-                      {q.valor_global ? q.valor_global.exibicao : "Sem valor global"}
+                      {(q.valor_global ?? q.soma_dos_itens)?.exibicao ?? "Sem valor global"}
                     </span>
                     <StatusBadge status={situacaoDaPesquisa(q.estado)} label={rotuloEstadoPesquisa(q.estado)} />
                     <Icon

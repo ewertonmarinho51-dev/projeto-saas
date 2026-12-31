@@ -19,6 +19,7 @@ aceita sugestão: este arquivo só olha para dado de fonte oficial.
 
 from __future__ import annotations
 
+import re
 import unicodedata
 from dataclasses import dataclass
 from decimal import Decimal
@@ -35,7 +36,10 @@ from .modelo import Referencia
 # ---------------------------------------------------------------------------
 _CANONICAS = {
     "UNIDADE": ("UNIDADE", ("UN", "UND", "UNID", "UNIDADE", "PC", "PCA",
-                            "PECA", "PÇ")),
+                            "PECA", "PÇ",
+                            # plural e abreviação do PNCP (27/12/2026)
+                            "UNIDADES", "UNI", "UNIDAD", "UNDS", "UNIDS",
+                            "PECAS", "PCS")),
     "CAIXA": ("CAIXA", ("CX", "CAIXA", "CAIXAS")),
     # "PC." não está aqui: `canonizar` tira o ponto final antes da busca,
     # e "PC" é UNIDADE — a entrada nunca era alcançada. "PAC" é como
@@ -53,7 +57,9 @@ _CANONICAS = {
     "BLOCO": ("BLOCO", ("BL", "BLOCO", "BLOCOS")),
     "FOLHA": ("FOLHA", ("FL", "FLS", "FOLHA", "FOLHAS")),
     "METRO": ("METRO", ("M", "MT", "METRO", "METROS")),
-    "QUILOGRAMA": ("QUILOGRAMA", ("KG", "QUILO", "QUILOGRAMA", "QUILOS")),
+    "QUILOGRAMA": ("QUILOGRAMA", ("KG", "QUILO", "QUILOGRAMA", "QUILOS",
+                                  "QUILOGRAMAS", "KILO", "KILOS",
+                                  "KILOGRAMA", "KILOGRAMAS")),
     "GRAMA": ("GRAMA", ("G", "GR", "GRAMA", "GRAMAS")),
     "LITRO": ("LITRO", ("L", "LT", "LITRO", "LITROS")),
     "MILILITRO": ("MILILITRO", ("ML", "MILILITRO", "MILILITROS")),
@@ -292,7 +298,49 @@ def canonizar(sigla: str | None) -> str | None:
     texto = "".join(c for c in texto if not unicodedata.combining(c))
     # quebra de linha, tabulação e espaço duplo da planilha viram um espaço
     texto = " ".join(texto.split()).rstrip(".").strip()
+    return _exata(texto) or _escrita_composta(texto)
+
+
+def _exata(texto: str) -> str | None:
+    texto = texto.strip().rstrip(".").strip()
     return _POR_SIGLA.get(texto) or _POR_SIGLA_COLADA.get(texto.replace(" ", ""))
+
+
+# Como os sistemas de compra escrevem a mesma unidade no PNCP: "UNIDADE (UN)",
+# "UN - UNIDADE", "UNIDADE UND", "1,00 UNIDADE", "UNIDADE 0,00" (capacidade
+# não informada), "UNIDADE(S)", "EMBALAGEM 1.0 UNIDADE". Medido em 27/12/2026
+# na cotação de 383 itens: só "UNIDADE (UN)" tirou 220 referências de 46 dos
+# 109 itens que ficaram sem preço.
+_PLURAL = re.compile(r"\((?:S|ES)\)")
+_QUANTIDADE_UM = re.compile(r"^1(?:[.,]0+)?\s+(?=[A-Z])")
+_CAPACIDADE_ZERO = re.compile(r"\s+0(?:[.,]0+)?$")
+_AVULSO = re.compile(r"^(?:EMBALAGEM|AVULSO)\s+1(?:[.,]0+)?\s+(.+)$")
+_SEPARADOR = re.compile(r"[()]|\s[-/]\s")
+
+
+def _escrita_composta(texto: str) -> str | None:
+    """
+    A unidade escrita mais de uma vez na mesma célula. TODAS as partes têm de
+    dizer a MESMA unidade: "UNIDADE (CX)" se contradiz e "CAIXA 100 UN" traz
+    quantidade — as duas seguem desconhecidas.
+    """
+    texto = _PLURAL.sub("", texto)
+    avulso = _AVULSO.match(texto)
+    if avulso:
+        # embalagem com exatamente UMA unidade de contagem é a própria unidade
+        return "UNIDADE" if _unica(avulso.group(1)) == "UNIDADE" else None
+    return _unica(_CAPACIDADE_ZERO.sub("", _QUANTIDADE_UM.sub("", texto)))
+
+
+def _unica(texto: str) -> str | None:
+    achadas: set[str | None] = set()
+    for parte in _SEPARADOR.split(texto):
+        parte = parte.strip(" -/")
+        if parte:
+            inteira = _exata(parte)
+            achadas.update([inteira] if inteira
+                           else [_exata(p) for p in parte.split()])
+    return achadas.pop() if len(achadas) == 1 else None
 
 
 def conteudo_declarado(descricao: str | None) -> Decimal | None:
@@ -303,8 +351,6 @@ def conteudo_declarado(descricao: str | None) -> Decimal | None:
     Só o que está escrito: sem a frase, `None`, e nenhuma conversão entre
     embalagens é tentada.
     """
-    import re
-
     texto = unicodedata.normalize("NFKD", str(descricao or "").upper())
     texto = "".join(c for c in texto if not unicodedata.combining(c))
     achado = re.search(
@@ -366,7 +412,10 @@ def fator_de_conversao(origem: str | None, destino: str | None,
 
 
 def normalizar(referencia: Referencia, unidade_do_processo: str | None,
-               conteudo_do_processo: Decimal | None = None) -> Referencia:
+               conteudo_do_processo: Decimal | None = None, *,
+               descricao_do_processo: str | None = None,
+               politica_apresentacao: str | None = None,
+               prova_textual_homologada: bool = False) -> Referencia:
     """
     Preenche `unidade_normalizada` e `valor_unitario_normalizado` — ou
     recusa e diz por quê.
@@ -374,7 +423,16 @@ def normalizar(referencia: Referencia, unidade_do_processo: str | None,
     A referência é devolvida sempre: recusar a conversão nunca descarta o
     dado coletado. O que muda é que ela chega ao revisor com o preço na
     unidade original e o motivo visível.
+
+    Com `descricao_do_processo` (pacote 2.0), o conteúdo da apresentação é
+    provado dos dois lados antes de qualquer fator (`apresentacao`). A
+    normalização é sempre RECALCULADA do original: derivados de uma rodada
+    anterior são limpos antes, para que uma prova que falhou agora não
+    deixe o preço convertido da vez passada.
     """
+    referencia.unidade_normalizada = None
+    referencia.valor_unitario_normalizado = None
+    referencia.apresentacao = None
     if not referencia.tem_preco:
         return referencia.com_motivo("referência sem preço unitário")
 
@@ -390,6 +448,13 @@ def normalizar(referencia: Referencia, unidade_do_processo: str | None,
         return referencia.com_motivo(
             MOTIVO_ITEM_SEM_UNIDADE.format(
                 unidade=str(unidade_do_processo or "").strip() or "vazia"))
+
+    if descricao_do_processo is not None:
+        feito = _pela_apresentacao(
+            referencia, destino, descricao_do_processo,
+            politica_apresentacao, prova_textual_homologada)
+        if feito is not None:
+            return feito
 
     fator, motivo = fator_de_conversao(
         referencia.unidade_original, unidade_do_processo,
@@ -409,6 +474,38 @@ def normalizar(referencia: Referencia, unidade_do_processo: str | None,
             f"preço convertido de {canonizar(referencia.unidade_original)} "
             f"para {destino} pelo fator {format(fator, 'f')} informado pela "
             "fonte")
+    return referencia
+
+
+def _pela_apresentacao(referencia: Referencia, destino: str,
+                       descricao_do_processo: str, politica: str | None,
+                       prova_textual: bool) -> Referencia | None:
+    """A apresentação decide quando o pedido declara o conteúdo e as duas
+    siglas são de contagem/embalagem. `None` = não se aplica; segue a
+    conversão de grandeza de sempre."""
+    from . import apresentacao
+
+    origem = canonizar(referencia.unidade_original)
+    pacote = EMBALAGENS | CONTAGEM
+    if origem is None or origem not in pacote or destino not in pacote:
+        return None
+    decisao = apresentacao.avaliar(
+        pedido=descricao_do_processo,
+        descricao_fonte=referencia.descricao_original,
+        capacidade=referencia.capacidade_embalagem, politica=politica,
+        prova_textual_homologada=prova_textual)
+    if decisao is None:
+        return None
+    referencia.apresentacao = decisao.para_registro()
+    if not decisao.admite_preco:
+        return referencia.com_motivo(
+            ("[apresentação] " if decisao.decisao == apresentacao.VETO
+             else "[apresentação — revisão] ") + decisao.motivo)
+    referencia.unidade_normalizada = destino
+    referencia.valor_unitario_normalizado = decisao.preco_no_destino(
+        referencia.valor_unitario_original)
+    if decisao.decisao == apresentacao.CONVERTER:
+        referencia.com_motivo(f"[apresentação] {decisao.motivo}")
     return referencia
 
 

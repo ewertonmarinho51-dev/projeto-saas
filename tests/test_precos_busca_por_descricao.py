@@ -12,6 +12,8 @@ from __future__ import annotations
 import json
 from decimal import Decimal
 
+import pytest
+
 from src.precos import catalogo, execucao, matching, unidades
 from src.precos.compras_gov import ComprasGovAdapter
 from src.precos.fontes import Consulta
@@ -207,7 +209,8 @@ def test_sem_quantidade_dos_dois_lados_a_conversao_e_recusada():
 # ---------------------------------------------------------------------------
 # pipeline inteiro, sem CATMAT
 # ---------------------------------------------------------------------------
-def test_item_sem_catmat_sai_com_estimativa():
+@pytest.mark.parametrize("politica", [None, "conversivel"])
+def test_item_sem_catmat_sai_com_estimativa(politica):
     compras = {"19746": [
         _compra(19746, 29.0, "PAPEL PARA IMPRESSÃO FORMATADO, TIPO: SULFITE, "
                 "TAMANHO: A4, GRAMATURA: 75 G/M2, COR: BRANCO", "EMB", 500.0),
@@ -221,11 +224,20 @@ def test_item_sem_catmat_sai_com_estimativa():
             "descricao": "PAPEL A4 BRANCO. Papel sulfite branco, formato A4, "
                          "gramatura 75 g/m², impressão a laser, pacote "
                          "contendo 500 folhas."}
+    if politica:
+        item["politica_apresentacao"] = politica
     resultado = execucao.pesquisar_item(
         item, [ComprasGovAdapter(abrir_url=_api(compras, []))],
         filtros={"data_base": "2026-10-14"})
     estimativa = resultado.estimativa
     assert estimativa and estimativa.valor_unitario is not None
-    # EMB de 100 folhas a R$ 6 vira R$ 30 o pacote de 500
     valores = sorted(estimativa.cesta.valores)
-    assert valores == [Decimal("28"), Decimal("29"), Decimal("30")]
+    if politica == "conversivel":
+        # o pedido admite conversão e a capacidade é campo estruturado:
+        # EMB de 100 folhas a R$ 6 vira R$ 30 o pacote de 500
+        assert valores == [Decimal("28"), Decimal("29"), Decimal("30")]
+    else:
+        # Pacote 2.0: sem decisão do pedido sobre a apresentação, pacote
+        # de 100 contra pacote de 500 é mudança material — revisão, não
+        # conversão automática
+        assert valores == [Decimal("28"), Decimal("29")]

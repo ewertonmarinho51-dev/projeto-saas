@@ -28,6 +28,7 @@ descrição é feita aqui, sobre o que a janela devolveu.
 
 from __future__ import annotations
 
+import contextvars
 import json
 import threading
 import time
@@ -37,6 +38,7 @@ import urllib.parse
 import urllib.request
 from datetime import date, timedelta
 
+from . import origem
 from .fontes import (PAGINA_MAXIMA, PAGINA_MINIMA, Consulta,
                      FontePesquisaPreco, ResultadoBusca)
 from .modelo import (Fonte, NaturezaValor, Referencia, data_do_resultado, para_data,
@@ -66,6 +68,22 @@ TIMEOUT_S = 30
 # (docs/pesquisa-precos-2026-11/E_ESTABILIDADE_E_PARALELO.md).
 SIMULTANEAS = 4
 _VAGAS = threading.BoundedSemaphore(SIMULTANEAS)
+
+# Tempo do Compras.gov POR ITEM na passada principal do lote (14/12/2026):
+# medido 52 s de 61 s da busca de um item (índice 1,8 s, BPS 0,4 s). Com a
+# flag `precos_compras_gov_prazo_no_lote`, o worker põe o prazo neste
+# contexto; o que não couber vira consulta ADIADA e é buscado na rodada de
+# recuperação, sem prazo. Fora do lote (ou sem flag) nada muda.
+PRAZO_NO_LOTE_S = 15.0
+PRAZO_NO_LOTE: contextvars.ContextVar[float | None] = contextvars.ContextVar(
+    "compras_gov_prazo_no_lote", default=None)
+_LIMITE = threading.local()
+
+
+def _restante() -> float | None:
+    """Segundos que faltam para o prazo do item nesta thread (None = sem prazo)."""
+    ate = getattr(_LIMITE, "ate", None)
+    return None if ate is None else ate - time.monotonic()
 
 # Busca pela DESCRIÇÃO: quantos grupos do catálogo (PDM) consultar. Uma
 # página de 500 compras por PDM sai em ~1,6 s (medido em 14/10/2026: 180
@@ -116,7 +134,10 @@ class ComprasGovAdapter(FontePesquisaPreco):
 
     fonte = FONTE_ITENS
 
-    def __init__(self, abrir_url=None, catalogo=None) -> None:
+    def __init__(self, abrir_url=None, catalogo=None, *,
+                 grupo_por_nome: bool = False) -> None:
+        # flag `precos_grupo_por_nome`: ver `nomes_do_catalogo`
+        self.grupo_por_nome = grupo_por_nome
         # injetável para que os testes rodem sobre fixtures reais sem
         # depender da internet (§48)
         self._abrir = abrir_url or self._abrir_url
@@ -140,7 +161,9 @@ class ComprasGovAdapter(FontePesquisaPreco):
         requisicao = urllib.request.Request(
             url, headers={"Accept": "application/json",
                           "User-Agent": "GovDocs/pesquisa-precos"})
-        with urllib.request.urlopen(requisicao, timeout=TIMEOUT_S) as resposta:
+        restante = _restante()
+        espera = TIMEOUT_S if restante is None else max(1.0, min(TIMEOUT_S, restante))
+        with urllib.request.urlopen(requisicao, timeout=espera) as resposta:
             return resposta.read().decode("utf-8")
 
     def _obter(self, caminho: str, parametros: dict,
@@ -157,6 +180,13 @@ class ComprasGovAdapter(FontePesquisaPreco):
             return self._memoria[url]
         recuo = RECUO_INICIAL_S
         for tentativa in range(1, TENTATIVAS + 1):
+            restante = _restante()
+            if restante is not None and restante <= 0:
+                resultado.adiada = True
+                resultado.falhar(
+                    f"{self.fonte.nome}: tempo do lote esgotado neste item; "
+                    "a consulta segue na rodada de recuperação")
+                return None
             try:
                 resultado.chamadas += 1
                 with _VAGAS:
@@ -178,6 +208,9 @@ class ComprasGovAdapter(FontePesquisaPreco):
                 # Esgotar o tempo de leitura não é soluço de rede: é a API
                 # lenta para ESTA consulta, e repetir multiplicava a espera
                 # (3 × 45 s por item). Falha uma vez e segue.
+                restante = _restante()
+                if restante is not None and restante <= 1.0:
+                    resultado.adiada = True
                 resultado.falhar(
                     f"{self.fonte.nome} não respondeu em {TIMEOUT_S} s em "
                     f"{caminho}")
@@ -207,6 +240,17 @@ class ComprasGovAdapter(FontePesquisaPreco):
     # caminhos de busca
     # ------------------------------------------------------------------
     def pesquisar(self, consulta: Consulta) -> ResultadoBusca:
+        """A busca do item, com o prazo do lote quando o worker o pôs
+        (`PRAZO_NO_LOTE`); o prazo vale para esta thread e esta chamada."""
+        prazo = PRAZO_NO_LOTE.get()
+        anterior = getattr(_LIMITE, "ate", None)
+        _LIMITE.ate = None if prazo is None else time.monotonic() + prazo
+        try:
+            return self._pesquisar(consulta)
+        finally:
+            _LIMITE.ate = anterior
+
+    def _pesquisar(self, consulta: Consulta) -> ResultadoBusca:
         """
         Pelo código quando há; pela DESCRIÇÃO e especificação quando não.
 
@@ -261,11 +305,21 @@ class ComprasGovAdapter(FontePesquisaPreco):
         pdms: list[dict] = []
         vistos: set[str] = set()
         for texto in textos:
-            for pdm in catalogo.pdms_para(texto, PDMS_POR_ITEM):
+            achados = (self._pdms_do_nome(catalogo, texto)
+                       or catalogo.pdms_para(texto, PDMS_POR_ITEM))
+            for pdm in achados[:PDMS_POR_ITEM]:
                 if str(pdm["codigo"]) not in vistos:
                     vistos.add(str(pdm["codigo"]))
                     pdms.append(pdm)
         return pdms
+
+    def _pdms_do_nome(self, catalogo, texto: str) -> list[dict]:
+        if not self.grupo_por_nome:
+            return []
+        from .especificacao import nome_do_item
+        from .nomes_do_catalogo import grupos
+
+        return grupos(nome_do_item(_sem_acento(texto)), catalogo.pdms())
 
     def _por_descricao_via_catalogo(self, consulta: Consulta,
                                     resultado: ResultadoBusca) -> None:
@@ -454,7 +508,8 @@ def _iso(valor: date | None) -> str | None:
 
 def _referencia_de_preco_praticado(bruto: dict) -> Referencia:
     """`1_consultarMaterial` → modelo normalizado."""
-    return Referencia(
+    decisao = origem.decidir_preco_praticado(bruto)
+    referencia = Referencia(
         fonte=FONTE_PRECOS,
         id_externo=str(bruto.get("idCompraItem")
                        or bruto.get("idItemCompra") or ""),
@@ -462,8 +517,9 @@ def _referencia_de_preco_praticado(bruto: dict) -> Referencia:
         descricao_original=(bruto.get("descricaoDetalhadaItem")
                             or bruto.get("descricaoItem") or ""),
         unidade_original=bruto.get("siglaUnidadeFornecimento"),
-        quantidade_original=para_decimal(bruto.get("quantidade")),
-        valor_unitario_original=para_decimal(bruto.get("precoUnitario")),
+        quantidade_original=decisao.quantidade,
+        # o número e o campo saem da MESMA decisão (`origem`)
+        valor_unitario_original=decisao.valor,
         capacidade_embalagem=para_decimal(
             bruto.get("capacidadeUnidadeFornecimento")),
         codigo_catalogo=_texto(bruto.get("codigoItemCatalogo")),
@@ -485,9 +541,13 @@ def _referencia_de_preco_praticado(bruto: dict) -> Referencia:
         # efetivamente pagou — é o nome e o propósito do endpoint, e
         # `precoUnitario` é o valor da compra realizada. É a única
         # origem deste projeto cuja natureza não depende de qual campo
-        # veio preenchido.
-        natureza_valor=NaturezaValor.PRATICADO,
+        # veio preenchido. Sem número utilizável, `OUTRO`: nada a compor.
+        natureza_valor=decisao.natureza,
+        origem_valor=decisao.para_registro(),
     )
+    for motivo in decisao.motivos:
+        referencia.com_motivo(motivo)
+    return referencia
 
 
 def _referencia_de_item_contratado(bruto: dict) -> Referencia:
@@ -510,14 +570,10 @@ def _referencia_de_item_contratado(bruto: dict) -> Referencia:
     estimado continua coletado, listado e auditável — o que ele não faz
     mais é entrar sozinho.
     """
-    homologado = para_decimal(bruto.get("valorUnitarioResultado"))
-    estimado = para_decimal(bruto.get("valorUnitarioEstimado"))
-    if homologado is not None:
-        natureza = NaturezaValor.HOMOLOGADO
-    elif estimado is not None:
-        natureza = NaturezaValor.ESTIMADO_ORIGEM
-    else:
-        natureza = NaturezaValor.OUTRO
+    # Pacote 2.0 (16/12/2026): a natureza e o valor saíam de testes
+    # diferentes (`is not None` × `or`), e um resultado de ZERO virava a
+    # estimativa com rótulo de homologado. Agora é uma decisão só.
+    decisao = origem.decidir_item_contratado(bruto)
     referencia = Referencia(
         fonte=FONTE_ITENS,
         id_externo=str(bruto.get("idCompraItem") or ""),
@@ -525,9 +581,10 @@ def _referencia_de_item_contratado(bruto: dict) -> Referencia:
         descricao_original=(bruto.get("descricaodetalhada")
                             or bruto.get("descricaoResumida") or ""),
         unidade_original=bruto.get("unidadeMedida"),
-        quantidade_original=para_decimal(
-            bruto.get("quantidadeResultado") or bruto.get("quantidade")),
-        valor_unitario_original=homologado or estimado,
+        # a quantidade vem do mesmo registro da decisão; a da contratação
+        # nunca substitui a do resultado (zero não é "faltou")
+        quantidade_original=decisao.quantidade,
+        valor_unitario_original=decisao.valor,
         # este endpoint não informa itens por embalagem; sem esse dado a
         # conversão de embalagem para unidade fica bloqueada, por regra
         capacidade_embalagem=None,
@@ -543,12 +600,11 @@ def _referencia_de_item_contratado(bruto: dict) -> Referencia:
         data_resultado=data_do_resultado(bruto)[0],
         data_compra=para_data(bruto.get("dataInclusaoPncp")),
         referencia_externa=_texto(bruto.get("numeroControlePNCPCompra")),
-        natureza_valor=natureza,
+        natureza_valor=decisao.natureza,
+        origem_valor=decisao.para_registro(),
     )
-    if natureza is NaturezaValor.ESTIMADO_ORIGEM:
-        referencia.com_motivo(
-            "preço ESTIMADO pelo órgão de origem — a contratação ainda não "
-            "tem resultado homologado")
+    for motivo in decisao.motivos:
+        referencia.com_motivo(motivo)
     return referencia
 
 

@@ -245,6 +245,73 @@ Para voltar, é o mesmo comando com a versão anterior:
 sudo ./promover.sh v1.3.0
 ```
 
+### Promover pelo GitHub (Gov Conect 2.0)
+
+O workflow **Gov Conect - promover** (`.github/workflows/govconect-promover.yml`)
+faz o mesmo que `sudo ./promover_govconect.sh sha-<12> production`, sem
+ninguém digitar no VPS. Ele entra como `promotor`, um usuário sem shell
+cuja chave só alcança `implantacao/promover_remoto.sh`, que aceita apenas
+`promover sha-<12>` e `atual`. As travas são as do script de sempre:
+versão que não contém a do ar é recusada, as imagens são baixadas antes
+de mexer em qualquer coisa e, se api/web não ficarem healthy, ele volta
+sozinho. **Voltar de propósito (`--voltar`) continua só pelo terminal.**
+
+Configuração, uma vez só.
+
+**No VPS**, como root:
+
+```bash
+adduser --system --group --shell /bin/bash --home /home/promotor promotor
+install -o root -g root -m 755 /opt/govdocs/implantacao/promover_remoto.sh \
+    /usr/local/sbin/govconect-promover-remoto
+touch /var/log/govconect-promocoes-remotas.log
+chown promotor /var/log/govconect-promocoes-remotas.log
+visudo -f /etc/sudoers.d/govconect-promotor
+```
+
+No `visudo`, uma linha só:
+
+```
+promotor ALL=(root) NOPASSWD: /opt/govdocs/implantacao/promover_govconect.sh
+```
+
+**No seu computador**, gere uma chave só para isto, sem senha (quem a
+guarda é o GitHub):
+
+```bash
+ssh-keygen -t ed25519 -N "" -C github-promover -f promotor_github
+ssh-keyscan -t ed25519 <ip-do-vps>
+```
+
+Confira a impressão digital que o `ssh-keyscan` mostrou contra a do VPS
+(`ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub`, no VPS) antes de
+confiar nela.
+
+**De volta ao VPS**, como root, prenda a chave pública ao comando:
+
+```bash
+install -d -o promotor -g promotor -m 700 /home/promotor/.ssh
+echo 'command="/usr/local/sbin/govconect-promover-remoto",restrict <conteúdo de promotor_github.pub>' \
+    > /home/promotor/.ssh/authorized_keys
+chown promotor:promotor /home/promotor/.ssh/authorized_keys
+chmod 600 /home/promotor/.ssh/authorized_keys
+```
+
+**No GitHub**, em Settings → Environments → `production`:
+
+- *Required reviewers*: você. Cada disparo espera a sua aprovação;
+- segredo `PROMOTOR_SSH_KEY`: o conteúdo de `promotor_github` (a privada);
+- segredo `VPS_KNOWN_HOSTS`: a linha do `ssh-keyscan`;
+- variável `VPS_PROMOTOR`: `promotor@<ip-do-vps>`.
+
+Depois, apague `promotor_github` do computador.
+
+Para promover: Actions → **Gov Conect - promover** → *Run workflow* com a
+versão (`sha-<12>`). O resumo do job mostra o que ficou no ar.
+
+**Revogar:** apague a linha de `/home/promotor/.ssh/authorized_keys`. O
+workflow para de entrar na hora, e o resto do VPS não muda.
+
 ## Reverter
 
 **Uma versão:** `sudo ./promover.sh <versão anterior>` — ver acima.

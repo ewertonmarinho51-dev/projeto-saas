@@ -85,7 +85,7 @@ export default async function CustosSicro({
       />
 
       <Card divided title="Consultar o SICRO">
-        <form method="get" className="grid gap-4 md:grid-cols-[3fr_1fr_1fr]" data-testid="busca-sicro">
+        <form method="get" className="grid items-start gap-4 md:grid-cols-[2fr_1fr_1fr]" data-testid="busca-sicro">
           <Field label="Descrição" htmlFor="sicro-termo" optional>
             <Input id="sicro-termo" name="termo" defaultValue={filtros.termo} maxLength={300} />
           </Field>
@@ -101,7 +101,7 @@ export default async function CustosSicro({
           <Field label="Tipo" htmlFor="sicro-tipo">
             <Select id="sicro-tipo" name="tipo" options={TIPOS} defaultValue={filtros.tipo} />
           </Field>
-          <div className="flex items-end">
+          <div className="self-end">
             <Button type="submit" icon="magnifying-glass">
               Consultar
             </Button>
