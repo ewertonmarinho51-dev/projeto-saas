@@ -248,7 +248,7 @@ def responder(contexto: nucleo.GovBotContext, pergunta: str, historico: list[dic
         acao = "explain_current"
     # Motor chamado e resposta que não é a da queda (`responder_offline`).
     ia = bool(chamadas) and intent.response not in (
-        nucleo.responder_offline(contexto, pergunta).response, nucleo.RESPOSTA_SEM_LASTRO)
+        nucleo.responder_offline(contexto, pergunta).response, *nucleo.RESPOSTAS_RECUSADAS)
     falha, detalhe = _diagnostico(chamadas, contexto, pergunta, fontes) if chamadas and not ia else (None, None)
     if falha:
         # Só a categoria e o tipo do erro vão ao log: o detalhe pode citar o processo.
