@@ -179,6 +179,8 @@ Nenhuma exceção por número de item, descrição ou cotação foi criada.
 
 **Resultado: pelo menos 18 itens dos 300 (6%) têm alguma referência de outro produto ou medida na cesta**, cerca de 30 referências (≥ 2% das 1.409). Esses itens não devem ser aceitos sem conferência; o comparativo está na tela de cada um. Não foi recalculado quanto cada preço muda sem essas referências.
 
+**Barreira por atributo depois desta auditoria** (`especificacao`, usada por `atributos.conflito` na busca e na emissão): passam a contradizer o diâmetro em polegada (disco 9" × 7"), o ângulo (joelho 90° × 45°), cada medida do nome (o tubo de 32 mm × 6 m perdia para o de 25 mm × 6 m porque os 6 m conferiam) e a largura e o comprimento da fita (25 mm × 48 mm). As equivalências abaixo seguem passando. Provas em `tests/test_atributos_medida_angulo.py`, com mutação.
+
 **Comparação com as equivalências comerciais**, que NÃO são erro e ficaram fora da tabela:
 - vergalhão de 10 mm com 3/8", 8 mm com 5/16" e 6,3 mm com 1/4";
 - fita crepe de 25 mm com 24 mm;
