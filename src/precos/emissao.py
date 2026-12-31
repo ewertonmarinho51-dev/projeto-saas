@@ -12,7 +12,9 @@ A ordem que todo caminho de emissão segue, na tela e no worker da API:
     conferir_cestas ──► ciência (ciencia.exigir) ──► renderizar ──► registrar
 
 * `conferir_cestas` recusa cesta formada antes do teto (auditoria de
-  18/10, C-4) — a mensagem diz quais itens e o que fazer;
+  18/10, C-4) e cesta gravada com preço de outro produto ou medida pela
+  barreira por atributo (auditoria de 31/12/2026, §7) — a mensagem diz
+  quais itens, a referência, o motivo e o que fazer;
 * a ciência é conferida por quem chama, porque quem é o ator e como se
   pede a confirmação muda entre a tela e a API; a regra é a mesma
   (`precos.ciencia`);
@@ -146,12 +148,18 @@ def total_de_referencias(referencias: dict[str, list[dict]]) -> int:
     return sum(len(v) for v in referencias.values())
 
 
+# A mensagem de bloqueio lista até tantas referências; o resto vai contado.
+LIMITE_DE_CONTRADICOES = 30
+
+
 def conferir_cestas(pesquisa: dict, itens: list[dict],
                     referencias: dict) -> None:
     """
-    Cesta acima do teto não vai para documento (auditoria de 18/10, C-4).
-    Todo caminho de emissão passa aqui; a mensagem diz quais itens e o que
-    fazer.
+    Cesta acima do teto não vai para documento (auditoria de 18/10, C-4),
+    nem cesta com preço de outro produto ou medida pela barreira por
+    atributo (`cesta.contradicoes_na_cesta`, auditoria de 31/12/2026 §7).
+    Todo caminho de emissão passa aqui; a mensagem diz quais itens, qual
+    referência, o motivo e o que fazer.
     """
     from . import cesta as cesta_mod
     from . import cotacoes
@@ -166,12 +174,27 @@ def conferir_cestas(pesquisa: dict, itens: list[dict],
         politica.teto_de_emissao if politica is not None else None,
         decididas_por_humano=lambda item_id: repo.referencias_decididas_por_humano(
             pesquisa_id, item_id))
+    partes = []
     if acima:
-        raise ErroDeRenderizacao(
-            "O relatório não pode ser gerado: a cesta destes itens foi "
-            "formada antes do limite de preços e da triagem — "
-            + "; ".join(acima)
-            + ". Refaça a cotação automática desses itens e gere de novo.")
+        partes.append(
+            "a cesta destes itens foi formada antes do limite de preços e da "
+            "triagem — " + "; ".join(acima)
+            + ". Refaça a cotação automática desses itens e gere de novo")
+    contradicoes = cesta_mod.contradicoes_na_cesta(itens, referencias)
+    if contradicoes:
+        linhas = [cesta_mod.descrever_contradicao(c)
+                  for c in contradicoes[:LIMITE_DE_CONTRADICOES]]
+        resto = len(contradicoes) - len(linhas)
+        if resto > 0:
+            linhas.append(f"e mais {resto} referência(s)")
+        partes.append(
+            "a cesta gravada tem preço de outro produto ou medida — "
+            + "; ".join(linhas)
+            + ". Exclua essas referências da cesta (ou refaça a cotação do "
+            "item) e gere de novo")
+    if partes:
+        raise ErroDeRenderizacao("O relatório não pode ser gerado: "
+                                 + ". Além disso, ".join(partes) + ".")
 
 
 def renderizar(pesquisa: dict, itens: list[dict], referencias: dict, *,

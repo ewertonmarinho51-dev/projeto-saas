@@ -1,7 +1,13 @@
 -- ## 20261224010000 — Autenticidade e verificação externa dos relatórios de preços
--- ## ESTADO: NÃO APLICADA. Ensaiada em PostgreSQL local descartável
--- ##   (tests/test_migracao_relatorios_verificacao.py). Produção: só a pedido
--- ##   do operador, serializada pela sessão principal.
+-- ## ESTADO: APLICADA em produção em 31/12/2026, com o nome
+-- ##   `relatorios_verificacao`, a pedido do operador (missão de 31/12).
+-- ##   Ensaiada antes em PostgreSQL local descartável
+-- ##   (tests/test_migracao_relatorios_verificacao.py) e no CI.
+-- ##   Medido antes → depois: 73 → 75 tabelas em `public`, todas com RLS;
+-- ##   bucket `relatorios-emitidos` criado PRIVADO, 0 política em
+-- ##   `storage.objects`; grants de papéis de rede 409 → 411 (só o SELECT de
+-- ##   `authenticated` nas duas tabelas); funções que `anon` executa: 120 →
+-- ##   120; emissões da 0029: 16 → 16; flag `off`.
 -- ## Rollback: docs/verificacao-relatorios/rollback.sql
 --
 -- AUDITORIA ANTES DE ESCREVER (produção, 24/12/2026, catálogo, só leitura):
