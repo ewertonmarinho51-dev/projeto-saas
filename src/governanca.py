@@ -402,6 +402,13 @@ FLAG_SONDA_PAGINADA = "precos_sonda_paginada"
 FLAG_SONDA_DESCONHECIDO_REABRE = "precos_sonda_desconhecido_reabre"
 FLAG_MOTOR_SOMBRA = "precos_motor_sombra"
 
+# Vigília do lote (29/12/2026, `apps/api/govconect_api/vigilia.py`): o
+# lote automático que termina com item pendente volta sozinho a ele por
+# algumas horas, quando o índice do PNCP ganha preço pertinente. Nasce
+# DESLIGADA; flag ilegível = desligada; desligar encerra a vigília no
+# próximo aviso (o rollback).
+FLAG_VIGILIA_LOTE = "precos_vigilia_lote"
+
 # Cesta coerente (22/12/2026): a cesta automática reprovada no CV é refeita
 # com a primeira combinação coerente NA MESMA ORDEM TÉCNICA — o preço só
 # veta, não escolhe (`estatistica.recompor_coerente`). Nasce DESLIGADA;

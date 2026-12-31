@@ -45,7 +45,8 @@ export interface DataTableProps<T> {
  * Tabela densa, ordenável e selecionável. Dentro de TableContainer (borda)
  * ou de Card flush; a rolagem horizontal é dela mesma, então tabela larga
  * nunca alarga a página. Número à direita, tabular. Linha com `_muted: true`
- * fica apagada (referência fora do cálculo). Tabela de preço não vira cartão
+ * fica apagada (referência fora do cálculo); com `_attention: true`, ganha a
+ * barra azul à esquerda (a linha diz em texto o que falta). Tabela de preço não vira cartão
  * no celular: rola. As demais podem empilhar (`stack`): a primeira coluna é o
  * título do cartão, e coluna sem rótulo de texto, a última, vira ação no canto.
  * Empilhada, a tabela perde a semântica nativa: os `role` a devolvem.
@@ -147,11 +148,13 @@ export function DataTable<T extends object>({
             const k = chaveDe(r);
             const marcada = selected.includes(k);
             const apagada = (r as { _muted?: boolean })._muted;
+            const atencao = (r as { _attention?: boolean })._attention;
             return (
               <tr
                 key={k}
                 aria-selected={selectable ? marcada : undefined}
                 data-muted={apagada || undefined}
+                data-attention={atencao || undefined}
                 data-clickable={onRowClick ? true : undefined}
                 onClick={onRowClick ? () => onRowClick(r) : undefined}
                 {...papel("row")}

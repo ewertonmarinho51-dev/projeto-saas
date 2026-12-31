@@ -37,6 +37,9 @@ type Fila = {
   referenciaDoAviso: string | null;
 };
 
+const CESTA_SEM_RESPOSTA =
+  "O servidor não respondeu e a mudança não foi confirmada. A cesta mostra o último estado gravado; confira a conexão e tente de novo.";
+
 const ContextoDaCesta = createContext<Fila | null>(null);
 
 export function useCestaDoItem(): Fila | null {
@@ -73,7 +76,8 @@ export function CestaDoItem({
         revisao,
         marcadas,
         async (referencia, incluir, rev) => {
-          const r = await gravarMarcacao(pesquisa, item, referencia, incluir, rev);
+          const r = await gravarMarcacao(pesquisa, item, referencia, incluir, rev).catch(() => null);
+          if (!r) return { ok: false, erro: CESTA_SEM_RESPOSTA, conflito: false, semResposta: true };
           return r.ok ? { ok: true, revisao: r.revisao, preco: r.preco } : r;
         },
         () => router.refresh(),
@@ -195,6 +199,8 @@ export function ConcluirEAvancar({
       }
       const proximo = proximoAConcluir(itens, item);
       router.push(proximo ? `/app/precos/${pesquisa}/itens/${proximo}` : `/app/precos/${pesquisa}?item=concluido`);
+    } catch {
+      setErro("O servidor não respondeu. Confira a conexão e tente de novo; a justificativa continua aqui.");
     } finally {
       setEnviando(false);
     }

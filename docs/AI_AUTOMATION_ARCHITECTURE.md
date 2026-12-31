@@ -251,10 +251,12 @@ ferramenta de voltar à mesa daqui a três meses.
 
 ## Pendências conhecidas
 
-- **O check da Vercel segue vermelho em toda PR.** Não é falha técnica; é
-  falha de sinal — treina a ignorar vermelho. A integração deveria ser
-  removida do repositório, e isso é ação no painel da Vercel, não em
-  código.
+- **O check da Vercel ficava vermelho em todo commit, inclusive na `main`.**
+  Não era falha técnica, era falha de sinal: produção é o VPS desde
+  19/09/2026 (`docs/IMPLANTACAO_VPS.md`) e a Vercel não serve este app.
+  Desde 31/12/2026 o `vercel.json` desliga o deploy automático
+  (`git.deploymentEnabled: false`). Se o check continuar aparecendo, o
+  que falta é desinstalar a integração no painel da Vercel ou do GitHub.
 - **Sem rastreamento de erro em produção.** Ver a linha do Sentry acima.
 - **Sem lint, formatação ou checagem de tipo.** Não há `ruff.toml`,
   `pyproject.toml`, `mypy.ini`. Um `ruff check` em job não bloqueante

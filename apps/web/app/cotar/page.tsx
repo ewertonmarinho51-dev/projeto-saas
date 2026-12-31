@@ -12,7 +12,7 @@ export const metadata: Metadata = {
 /** Página do fornecedor convidado. Sem conta e sem menu: só o pedido e a resposta. */
 export default function Cotar() {
   return (
-    <main id="conteudo" className="mx-auto grid max-w-5xl gap-6 px-4 py-8">
+    <main id="conteudo" className="gc-base mx-auto grid max-w-5xl gap-6 px-4 py-8">
       <Logo />
       <RespostaDoFornecedor />
     </main>

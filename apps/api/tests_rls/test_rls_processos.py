@@ -290,3 +290,32 @@ def test_lista_leve_no_postgrest_real_da_a_mesma_resposta_sem_trazer_o_texto(api
     assert api.get(f"/api/v1/processos/{pid}", headers=_h(a1)).json()["progresso"] == {"feitos": 1, "total": 6}
     # Outro município: nem a linha, nem os nomes.
     assert api.get(f"/api/v1/processos/{pid}", headers=_h(b1)).status_code == 404
+
+
+def test_painel_e_filtros_nao_atravessam_municipio_nem_secretaria(api, pilha):
+    """Campos calculados no PostgREST de verdade: filtro, ordem, cursor e contagem."""
+    marca = f"PAINEL {uuid.uuid4().hex[:8]}"
+    ids = {q: _criar(api, pilha.contas[q], objeto=marca).json()["id"] for q in ("a1", "a2", "b1")}
+
+    def listar(quem, consulta):
+        r = api.get(f"/api/v1/processos?q={marca}&{consulta}", headers=_h(pilha.contas[quem]))
+        assert r.status_code == 200, r.text
+        return {p["id"] for p in r.json()["itens"]}
+
+    consultas = ("situacao=em_elaboracao", "situacao=andamento", "etapa=dfd", "meus=true", "ordenar=nome&direcao=asc")
+    for consulta in consultas:
+        for quem, proprio in ids.items():
+            assert listar(quem, consulta) == {proprio}, (quem, consulta)
+        assert listar("admin_a", consulta) == (set() if "meus" in consulta else {ids["a1"], ids["a2"]})
+    # pedir a unidade alheia não a abre
+    assert listar("b1", f"unidade={pilha.contas['a1'].secretaria_id}") == set()
+    for quem in ("a1", "b1", "admin_a"):
+        painel = api.get("/api/v1/processos/painel", headers=_h(pilha.contas[quem])).json()
+        cursor, vistos = "", 0
+        while cursor is not None:
+            pagina = api.get(f"/api/v1/processos?limit=3&ordenar=nome{cursor and '&cursor=' + cursor}",
+                             headers=_h(pilha.contas[quem])).json()
+            vistos, cursor = vistos + len(pagina["itens"]), pagina["proximo_cursor"]
+        assert painel["total"] == vistos and painel["andamento"] + painel["concluido"] == vistos
+    outra = {u["id"] for u in api.get("/api/v1/processos/painel", headers=_h(pilha.contas["b1"])).json()["unidades"]}
+    assert pilha.contas["a1"].secretaria_id not in outra

@@ -53,9 +53,15 @@ o filtro devolve o que deve.
 from __future__ import annotations
 
 import os
+import sys
 import uuid
+from pathlib import Path
 
 import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "scripts"))
+
+from ensaio_local import conectar_ensaio, exigir_http_local  # noqa: E402
 
 pytestmark = pytest.mark.skipif(
     not os.getenv("GOVDOCS_DSN_HOMOLOGACAO"),
@@ -76,12 +82,12 @@ def duas_prefeituras():
     Escreve por SQL direto, e não pelo `db.py`: semear pelo código que
     está sob suspeita faria a preparação herdar o próprio defeito.
     """
-    import psycopg
-
+    # As provas apagam e renomeiam pelo `db.py`: o HTTP também é conferido.
+    exigir_http_local(os.environ.get("SUPABASE_URL", ""))
     dsn = os.environ["GOVDOCS_DSN_HOMOLOGACAO"]
     marca = uuid.uuid4().hex[:8]
     identidades = {}
-    with psycopg.connect(dsn, autocommit=True) as conexao:
+    with conectar_ensaio(dsn) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
                 "insert into public.tenants (id, nome, slug) "
@@ -98,7 +104,7 @@ def duas_prefeituras():
     try:
         yield {"marca": marca, **identidades}
     finally:
-        with psycopg.connect(dsn, autocommit=True) as conexao:
+        with conectar_ensaio(dsn) as conexao:
             with conexao.cursor() as cursor:
                 cursor.execute(
                     "delete from public.secretarias where nome like %s",
@@ -149,13 +155,11 @@ def test_marcar_padrao_nao_desmarca_o_da_outra_prefeitura(
     padrão apagava a marca da prefeitura A — e a A descobriria pelos
     documentos saindo sem timbrado.
     """
-    import psycopg
-
     db = como_prefeitura_b
     db.salvar_orgao({"orgao": f"Novo B {duas_prefeituras['marca']}",
                      "cabecalho": "BRASAO NOVO B", "padrao": True})
 
-    with psycopg.connect(os.environ["GOVDOCS_DSN_HOMOLOGACAO"]) as conexao:
+    with conectar_ensaio(os.environ["GOVDOCS_DSN_HOMOLOGACAO"]) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
                 "select padrao from public.config_orgaos where id = %s",
@@ -172,13 +176,11 @@ def test_a_identidade_nova_nasce_na_prefeitura_de_quem_a_criou(
     Sem carimbar `tenant_id`, a inserção caía no DEFAULT da coluna — que
     é a PRIMEIRA prefeitura. A identidade da B nascia dentro da A.
     """
-    import psycopg
-
     db = como_prefeitura_b
     nome = f"Carimbo {duas_prefeituras['marca']}"
     db.salvar_orgao({"orgao": nome, "cabecalho": "BRASAO"})
 
-    with psycopg.connect(os.environ["GOVDOCS_DSN_HOMOLOGACAO"]) as conexao:
+    with conectar_ensaio(os.environ["GOVDOCS_DSN_HOMOLOGACAO"]) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
                 "select tenant_id from public.config_orgaos where orgao = %s",
@@ -196,12 +198,10 @@ def test_excluir_nao_alcanca_a_identidade_de_outra_prefeitura(
     por id direto continua sendo um caminho — e o §11 manda tratar o
     backend como se o frontend não existisse.
     """
-    import psycopg
-
     db = como_prefeitura_b
     db.excluir_orgao(duas_prefeituras["a"])
 
-    with psycopg.connect(os.environ["GOVDOCS_DSN_HOMOLOGACAO"]) as conexao:
+    with conectar_ensaio(os.environ["GOVDOCS_DSN_HOMOLOGACAO"]) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
                 "select count(*) from public.config_orgaos where id = %s",

@@ -54,7 +54,9 @@ class Conflito:
 
 def _norm(texto) -> str:
     base = unicodedata.normalize("NFKD", str(texto or "").upper())
-    return "".join(c for c in base if not unicodedata.combining(c))
+    limpo = "".join(c for c in base if not unicodedata.combining(c))
+    # "2.44XL.10" (planilha real): a letra L no lugar do número 1
+    return re.sub(r"(?<=\d)(\s*X\s*)L(?=[.,]\d)", r"\g<1>1", limpo)
 
 
 def _palavras(texto: str) -> set[str]:

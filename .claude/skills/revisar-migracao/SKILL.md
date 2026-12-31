@@ -88,7 +88,9 @@ banco discorda, calado.
 
 ```bash
 # 1) PostgreSQL local descartável, schema real
-GOVDOCS_ENSAIO_PG_DSN="postgresql://postgres@/postgres?host=/tmp/pgens" \
+# (porta e diretório são conferidos; divergiu, o ensaio recusa)
+GOVDOCS_ENSAIO_PG_PORTA=55432 GOVDOCS_ENSAIO_PG_DIRETORIO=/caminho/do/cluster \
+GOVDOCS_ENSAIO_PG_DSN="host=127.0.0.1 port=55432 dbname=postgres user=..." \
   python -m pytest tests/ -q
 ```
 

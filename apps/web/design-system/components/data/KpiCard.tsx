@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 
 import { cx } from "../../lib/cx";
@@ -42,35 +43,43 @@ export interface KpiCardProps {
   dense?: boolean;
   /** No lugar do ícone, no canto. */
   action?: ReactNode;
+  /** O cartão inteiro vira link: indicador que filtra a lista. */
+  href?: string;
+  /** Com `href`: o filtro deste indicador está ligado. */
+  active?: boolean;
 }
 
 /** Indicador: rótulo, valor grande tabular, tendência opcional, variação e nota. */
-export function KpiCard({ label, value, unit, icon, delta, deltaTone = "success", footnote, trend, compact, dense, action }: KpiCardProps) {
-  return (
-    <section className="gc-card">
-      <div className={cx("gc-kpi", compact && "gc-kpi--compact", dense && "gc-kpi--dense")}>
-        <div className="gc-kpi__top">
-          <span className="gc-kpi__label">{label}</span>
-          {icon ? (
-            <span className="gc-kpi__icon">
-              <Icon name={icon} />
-            </span>
-          ) : (
-            action
-          )}
-        </div>
-        <div className="gc-kpi__value">
-          {value}
-          {unit && <small>{unit}</small>}
-        </div>
-        {trend && <Faisca data={trend} />}
-        {(delta || footnote) && (
-          <div className="gc-kpi__foot">
-            {delta && <span className={`gc-badge gc-badge--sm gc-badge--${deltaTone}`}>{delta}</span>}
-            {footnote && <span>{footnote}</span>}
-          </div>
+export function KpiCard({ label, value, unit, icon, delta, deltaTone = "success", footnote, trend, compact, dense, action, href, active }: KpiCardProps) {
+  const cartao = (
+    <div className={cx("gc-kpi", compact && "gc-kpi--compact", dense && "gc-kpi--dense")}>
+      <div className="gc-kpi__top">
+        <span className="gc-kpi__label">{label}</span>
+        {icon ? (
+          <span className="gc-kpi__icon">
+            <Icon name={icon} />
+          </span>
+        ) : (
+          action
         )}
       </div>
-    </section>
+      <div className="gc-kpi__value">
+        {value}
+        {unit && <small>{unit}</small>}
+      </div>
+      {trend && <Faisca data={trend} />}
+      {(delta || footnote) && (
+        <div className="gc-kpi__foot">
+          {delta && <span className={`gc-badge gc-badge--sm gc-badge--${deltaTone}`}>{delta}</span>}
+          {footnote && <span>{footnote}</span>}
+        </div>
+      )}
+    </div>
+  );
+  if (!href) return <section className="gc-card">{cartao}</section>;
+  return (
+    <Link prefetch={false} scroll={false} href={href} className="gc-card gc-kpi-link" aria-current={active ? "true" : undefined}>
+      {cartao}
+    </Link>
   );
 }

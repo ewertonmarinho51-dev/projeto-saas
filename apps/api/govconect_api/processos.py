@@ -22,7 +22,8 @@ import json
 import logging
 import re
 import uuid
-from datetime import datetime
+from datetime import date, datetime
+from typing import Literal
 
 from fastapi import APIRouter, Depends, Header, Query, Request, Response
 from pydantic import BaseModel, ConfigDict, Field, field_validator
@@ -43,7 +44,7 @@ _COLUNAS = ("id,nome,orgao,objeto,etapa,dados,documentos,aprovados,"
 # por listagem com 8 processos (produção, 01/11/2026). Campo novo lido pelo resumo
 # entra aqui e em `_para_o_resumo`; `test_lista_leve.py` prova a equivalência.
 _COLUNAS_DO_RESUMO = ("id,nome,orgao,objeto,etapa,aprovados,criado_em,atualizado_em,"
-                      "documentos_gerados,"
+                      "documentos_gerados,secretaria_id,auth_user_id,"
                       f"fluxo_com_mapa:dados->{CHAVE_FLUXO_MAPA},"
                       "modelo_execucao:dados->>modelo_execucao,"
                       "pesquisa_preco_id:dados->>pesquisa_preco_id,"
@@ -99,9 +100,39 @@ class Processo(BaseModel):
     versao: str
 
 
+class ProcessoNaLista(Processo):
+    unidade: str = ""
+    # Quem abriu, só quando é a própria pessoa: o cadastro dos colegas não é
+    # legível por usuário comum (0020), e a lista não contorna isso.
+    meu: bool = False
+
+
 class PaginaDeProcessos(BaseModel):
-    itens: list[Processo]
+    itens: list[ProcessoNaLista]
     proximo_cursor: str | None
+
+
+class Unidade(BaseModel):
+    id: str
+    nome: str
+
+
+class PainelDeProcessos(BaseModel):
+    """Contagem no banco, sob o RLS, sobre TODOS os processos visíveis."""
+    total: int
+    andamento: int
+    em_elaboracao: int
+    em_revisao: int
+    aguardando_precos: int
+    concluido: int
+    unidades: list[Unidade]
+
+
+Situacao = Literal["andamento", "em_elaboracao", "em_revisao", "aguardando_precos", "concluido"]
+Etapa = Literal["dfd", "etp", "mapa_riscos", "tr", "edital", "arp", "concluido"]
+# Coluna de ordenação → campo da linha. `processo_titulo` é calculado (o nome
+# que a tela mostra), então ordenar por ele é ordenar pelo que se lê.
+_ORDENS = {"atualizado": "atualizado_em", "nome": "processo_titulo"}
 
 
 # ---------------------------------------------------------------------------
@@ -173,17 +204,21 @@ def _sem_aspas(valor: str) -> str:
     return valor.strip('"')
 
 
-def _cursor(linha: dict) -> str:
-    bruto = json.dumps([linha["atualizado_em"], str(linha["id"])])
+def _cursor(linha: dict, campo: str = "atualizado_em") -> str:
+    bruto = json.dumps([linha[campo], str(linha["id"])])
     return base64.urlsafe_b64encode(bruto.encode()).decode().rstrip("=")
 
 
-def _ler_cursor(cursor: str) -> tuple[str, str]:
+def _ler_cursor(cursor: str, campo: str = "atualizado_em") -> tuple[str, str]:
+    """(valor já entre aspas para o PostgREST, id)."""
     try:
         bruto = base64.urlsafe_b64decode(cursor + "=" * (-len(cursor) % 4))
-        momento, ident = json.loads(bruto)
-        datetime.fromisoformat(momento)
-        return momento, str(uuid.UUID(ident))
+        valor, ident = json.loads(bruto)
+        if campo == "atualizado_em":
+            datetime.fromisoformat(valor)
+        # Barra e aspa são as duas que fecham o valor citado do PostgREST.
+        citado = str(valor).replace("\\", "\\\\").replace('"', '\\"')
+        return f'"{citado}"', str(uuid.UUID(ident))
     except Exception:  # noqa: BLE001 — qualquer defeito é cursor inválido
         raise ErroApi(400, "INVALID_CURSOR", "Cursor inválido") from None
 
@@ -204,6 +239,13 @@ def _filtro_de_busca(q: str | None) -> str | None:
     grupos = (",".join(f'{c}.ilike."*{p[:40]}*"' for c in _CAMPOS_DA_BUSCA)
               for p in palavras)
     return "(" + ",".join(f"or({g})" for g in grupos) + ")"
+
+
+def _nomes_das_unidades(rest: ClienteRest, eu: Identidade) -> dict[str, str]:
+    """Secretarias do município, sob o RLS (0020). Falhar só tira o nome."""
+    r = rest.requisitar(eu.token, "GET", "secretarias", params={
+        "select": "id,nome", "tenant_id": f"eq.{eu.tenant_id}", "order": "nome", "limit": "500"})
+    return {str(l["id"]): str(l["nome"]) for l in r.dados or []} if r.status == 200 else {}
 
 
 def _falha(resposta: RespostaRest) -> ErroApi:
@@ -244,28 +286,70 @@ def rotas() -> APIRouter:
                    "Busca no nome, no órgão e no objeto, feita pelo banco sobre "
                    "TODOS os processos visíveis (não só a página). Cada palavra "
                    "precisa aparecer em algum dos três campos.")),
+               situacao: Situacao | None = Query(None),
+               etapa: Etapa | None = Query(None),
+               unidade: uuid.UUID | None = Query(None),
+               meus: bool = Query(False, description="Só os abertos por quem pede"),
+               atualizado_desde: date | None = Query(None),
+               ordenar: Literal["atualizado", "nome"] = Query("atualizado"),
+               direcao: Literal["asc", "desc"] = Query("desc"),
                eu: Identidade = Depends(exigir_identidade)) -> PaginaDeProcessos:
+        campo = _ORDENS[ordenar]
+        # A coluna calculada só entra quando pedida: a lista de sempre não
+        # passa a depender da migração do painel.
+        colunas = _COLUNAS_DO_RESUMO + (f",{campo}" if ordenar == "nome" else "")
         params: list[tuple[str, str]] = [
-            ("select", _COLUNAS_DO_RESUMO), ("tenant_id", f"eq.{eu.tenant_id}"),
-            ("order", "atualizado_em.desc,id.desc"), ("limit", str(limit + 1))]
+            ("select", colunas), ("tenant_id", f"eq.{eu.tenant_id}"),
+            ("order", f"{campo}.{direcao},id.{direcao}"), ("limit", str(limit + 1))]
+        if situacao == "andamento":
+            params.append(("processo_situacao", "neq.concluido"))
+        elif situacao:
+            params.append(("processo_situacao", f"eq.{situacao}"))
+        if etapa:
+            params.append(("processo_etapa", f"eq.{etapa}"))
+        if unidade:
+            params.append(("secretaria_id", f"eq.{unidade}"))
+        if meus:
+            params.append(("auth_user_id", f"eq.{eu.auth_user_id}"))
+        if atualizado_desde:
+            # Meia-noite de Belém, onde o servidor escolheu a data.
+            params.append(("atualizado_em", f"gte.{atualizado_desde.isoformat()}T00:00:00-03:00"))
         busca = _filtro_de_busca(q)
         if busca:
             params.append(("and", busca))
         if cursor:
-            momento, ident = _ler_cursor(cursor)
-            # Cursor por (atualizado_em, id), não OFFSET: página estável
-            # enquanto outros salvam, e custo constante no índice.
-            params.append(("or", f'(atualizado_em.lt."{momento}",'
-                                  f'and(atualizado_em.eq."{momento}",id.lt.{ident}))'))
+            valor, ident = _ler_cursor(cursor, campo)
+            # Cursor por (campo, id), não OFFSET: página estável enquanto
+            # outros salvam, e custo constante no índice.
+            depois = "lt" if direcao == "desc" else "gt"
+            params.append(("or", f'({campo}.{depois}.{valor},'
+                                  f'and({campo}.eq.{valor},id.{depois}.{ident}))'))
         resposta = _rest(request).requisitar(eu.token, "GET", "processos",
                                              params=params)
         if resposta.status != 200:
             raise _falha(resposta)
         linhas = resposta.dados or []
-        proximo = _cursor(linhas[limit - 1]) if len(linhas) > limit else None
+        proximo = _cursor(linhas[limit - 1], campo) if len(linhas) > limit else None
+        unidades = _nomes_das_unidades(_rest(request), eu) if linhas else {}
         return PaginaDeProcessos(
-            itens=[_para_contrato(l) for l in _com_aprovacao_nativa(_rest(request), eu.token, linhas[:limit])],
+            itens=[ProcessoNaLista(**_para_contrato(l).model_dump(),
+                                   unidade=unidades.get(str(l.get("secretaria_id")), ""),
+                                   meu=str(l.get("auth_user_id") or "") == eu.auth_user_id)
+                   for l in _com_aprovacao_nativa(_rest(request), eu.token, linhas[:limit])],
             proximo_cursor=proximo)
+
+    @r.get("/painel", response_model=PainelDeProcessos)
+    def painel(request: Request, eu: Identidade = Depends(exigir_identidade)) -> PainelDeProcessos:
+        rest = _rest(request)
+        resposta = rest.requisitar(eu.token, "POST", "rpc/processos_painel", corpo={})
+        if resposta.status != 200 or not isinstance(resposta.dados, dict):
+            raise ErroApi(503, "DATABASE_UNAVAILABLE", "Banco de dados indisponível")
+        por = {k: int(v) for k, v in (resposta.dados.get("situacoes") or {}).items()}
+        total = int(resposta.dados["total"])
+        return PainelDeProcessos(
+            total=total, andamento=total - por.get("concluido", 0),
+            **{k: por.get(k, 0) for k in ("em_elaboracao", "em_revisao", "aguardando_precos", "concluido")},
+            unidades=[Unidade(id=k, nome=v) for k, v in _nomes_das_unidades(rest, eu).items()])
 
     @r.post("", status_code=201, response_model=Processo,
             responses={200: {"model": Processo,

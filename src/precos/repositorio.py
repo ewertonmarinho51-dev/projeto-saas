@@ -463,6 +463,39 @@ def buscar_indice_pncp(termos: list[str], *, uf: str | None = None,
     return resposta.data
 
 
+def resultados_do_indice_pncp(ids: list[str]) -> list[dict]:
+    """
+    As linhas VIGENTES do índice com estas chaves, com o `bruto` inteiro — o
+    mesmo contrato de linha de `buscar_indice_pncp`. O cabeçalho da
+    contratação mora à parte desde a 0061 e é juntado aqui, em duas leituras
+    por chave primária. Linha cujo cabeçalho não veio fica de fora. Erro sobe.
+    """
+    saida: list[dict] = []
+    for inicio in range(0, len(ids), 50):
+        linhas = (_cliente().table("precos_pncp_resultados")
+                  .select("id_externo,bruto,cabecalho_hash,versao_coletor,"
+                          "coletado_em,plataforma,hash_linha,vigente")
+                  .in_("id_externo", list(ids[inicio:inicio + 50]))
+                  .eq("vigente", True).execute()).data or []
+        hashes = sorted({str(l["cabecalho_hash"]) for l in linhas
+                         if l.get("cabecalho_hash")})
+        cabecalhos = {}
+        if hashes:
+            cabecalhos = {c["hash"]: c["cabecalho"] for c in (
+                _cliente().table("precos_cabecalhos_pncp")
+                .select("hash,cabecalho").in_("hash", hashes)
+                .execute()).data or []}
+        for linha in linhas:
+            guardado = linha.pop("cabecalho_hash", None)
+            if guardado:
+                if guardado not in cabecalhos:
+                    continue
+                linha["bruto"] = {**(linha.get("bruto") or {}),
+                                  "contratacao": cabecalhos[guardado]}
+            saida.append(linha)
+    return saida
+
+
 def busca_dos_novos_ligada() -> bool:
     """A busca do que entrou depois (0065) só com a flag LIDA e ligada."""
     try:
@@ -1349,6 +1382,26 @@ def evento_decisao(pesquisa_id: str, item_id: str, chave: str) -> dict | None:
                 .eq("item_id", item_id).eq("idempotency_key", chave)
                 .limit(1).execute())
     return resposta.data[0]["payload"] if resposta.data else None
+
+
+def item_da_chave(pesquisa_id: str, chave: str) -> str | None:
+    """O item que o ato com esta chave de idempotência já incluiu, ou None.
+
+    A chave mora no evento de inclusão (índice único `(pesquisa_id,
+    idempotency_key)` da 0021): repetir o pedido cujo retorno se perdeu
+    devolve o mesmo item em vez de gravar outro (QA-12)."""
+    if not chave:
+        return None
+    try:
+        resposta = (_cliente().table(TABELA_EVENTOS).select("item_id")
+                    .eq("tenant_id", db.tenant_atual()).eq("pesquisa_id", pesquisa_id)
+                    .eq("idempotency_key", chave).limit(1).execute())
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise db._traduzir_erro(exc) from exc  # noqa: SLF001
+    linha = (resposta.data or [None])[0]
+    return str(linha["item_id"]) if linha and linha.get("item_id") else None
 
 
 def analises_do_item(item_id: str) -> list[dict]:
