@@ -16,10 +16,11 @@ import {
   RETOMAVEIS,
   rotuloDaPendencia,
   rotuloSituacaoDoItem,
+  situacaoDoItemNaTela,
   rotuloEstadoPesquisa,
   rotuloMetodo,
 } from "@/components/precos";
-import { situacaoDaPesquisa, situacaoDoItem } from "@/components/situacao";
+import { situacaoDaPesquisa } from "@/components/situacao";
 import {
   Alert,
   Badge,
@@ -373,7 +374,7 @@ export default async function Pesquisa({
                       </td>
                       <td>
                         <span className="grid justify-items-start gap-1" data-testid="situacao-item">
-                          <StatusBadge status={situacaoDoItem(i.estado)} label={rotuloSituacaoDoItem(i)} size="sm" />
+                          <StatusBadge status={situacaoDoItemNaTela(i)} label={rotuloSituacaoDoItem(i)} size="sm" />
                           {rotuloDaPendencia(i) && (
                             <span className="text-[length:var(--gc-fs-xs)] text-secundario">{rotuloDaPendencia(i)}</span>
                           )}
