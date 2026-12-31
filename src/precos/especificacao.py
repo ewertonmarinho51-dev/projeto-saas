@@ -498,6 +498,18 @@ def _espessura(nome: str, ref: str) -> Achado | None:
             f"item pede {_texto_medida([min(pedidas)])} mm")
 
 
+def _mm_ou_cm(valor: Decimal) -> str:
+    return f"{_texto_medida([valor])} mm" if valor < 100 else \
+        f"{_texto_medida([valor / 10])} cm"
+
+
+def _na_escala(valor: Decimal) -> str:
+    """6000 → "6 m"; 250 → "25 cm"; 32 → "32 mm"."""
+    if valor >= 1000:
+        return f"{_texto_medida([valor / 1000])} m"
+    return _mm_ou_cm(valor)
+
+
 def _medida(item: str, nome: str, ref: str) -> Achado | None:
     if singular(_cabeca(nome)) in _SEM_MEDIDA:
         return None
@@ -529,22 +541,144 @@ def _medida(item: str, nome: str, ref: str) -> Achado | None:
     do_nome = [v for v, _ in _soltas(nome)]
     if not do_nome:
         return None
-    # "35mm … Tamanho 32mm": o próprio item dá as duas; qualquer uma serve
-    aceitas = do_nome + [v for v, _ in _soltas(item) if any(
-        abs(v - n) <= n * Decimal("0.15") for n in do_nome)]
+    do_item = [v for v, _ in _soltas(item)]
+
+    def aceitas(n: Decimal) -> list[Decimal]:
+        # "35mm … Tamanho 32mm": o próprio item dá as duas; qualquer uma serve
+        return [n] + [v for v in do_item if abs(v - n) <= n * Decimal("0.15")]
+
     soltas = _soltas(ref)
-    if any(_confere(v, soltas) for v in aceitas) or any(
-            _confere(v, [(x, u) for x in valores]) for v in aceitas
-            for valores, u in _conjuntos(ref)):
+    # a polegada da fonte CONFIRMA a medida em mm (vergalhão de 10 mm = 3/8"),
+    # nunca a contradiz: a bitola nominal do PVC (25 mm = 3/4") não é conversão
+    confirmam = soltas + [(p * _MM_POR_POLEGADA, True)
+                          for p in _polegadas(ref) + _fracoes_soltas(ref)] + [
+        (x, u) for valores, u in _conjuntos(ref) for x in valores]
+    conferidas = [n for n in do_nome if any(_confere(v, confirmam) for v in aceitas(n))]
+    if conferidas:
+        # Cada medida do nome é uma especificação: "TUBO 32 MM 6 M" com o tubo
+        # de 25 mm × 6 m passava porque os 6 m conferiam. A que não confere
+        # contradiz quando a fonte dá OUTRA medida da mesma ordem de grandeza,
+        # que nenhuma medida do item explica; calada, não decide.
+        usadas = [v for n in conferidas for v in aceitas(n)]
+        for alvo in (n for n in do_nome if n not in conferidas):
+            livres = [v for v, _ in soltas if alvo / 3 <= v <= alvo * 3
+                      and not any(_perto(v, u) for u in usadas)]
+            if livres:
+                return (CONTRADIZ, "medida", f"{_na_escala(livres[0])} na fonte; "
+                        f"o item pede {_na_escala(alvo)}")
         return None
     alvo = do_nome[0]
-    pedido = f"{_texto_medida([alvo])} mm" if alvo < 100 else \
-        f"{_texto_medida([alvo / 10])} cm"
+    pedido = _mm_ou_cm(alvo)
     outras = [v for v, _ in soltas if alvo / 3 <= v <= alvo * 3]
     if outras:
         return (CONTRADIZ, "medida",
                 f"{_texto_medida([outras[0]])} mm na fonte; o item pede {pedido}")
     return (AUSENTE, "medida", f"a fonte não informa a medida; o item pede {pedido}")
+
+
+# ---------------------------------------------------------------------------
+# Polegada: 'DISCO DE DESBASTE 9"' × 'DISCO DE DESBASTE 7"'
+# ---------------------------------------------------------------------------
+# Cotação de 383 itens (auditoria de 31/12/2026, §7): o disco de 7" estava na
+# cesta do de 9". A medida em polegada não era lida, e o disco passava.
+_MM_POR_POLEGADA = Decimal("25.4")
+# "9\"", "4,5\"", "3/8\"", "1 1/2\"", "1.1/2\"", "3/4 POL". O inteiro do misto
+# tem um algarismo: em 'CA-50 3/8"' o 50 é a categoria do aço, não 50 3/8".
+_POLEGADA = re.compile(
+    r"(?<![\d/.,])(?:(\d)[\s.-]+(?=\d{1,2}\s*/))?"
+    r"(?:(\d{1,2})\s*/\s*(\d{1,2})|(\d{1,2}(?:[.,]\d{1,2})?))"
+    r"\s*(?:\"|”|“|''|POLEGADAS?(?![A-Z])|POL(?![A-Z]))")
+
+
+def _polegadas(texto: str) -> list[Decimal]:
+    saida = []
+    for inteiro, num, den, solto in _POLEGADA.findall(texto):
+        if num:
+            if int(den) == 0:
+                continue
+            valor = Decimal(inteiro or 0) + Decimal(num) / Decimal(den)
+        else:
+            valor = _dec(solto)
+        if valor > 0:
+            saida.append(valor)
+    return saida
+
+
+# 'Vergalhão em aço CA- 50 5/16. Vara com 12m.' (catálogo real): a bitola em
+# fração sem aspas. Só serve para CONFIRMAR a medida em mm, nunca para
+# contradizer — sem aspas, "1/2" também é meio quilo.
+_FRACAO_SOLTA = re.compile(
+    r"(?<![\d/.,])(?:(\d)[\s.-]+(?=\d{1,2}\s*/))?([1-9]\d?)\s*/\s*(2|4|8|16|32|64)(?![\d/])")
+
+
+def _fracoes_soltas(texto: str) -> list[Decimal]:
+    return [Decimal(inteiro or 0) + Decimal(num) / Decimal(den)
+            for inteiro, num, den in _FRACAO_SOLTA.findall(texto) if int(num) < int(den)]
+
+
+def _texto_polegada(valor: Decimal) -> str:
+    from fractions import Fraction
+
+    fracao = Fraction(valor).limit_denominator(64)
+    inteiro, resto = divmod(fracao, 1)
+    partes = ([str(inteiro)] if inteiro else []) + ([f"{resto}"] if resto else [])
+    return " ".join(partes or ["0"]) + '"'
+
+
+def _polegada(nome: str, ref: str) -> Achado | None:
+    """Polegada do nome contra polegada da fonte. A fonte só em milímetro (ou
+    calada) não decide aqui: a bitola nominal não é a conversão exata."""
+    pedidas, da_ref = _polegadas(nome), _polegadas(ref)
+    if not pedidas or not da_ref:
+        return None
+    faltam = [p for p in pedidas if not any(_perto(p, r) for r in da_ref)]
+    livres = [r for r in da_ref if not any(_perto(r, p) for p in pedidas)]
+    if faltam and livres:
+        return (CONTRADIZ, "medida", f"{_texto_polegada(livres[0])} na fonte; o "
+                f"item pede {_texto_polegada(faltam[0])}")
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Ângulo: "JOELHO 90 GRAUS" × "JOELHO 45 GRAUS"
+# ---------------------------------------------------------------------------
+# Mesma auditoria: joelho de 45° na cesta do de 90°. `º` vira "o" na
+# normalização (o `upper` vem antes da decomposição); "60 °C" e "60 GRAUS CELSIUS" são temperatura, e "920 GRAUS"
+# (erro de digitação real) não é ângulo — não decide nada.
+_GRAUS = re.compile(r"(?<![\d.,])(\d{2,3}(?:[.,]\d)?)\s*(?:°|GRAUS?(?![A-Z])|(?<=\d)[oO](?![A-Za-z]))"
+                    r"(?!\s*(?:C(?![A-Z])|CELSIUS))")
+
+
+def _angulos(texto: str) -> set[Decimal]:
+    return {v for v in (_dec(n) for n in _GRAUS.findall(texto)) if 0 < v <= 360}
+
+
+def _angulo(nome: str, ref: str) -> Achado | None:
+    pedidos, da_ref = _angulos(nome), _angulos(ref)
+    if not pedidos or not da_ref or pedidos & da_ref:
+        return None
+    return (CONTRADIZ, "ângulo", f"{_texto_medida([min(da_ref)])}° na fonte; o item "
+            f"pede {'/'.join(_texto_medida([v]) + '°' for v in sorted(pedidos))}")
+
+
+# ---------------------------------------------------------------------------
+# Fita: largura e comprimento ("25 MM X 50 M" × "48MM X 50M")
+# ---------------------------------------------------------------------------
+def _fita(nome: str, ref: str) -> Achado | None:
+    """A leitura e a folga são as da `equivalencia` (24 mm é a fita de 25 mm,
+    48 mm não é): a fita não passa pela régua de medida genérica."""
+    if singular(_cabeca(nome)) != "FITA":
+        return None
+    from . import equivalencia as eq
+
+    do_item, da_ref = eq.atributos(nome), eq.atributos(ref)
+    for lado, unidade in (("largura", "mm"), ("comprimento", "m")):
+        pedidas, achadas = do_item.get(lado), da_ref.get(lado)
+        if pedidas and achadas and not eq._perto(  # noqa: SLF001
+                pedidas, achadas, eq._FOLGA[lado]):  # noqa: SLF001
+            return (CONTRADIZ, lado, f"fita de {_texto_medida([min(achadas)])} {unidade} "
+                    f"na fonte; o item pede {_texto_medida([min(pedidas)])} {unidade}")
+    return None
 
 
 # ---------------------------------------------------------------------------
@@ -717,7 +851,8 @@ def avaliar(item: str, ref: str, *, unidade_item: str = "",
     """
     nome = nome_do_item(item)
     achados = [a for a in (
-        _tipo(item, nome, ref), _medida(item, nome, ref), _numero(item, nome, ref),
+        _tipo(item, nome, ref), _medida(item, nome, ref), _polegada(nome, ref),
+        _angulo(nome, ref), _fita(nome, ref), _numero(item, nome, ref),
         _contagem(item, nome, ref), _rolo(item, nome, ref),
         _espessura_da_chapa(nome, ref),
         _embalagem(item, nome, ref, unidade_item, unidade_fonte, convertida))
