@@ -1329,6 +1329,52 @@ def _alvos_do_contexto(contexto: GovBotContext) -> tuple[str, ...]:
     return tuple(sorted(a for a in alvos if a))
 
 
+_ACOES_DE_CAMPO = ("suggest_field", "replace_form_field")
+_ACOES_DE_BLOCO = ("suggest_section_patch", "apply_section_patch")
+
+
+def _acoes_para_os_alvos(alvos: Iterable[str]) -> tuple[str, ...]:
+    """
+    As ações que têm ao menos um alvo do tipo delas.
+
+    Só muda o que se OFERECE ao motor: `parsear_resposta_modelo` já recusava
+    ação de campo sem campo e de bloco sem bloco. Oferecendo as dez, com um
+    trecho em foco, o motor às vezes escolhia `suggest_field` para reescrever
+    o trecho e a proposta inteira era descartada (produção, 31/12/2026).
+    """
+    alvos = tuple(alvos)
+    sem_alvo: set[str] = set()
+    if not any(a in CAMPOS_ESCALARES for a in alvos):
+        sem_alvo.update(_ACOES_DE_CAMPO)
+    if not any(_RE_BLOCO.fullmatch(a) for a in alvos):
+        sem_alvo.update(_ACOES_DE_BLOCO)
+    return tuple(a for a in ACOES_PERMITIDAS if a not in sem_alvo)
+
+
+def _instrucao_de_correcao(erro: Exception, alvos: Iterable[str]) -> str:
+    """O que o motor precisa para acertar na única nova tentativa.
+
+    O motivo sozinho não basta: "campo desconhecido não é substituível" não
+    diz que a ação certa era a de bloco, e a segunda resposta repetia o erro.
+    """
+    alvos = tuple(sorted(set(alvos)))
+    acoes = _acoes_para_os_alvos(alvos)
+    partes = [
+        f"Sua resposta anterior foi rejeitada pelo validador ({erro}).",
+        "intent aceitos: " + ", ".join(acoes) + ".",
+    ]
+    if alvos:
+        partes.append("target aceitos: " + ", ".join(alvos) + ".")
+    blocos_em_foco = [a for a in alvos if _RE_BLOCO.fullmatch(a)]
+    if len(blocos_em_foco) == 1:
+        partes.append(
+            "Para propor nova redação do trecho, use intent suggest_section_patch, "
+            f"target {blocos_em_foco[0]} e payload só com new_value e reason.")
+    partes.append(
+        "Corrija o formato uma única vez e devolva somente o objeto JSON exigido.")
+    return " ".join(partes)
+
+
 def montar_prompt(
     contexto: GovBotContext,
     pedido: str,
@@ -1343,7 +1389,7 @@ def montar_prompt(
               if fontes_permitidas is None
               else tuple(str(f) for f in fontes_permitidas))
     payload = {
-        "allowlist": list(ACOES_PERMITIDAS),
+        "allowlist": list(_acoes_para_os_alvos(alvos)),
         "target_allowlist": sorted(set(alvos)),
         "source_allowlist": sorted(set(fontes)),
         "contexto": contexto.to_dict(),
@@ -1364,6 +1410,12 @@ def montar_prompt(
         "inclusive valores apagados; não são fatos canônicos nem decisões "
         "confirmadas. Não apresente rascunhos como dados salvos."
     )
+    if contexto.bloco_em_foco:
+        system += (
+            " Há um trecho de documento em foco, em contexto.valor_atual. Para "
+            "propor nova redação dele, use suggest_section_patch com target igual "
+            "a contexto.bloco_em_foco e o texto completo em payload.new_value."
+        )
     if contexto.recuperacao_rag:
         from . import rag
 
@@ -1792,10 +1844,24 @@ RESPOSTA_SEM_LASTRO = (
     "aditivo) ou consulte o setor jurídico.")
 
 
+# Pedir outra redação não é perguntar sobre a lei: "cite dispensa, ata ou
+# aditivo" não ajuda quem quer o parágrafo mais claro.
+RESPOSTA_REDACAO_RECUSADA = (
+    "Não consegui uma nova redação que passasse na conferência, e o trecho continua "
+    "como estava. Tente de novo ou diga o que mudar, por exemplo: mais curto, mais "
+    "claro ou sem repetição.")
+RESPOSTAS_RECUSADAS = (RESPOSTA_SEM_LASTRO, RESPOSTA_REDACAO_RECUSADA)
+
+_RE_PEDIDO_DE_REDACAO = re.compile(
+    r"\b(?:reescrev|reescrit|reformul|redij|redig|resum|simplifi|encurt|"
+    r"melhor(?:e|ar|ia)\b|corrij|corrig|nova redacao|outra redacao)")
+
+
 def responder_sem_lastro(contexto: GovBotContext, pedido: str) -> GovBotIntent:
     """O motor respondeu e a conferência recusou: dizer isso, não "IA fora do ar"."""
+    redacao = contexto.bloco_em_foco and _RE_PEDIDO_DE_REDACAO.search(_sem_acento(pedido))
     return orientacao_local(contexto, pedido) or GovBotIntent(
-        "explain_current", RESPOSTA_SEM_LASTRO,
+        "explain_current", RESPOSTA_REDACAO_RECUSADA if redacao else RESPOSTA_SEM_LASTRO,
         contexto.campo_em_foco or contexto.bloco_em_foco, {}, ())
 
 
@@ -1857,11 +1923,7 @@ def consultar_ia(
                 fontes_permitidas=fontes)
             _validar_resposta_fundamentada(intent, contexto, pedido)
         except (ErroRespostaModelo, ErroValorMaterial) as erro:
-            correcao = (
-                user + "\n\nSua resposta anterior foi rejeitada pelo "
-                f"validador ({erro}). Corrija o formato uma única vez e "
-                "devolva somente o objeto JSON exigido."
-            )
+            correcao = user + "\n\n" + _instrucao_de_correcao(erro, alvos)
             segunda = chamar(system, correcao, finalidade="govbot_json_repair")
             intent = parsear_resposta_modelo(
                 segunda, alvos_permitidos=alvos,

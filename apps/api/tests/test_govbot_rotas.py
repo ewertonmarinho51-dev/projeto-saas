@@ -364,6 +364,18 @@ def test_proposta_com_chave_que_o_contrato_nao_tem_e_recusada_e_nomeada(api, emi
     assert "apply_now" in corpo["detalhe_tecnico"]
 
 
+def test_reescrita_recusada_e_falha_com_mensagem_propria(api, emissor, banco):
+    # O que se viu em produção em 31/12/2026: ação de campo para um trecho.
+    modelo = json.dumps({"intent": "suggest_field", "response": "Sugiro.", "target": BLOCO,
+                         "payload": {"value": "Redação nova.", "reason": "Clareza."}, "sources": []})
+    corpo = _pergunta_de_proposta(api, emissor, banco, modelo).json()
+    assert corpo["proposta"] is None and corpo["ia"] is False
+    assert corpo["motor_falhou"] is True and corpo["falha"] == "resposta_recusada"
+    assert corpo["resposta"] == nucleo.RESPOSTA_REDACAO_RECUSADA
+    assert "campo desconhecido" in corpo["detalhe_tecnico"]
+    assert "Redação nova" not in json.dumps(corpo, ensure_ascii=False)
+
+
 def test_resposta_valida_nao_traz_diagnostico(api, emissor):
     corpo = api().post(URL, json={"pergunta": "O que é o ETP?"}, headers=_auth(emissor)).json()
     assert corpo["ia"] is True and corpo["falha"] is None and corpo["detalhe_tecnico"] is None
