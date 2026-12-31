@@ -41,6 +41,9 @@ def _achado(item, ref):
     (TUBO_32, "TUBO PVC SOLDÁVEL 6 METROS 40MM", "medida", "40 mm", "32 mm"),
     ("TUBO PVC SOLDAVEL 32 MM 6 M", "TUBO PVC SOLDAVEL 32 MM 3 M", "medida", "3 m", "6 m"),
     ("LUVA DE CORRER SOLDAVEL 40 MM", "LUVA DE CORRER SOLDAVEL 20 MM", "medida", "20 mm", "40 mm"),
+    # a rosca de 3/4" (19 mm) não confirma o adaptador de 20 mm quando a fonte
+    # diz o diâmetro soldável em mm (revisão do PR #315)
+    ("ADAPTADOR PVC SOLDAVEL 20 MM", 'ADAPTADOR PVC SOLDAVEL 25 MM X 3/4"', "medida", "25 mm", "20 mm"),
     # a fita de 48 mm não é a de 25 mm
     (FITA_25, "FITA ADESIVA 48MM X 50M", "largura", "48 mm", "25 mm"),
     (FITA_25, "FITA ADESIVA 25MM X 10M", "comprimento", "10 m", "50 m"),

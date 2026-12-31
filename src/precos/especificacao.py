@@ -548,12 +548,21 @@ def _medida(item: str, nome: str, ref: str) -> Achado | None:
         return [n] + [v for v in do_item if abs(v - n) <= n * Decimal("0.15")]
 
     soltas = _soltas(ref)
-    # a polegada da fonte CONFIRMA a medida em mm (vergalhão de 10 mm = 3/8"),
-    # nunca a contradiz: a bitola nominal do PVC (25 mm = 3/4") não é conversão
-    confirmam = soltas + [(p * _MM_POR_POLEGADA, True)
-                          for p in _polegadas(ref) + _fracoes_soltas(ref)] + [
-        (x, u) for valores, u in _conjuntos(ref) for x in valores]
-    conferidas = [n for n in do_nome if any(_confere(v, confirmam) for v in aceitas(n))]
+    em_mm = soltas + [(x, u) for valores, u in _conjuntos(ref) for x in valores]
+    # A polegada da fonte CONFIRMA a medida em mm (vergalhão de 10 mm = 3/8"),
+    # nunca a contradiz: a bitola nominal do PVC (25 mm = 3/4") não é conversão.
+    # E só quando a fonte não dá ela mesma a medida em mm: no adaptador
+    # "25 MM X 3/4"" a rosca de 19 mm não faz dele o adaptador de 20 mm.
+    em_polegada = [(p * _MM_POR_POLEGADA, True)
+                   for p in _polegadas(ref) + _fracoes_soltas(ref)]
+
+    def confirmada(n: Decimal) -> bool:
+        if any(_confere(v, em_mm) for v in aceitas(n)):
+            return True
+        return not any(n / 3 <= x <= n * 3 for x, _ in em_mm) and \
+            any(_confere(v, em_polegada) for v in aceitas(n))
+
+    conferidas = [n for n in do_nome if confirmada(n)]
     if conferidas:
         # Cada medida do nome é uma especificação: "TUBO 32 MM 6 M" com o tubo
         # de 25 mm × 6 m passava porque os 6 m conferiam. A que não confere
