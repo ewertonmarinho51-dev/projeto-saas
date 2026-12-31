@@ -70,7 +70,7 @@ test("importar → cotação automática → revisar → aceitar → PDF", async
   await expect(page.getByTestId("resumo-do-lote")).toContainText(/Pronto para revisão\s*2/);
   await page.reload();
   await expect(itens(page)).toHaveCount(2);
-  await expect(page.getByTestId("situacao-item").first()).toContainText("Pendente de avaliação humana");
+  await expect(page.getByTestId("situacao-item").first()).toContainText("Concluído pelo sistema • Pendente de avaliação");
   await expect(page.getByTestId("aptas")).toContainText("2 proposta(s) apta(s)");
   await page.screenshot({ path: "e2e/resultados/telas/cotacao-automatica-lista-1440.png", fullPage: true });
 
