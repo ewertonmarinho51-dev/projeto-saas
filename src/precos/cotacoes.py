@@ -42,6 +42,8 @@ from .perfil import obter as obter_perfil
 
 MAXIMO_NOME = 255
 MAXIMO_DESTINATARIO = 200
+MAXIMO_RESPONSAVEL = 200
+ROTULO_DO_CABECALHO = {"data_base": "Data-base", "responsavel": "Responsável"}
 MODOS = ("manual", "automatico")
 # Situações que só mudam por ato do revisor (ou já formaram a cesta).
 DECIDIDAS = frozenset({"selected", "rejected", "warning"})
@@ -158,6 +160,46 @@ def definir_destinatario(ctx: Contexto, cotacao_id: str, dados: dict) -> dict:
     return repo.atualizar_pesquisa(cotacao_id,
                                    destinatario_secretaria_id=secretaria,
                                    destinatario_externo=externo)
+
+
+def editar_dados(ctx: Contexto, cotacao_id: str, *, data_base: date,
+                 responsavel: str) -> dict:
+    """
+    Corrige a data-base e o responsável de uma cotação já criada. Não
+    versiona nem mexe em preço: a busca corta pela data da execução.
+
+    Aqui a trilha é parte do ato: se o evento não puder ser gravado, a
+    edição é desfeita e recusada — nunca fica mudança sem registro.
+    """
+    atual = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
+    responsavel = " ".join(str(responsavel or "").split())
+    if len(responsavel) > MAXIMO_RESPONSAVEL:
+        raise ErroCotacao(f"o nome do responsável tem {len(responsavel)} "
+                          f"caracteres; o limite é {MAXIMO_RESPONSAVEL}")
+    if data_base > hoje_da_execucao():
+        raise ErroCotacao("a data-base não pode ser futura")
+    antes = {"data_base": str(atual.get("data_base") or "")[:10],
+             "responsavel": str(atual.get("responsavel") or "")}
+    depois = {"data_base": data_base.isoformat(), "responsavel": responsavel}
+    mudou = [campo for campo in depois if depois[campo] != antes[campo]]
+    if not mudou:
+        return atual
+    linha = repo.atualizar_pesquisa(cotacao_id,
+                                    **{campo: depois[campo] for campo in mudou})
+    evento = repo.registrar_evento(
+        cotacao_id, "cabecalho_editado", ator=ctx.auth_user_id,
+        descricao="; ".join(
+            f"{ROTULO_DO_CABECALHO[campo]}: {antes[campo] or 'vazio'} → "
+            f"{depois[campo] or 'vazio'}" for campo in mudou),
+        payload={"antes": {campo: antes[campo] for campo in mudou},
+                 "depois": {campo: depois[campo] for campo in mudou}})
+    if evento is None:
+        repo.atualizar_pesquisa(cotacao_id, **{
+            campo: antes[campo] or (None if campo == "data_base" else "")
+            for campo in mudou})
+        raise db.ErroBanco("A alteração não foi salva: o histórico está "
+                           "indisponível.")
+    return linha
 
 
 def _exigir_editavel(cotacao: dict | None) -> dict:
@@ -282,6 +324,8 @@ def duplicar(ctx: Contexto, cotacao_id: str) -> dict:
         objeto=str(origem.get("objeto") or ""),
         responsavel=str(origem.get("responsavel") or ""),
         local_referencia=str(origem.get("local_referencia") or ""),
+        # a coleta é refeita: a data-base é a de hoje, não a da origem
+        data_base=hoje_da_execucao(),
         perfil_normativo=str(origem.get("perfil_normativo") or "lei_14133"),
         filtros=dict(origem.get("filtros") or {}),
         versao_regras=estatistica.REGRAS_MEDIA_PADRAO)
@@ -449,21 +493,31 @@ def _validar_item(dados: dict) -> dict:
 
 def salvar_item(ctx: Contexto, cotacao_id: str, dados: dict, *,
                 item_id: str | None = None,
-                revisao_esperada: int | None = None) -> dict:
+                revisao_esperada: int | None = None,
+                idempotency_key: str = "") -> dict:
     """
     Inclui (sem `item_id`) ou edita um item, validado. Editar descrição
     ou unidade de item já pesquisado devolve o item à busca — a cesta
     valia para o item antigo; mudar só a quantidade refaz o total.
+
+    `idempotency_key` (só na inclusão): repetir a mesma chave devolve o
+    item que ela já incluiu, sem gravar outro (QA-12). A chave fica no
+    evento de inclusão, que tem índice único por pesquisa.
     """
     cotacao = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
     campos = _validar_item(dados)
+    if item_id is None and idempotency_key:
+        ja_incluido = repo.item_da_chave(cotacao_id, idempotency_key)
+        if ja_incluido and (existente := repo.obter_item(ja_incluido)):
+            return {**existente, "_repetido": True}
     itens = repo.listar_itens(cotacao_id)
     if item_id is None:
         numero = max([int(i.get("numero") or 0) for i in itens] or [0]) + 1
         [novo] = repo.salvar_itens(cotacao_id, [{"numero": numero, **campos}])
         repo.registrar_evento(cotacao_id, "item_editado", ator=ctx.auth_user_id,
                               item_id=str(novo["id"]),
-                              descricao=f"item {numero} incluído")
+                              descricao=f"item {numero} incluído",
+                              idempotency_key=idempotency_key)
         return novo
     atual = next((i for i in itens if str(i["id"]) == str(item_id)), None)
     if atual is None:

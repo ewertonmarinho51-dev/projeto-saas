@@ -25,6 +25,16 @@ test("incluir, editar, pesquisar e retirar item; duplicar, revisar e arquivar", 
   await expect(page).toHaveURL(/\/app\/precos\/[0-9a-f-]{36}\?criada=1$/);
   const pesquisa = page.url().split("/app/precos/")[1].split("?")[0];
 
+  // Data-base e responsável corrigidos depois de criar; sobrevivem à recarga.
+  await page.getByRole("button", { name: "Editar dados" }).click();
+  await page.getByRole("dialog").getByLabel("Data-base").fill("2026-01-15");
+  await page.getByRole("dialog").getByLabel("Responsável").fill("Servidora E2E");
+  await page.getByRole("button", { name: "Salvar dados" }).click();
+  await expect(page.getByText("Dados salvos.")).toBeVisible();
+  await page.reload();
+  await expect(page.getByTestId("indicadores-da-pesquisa")).toContainText("15/01/2026");
+  await expect(page.getByTestId("indicadores-da-pesquisa")).toContainText("Servidora E2E");
+
   // Incluir à mão.
   await page.getByTestId("incluir-item").locator("summary").click();
   const novo = page.getByTestId("novo-item");

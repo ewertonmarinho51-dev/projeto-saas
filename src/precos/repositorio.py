@@ -1384,6 +1384,26 @@ def evento_decisao(pesquisa_id: str, item_id: str, chave: str) -> dict | None:
     return resposta.data[0]["payload"] if resposta.data else None
 
 
+def item_da_chave(pesquisa_id: str, chave: str) -> str | None:
+    """O item que o ato com esta chave de idempotência já incluiu, ou None.
+
+    A chave mora no evento de inclusão (índice único `(pesquisa_id,
+    idempotency_key)` da 0021): repetir o pedido cujo retorno se perdeu
+    devolve o mesmo item em vez de gravar outro (QA-12)."""
+    if not chave:
+        return None
+    try:
+        resposta = (_cliente().table(TABELA_EVENTOS).select("item_id")
+                    .eq("tenant_id", db.tenant_atual()).eq("pesquisa_id", pesquisa_id)
+                    .eq("idempotency_key", chave).limit(1).execute())
+    except SemSessao:
+        raise
+    except Exception as exc:  # noqa: BLE001
+        raise db._traduzir_erro(exc) from exc  # noqa: SLF001
+    linha = (resposta.data or [None])[0]
+    return str(linha["item_id"]) if linha and linha.get("item_id") else None
+
+
 def analises_do_item(item_id: str) -> list[dict]:
     resposta = (_cliente().table(TABELA_EVENTOS).select("payload")
                 .eq("tenant_id", db.tenant_atual()).eq("item_id", item_id)

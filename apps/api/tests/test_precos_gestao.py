@@ -133,6 +133,39 @@ def test_incluir_item_manda_a_quantidade_em_texto(emissor, dominio):
     assert "item_id" not in kwargs
 
 
+def test_incluir_item_com_chave_leva_a_chave_do_usuario_ao_dominio(emissor, dominio):
+    """QA-12: a chave chega ao domínio prefixada pelo usuário (a de um não colide com a de
+    outro); sem chave, o domínio recebe vazio e tudo segue como antes."""
+    api = _api(emissor, _banco())
+    corpo = {"descricao": "Caneta azul", "unidade": "UN", "quantidade": "10"}
+    r = api.post(f"{BASE}/itens", headers=_h(emissor, **{"Idempotency-Key": "item-0001-abcd"}), json=corpo)
+    assert r.status_code == 201, r.text
+    assert "Idempotent-Replayed" not in r.headers
+    assert dominio["chamadas"][-1][2]["idempotency_key"] == f"item:{USUARIO_A}:item-0001-abcd"
+    assert api.post(f"{BASE}/itens", headers=_h(emissor), json=corpo).status_code == 201
+    assert dominio["chamadas"][-1][2]["idempotency_key"] == ""
+
+
+def test_incluir_item_repetido_devolve_200_e_o_mesmo_item(emissor, dominio):
+    dominio["monkeypatch"].setattr(cotacoes, "salvar_item",
+                                   dominio["registra"]("salvar_item", {"id": I, "_repetido": True}))
+    api = _api(emissor, _banco())
+    r = api.post(f"{BASE}/itens", headers=_h(emissor, **{"Idempotency-Key": "item-0001-abcd"}),
+                 json={"descricao": "Caneta azul", "unidade": "UN", "quantidade": "10"})
+    assert r.status_code == 200, r.text
+    assert r.headers["Idempotent-Replayed"] == "true"
+    assert r.json()["id"] == I
+
+
+@pytest.mark.parametrize("chave", ["curta", "com espaco no meio", "x" * 129, "barra/proibida-0001"])
+def test_incluir_item_com_chave_invalida_e_400_sem_tocar_o_dominio(emissor, dominio, chave):
+    api = _api(emissor, _banco())
+    r = api.post(f"{BASE}/itens", headers=_h(emissor, **{"Idempotency-Key": chave}),
+                 json={"descricao": "Caneta azul", "unidade": "UN", "quantidade": "10"})
+    assert r.status_code == 400 and r.json()["code"] == "INVALID_IDEMPOTENCY_KEY"
+    assert not any(n == "salvar_item" for n, *_ in dominio["chamadas"])
+
+
 @pytest.mark.parametrize("corpo", [
     {"descricao": "ab", "unidade": "UN", "quantidade": "1"},
     {"descricao": "Caneta", "unidade": "UN", "quantidade": 1.5},

@@ -71,12 +71,37 @@ export async function arquivarPesquisa(pesquisa: string): Promise<EstadoDaGestao
   redirect(`/app/precos/${pesquisa}?arquivada=1`);
 }
 
+/** Data-base e responsável; a API registra no histórico quem mudou e o quê. */
+export async function editarDados(pesquisa: string, _: EstadoDaGestao, form: FormData): Promise<EstadoDaGestao> {
+  if (!UUID.test(pesquisa)) return { erro: "Pesquisa inválida.", ok: null };
+  const data_base = texto(form, "data_base", 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(data_base)) return { erro: "Informe a data-base.", ok: null };
+  try {
+    await chamarApi(`/precos/pesquisas/${pesquisa}/dados`, {
+      metodo: "PUT",
+      corpo: { data_base, responsavel: texto(form, "responsavel", 200) },
+    });
+  } catch (e) {
+    return { erro: mensagem(e), ok: null };
+  }
+  revalidatePath(`/app/precos/${pesquisa}`);
+  return { erro: null, ok: "Dados salvos. A alteração ficou no histórico." };
+}
+
 export async function incluirItem(pesquisa: string, _: EstadoDaGestao, form: FormData): Promise<EstadoDaGestao> {
   if (!UUID.test(pesquisa)) return { erro: "Pesquisa inválida.", ok: null };
   const corpo = dadosDoItem(form);
   if (corpo.descricao.length < 3) return { erro: "Descreva o item (descrição e especificação).", ok: null };
+  // A chave nasce com o formulário (QA-12): repetir o envio cuja resposta se
+  // perdeu devolve o mesmo item, sem gravar outro.
+  const chave = texto(form, "idempotencia", 128);
+  if (chave && !/^[A-Za-z0-9._:-]{8,128}$/.test(chave)) return { erro: "Requisição inválida.", ok: null };
   try {
-    await chamarApi(`/precos/pesquisas/${pesquisa}/itens`, { metodo: "POST", corpo });
+    await chamarApi(`/precos/pesquisas/${pesquisa}/itens`, {
+      metodo: "POST",
+      corpo,
+      ...(chave ? { cabecalhos: { "Idempotency-Key": chave } } : {}),
+    });
   } catch (e) {
     return { erro: mensagem(e), ok: null };
   }

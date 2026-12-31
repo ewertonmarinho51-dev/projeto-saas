@@ -1,8 +1,10 @@
 -- ## Soma dos itens da pesquisa calculada no banco, para a LISTA (QA-08).
 -- ##
--- ## ESTADO: aplicável. NÃO aplicada em produção até este cabeçalho dizer o
--- ## contrário. Aplicar ANTES da imagem que a seleciona: o PostgREST recusa
--- ## campo que não conhece, e a lista de pesquisas cairia.
+-- ## ESTADO: APLICADA em produção em 31/12/2026 ~15:40 UTC, com o nome
+-- ## `soma_dos_itens_da_pesquisa`, ANTES da imagem que a seleciona (o
+-- ## PostgREST recusa campo que não conhece). Conferido depois: invoker e
+-- ## stable, anon sem EXECUTE, authenticated com; na cotação de 383 itens a
+-- ## soma do banco é a da regra da API; 29 pesquisas antes e depois.
 --
 -- O ACHADO (QA-08 do #304, P-05 da matriz)
 -- A página da pesquisa mostra a soma dos itens (`soma_dos_itens`, calculada
