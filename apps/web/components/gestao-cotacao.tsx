@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import { Alert, Button, Card, Dialog, Field, Icon, Input, Select, Textarea } from "@/design-system";
 import {
@@ -25,8 +25,8 @@ import type { AlertaDePreco, ItemDePesquisa } from "@/lib/api";
 const INICIAL: EstadoDaGestao = { erro: null, ok: null };
 
 /**
- * `conferir`: para ato que CRIA registro sem chave de idempotência na API. Se
- * só a resposta se perdeu, repetir grava de novo (QA-12): a tela avisa.
+ * `conferir`: o que dizer quando a resposta se perdeu (QA-02/QA-12) — por
+ * exemplo, que repetir não duplica, porque o ato leva chave de idempotência.
  */
 function Retorno({ estado, conferir }: { estado: EstadoDaGestao; conferir?: string }) {
   if (estado.erro) {
@@ -135,13 +135,21 @@ export function NovoItem({ pesquisa }: { pesquisa: string }) {
     // Incluído: campos limpos para o próximo. Recusado: tudo continua lá.
     (e) => Boolean(e.ok),
   );
+  // Uma chave por item a incluir (QA-12): repetir depois de a resposta se
+  // perder manda a MESMA chave, e a API devolve o item que já gravou. Só um
+  // item incluído com sucesso troca a chave para o próximo.
+  const [chave, setChave] = useState(() => crypto.randomUUID());
+  useEffect(() => {
+    if (estado.ok) setChave(crypto.randomUUID());
+  }, [estado]);
   return (
     <form {...props} className="grid gap-4 md:grid-cols-4" data-testid="novo-item">
+      <input type="hidden" name="idempotencia" value={chave} />
       <CamposDoItem prefixo="novo" />
       <div className="grid gap-3 md:col-span-4">
         <Retorno
           estado={estado}
-          conferir="O item pode já ter sido incluído: antes de repetir, abra a pesquisa em outra aba e confira a lista."
+          conferir="Se o item já tiver sido gravado, repetir não cria outro igual."
         />
         <Button type="submit" variant="secondary" icon="plus" loading={enviando} className="justify-self-start">
           Incluir item
