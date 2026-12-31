@@ -34,7 +34,7 @@ OUTRO = "eeeeeeee-0000-4000-8000-000000000009"
 
 
 def _linha(**extra):
-    return _job(tenant_id=TENANT_A, auth_user_id=USUARIO_A, **extra)
+    return _job(**{"tenant_id": TENANT_A, "auth_user_id": USUARIO_A, **extra})
 
 
 @pytest.fixture
@@ -296,14 +296,26 @@ def test_lote_novo_no_meio_da_rodada_para_no_passo_seguinte(banco, mundo):
     assert _patches(banco)[-1]["resultado"]["vigilia"]["fim"] == "lote_novo"
 
 
-def test_leitura_de_lote_falhou_na_duvida_a_vigilia_para(banco, mundo):
+def test_leitura_de_lote_recusada_na_duvida_a_vigilia_para(banco, mundo):
     agora = time.time()
     cofre, auth = _cofre_com_sessao(agora + 3600), AuthFalso()
     _aberta(cofre, agora - vig.BASE_S)
     banco.responder("GET", "api_jobs", 200, [_linha(estado="succeeded")])
-    banco.responder("GET", "api_jobs", 503, {"message": "fora"})
+    banco.responder("GET", "api_jobs", 400, {"message": "recusada"})
     _executar(banco, cofre, auth)
     assert mundo["buscas"] == [] and cofre.ler_vigilia(JOB) is None
+
+
+def test_banco_fora_ao_ler_os_lotes_volta_a_fila_sem_buscar_nem_encerrar(banco, mundo):
+    agora = time.time()
+    cofre, auth = _cofre_com_sessao(agora + 3600), AuthFalso()
+    registro = _aberta(cofre, agora - vig.BASE_S)
+    banco.responder("GET", "api_jobs", 200, [_linha(estado="succeeded")])
+    banco.responder("GET", "api_jobs", 503, {"message": "fora"})
+    with pytest.raises(coleta_worker.Reenfileirar):
+        _executar(banco, cofre, auth)
+    assert mundo["buscas"] == [] and cofre.ler_vigilia(JOB) == registro
+    assert auth.encerradas == []
 
 
 # ---------------------------------------------------------------------------
