@@ -308,6 +308,64 @@ def itens_acima_do_teto(itens: list[dict], referencias: dict,
     return acima
 
 
+def contradicoes_na_cesta(itens: list[dict], referencias: dict) -> list[dict]:
+    """
+    As referências NA CESTA GRAVADA (`NA_CESTA`) que a barreira por
+    atributo diz serem de outro produto ou medida — conferidas na hora de
+    emitir, não só na busca.
+
+    Auditoria de 31/12/2026 (§7 de
+    `docs/auditoria/2026-12-31-cotacao-383-itens.md`): ao menos 18 dos 300
+    itens concluídos da cotação de 383 tinham na cesta preço de outro
+    produto ou medida. A barreira (`atributos.conflito_da_referencia`) só
+    agia durante a busca; cesta gravada antes dela e inclusão manual
+    seguiam emitíveis. Aqui a mesma regra, sem tocar na busca.
+
+    Só `CONTRADIZ` vira pendência: a fonte informa o atributo e ele
+    difere do item. Atributo ausente é conferência, não erro — por isso a
+    equivalência comercial (10 mm com 3/8", fita de 25 mm com 24 mm)
+    passa. Nenhuma exceção por número ou descrição de item: vale a regra.
+
+    Cada pendência diz o item, a referência e o motivo.
+    """
+    from . import atributos
+
+    saida = []
+    for item in sorted(itens, key=lambda i: int(i.get("numero") or 0)):
+        texto = str(item.get("descricao") or "")
+        if not texto.strip():
+            continue
+        for linha in referencias.get(str(item.get("id")), []) or []:
+            if str(linha.get("status")) not in NA_CESTA:
+                continue
+            achado = atributos.conflito_da_referencia(
+                texto, referencia_da_linha(linha))
+            if achado is None or achado.tipo != atributos.CONTRADIZ:
+                continue
+            saida.append({
+                "item_id": str(item.get("id")),
+                "numero": int(item.get("numero") or 0),
+                "descricao": texto,
+                "referencia_id": str(linha.get("id") or ""),
+                "fonte": str(linha.get("fonte_nome") or linha.get("fonte_id")
+                             or ""),
+                "referencia": str(linha.get("descricao_original") or ""),
+                "atributo": achado.atributo,
+                "motivo": atributos.motivo(achado),
+            })
+    return saida
+
+
+def descrever_contradicao(pendencia: dict) -> str:
+    """Uma linha para a mensagem de bloqueio: item, referência e motivo."""
+    referencia = pendencia["referencia"]
+    if len(referencia) > 120:
+        referencia = referencia[:117] + "…"
+    fonte = f" ({pendencia['fonte']})" if pendencia.get("fonte") else ""
+    return (f"item {pendencia['numero']}: referência «{referencia}»{fonte} — "
+            f"{pendencia['motivo']}")
+
+
 def validas_na_cesta(linhas: list[dict]) -> int:
     """Quantas referências são consideradas no cálculo — o N de "N/3"."""
     return len(consideradas(linhas))

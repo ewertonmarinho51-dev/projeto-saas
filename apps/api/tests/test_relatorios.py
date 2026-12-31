@@ -540,3 +540,79 @@ def test_preparo_oferece_proposta_so_a_quem_altera(emissor, dominio, flags):
     ver = lambda dono: _api(emissor, _com_proposta(_banco(dono))).get(url, headers=_h(emissor)).json()["propostas"]  # noqa: E731
     assert ver(USUARIO_A) == [{"resposta_id": RESP, "fornecedor": "Fornecedor Fictício", "protocolo": "CE-1"}]
     assert ver(OUTRO) == []
+
+
+# ---------------------------------------------------------------------------
+# Barreira por atributo na emissão (auditoria de 31/12/2026, §7): a
+# conferência REAL do domínio, sobre a cesta gravada — preparo e worker.
+# ---------------------------------------------------------------------------
+_CONFERIR_REAL = emissao.conferir_cestas
+
+
+def _linha(rid, descricao, status="selected"):
+    return {"id": rid, "status": status, "descricao_original": descricao,
+            "fonte_id": "pncp", "fonte_nome": "PNCP — Prefeitura X", "id_externo": rid,
+            "natureza_valor": "homologado", "unidade_original": "UN",
+            "unidade_normalizada": "UN", "valor_unitario_original": "10.00",
+            "valor_unitario_normalizado": "10.00"}
+
+
+@pytest.fixture
+def cesta_gravada(dominio, monkeypatch):
+    from src.precos import cotacoes
+    from src.precos import repositorio as repo
+
+    monkeypatch.setattr(emissao, "conferir_cestas", _CONFERIR_REAL)
+    monkeypatch.setattr(cotacoes, "politica_automatica", lambda: None)
+    monkeypatch.setattr(repo, "referencias_decididas_por_humano", lambda *a: [])
+    gravado = {"itens": [], "referencias": {}}
+    monkeypatch.setattr(relatorios, "_carregar", lambda pid, tenant: (
+        dominio["pesquisa"], gravado["itens"], gravado["referencias"]))
+    return gravado
+
+
+def _contraditoria(gravado):
+    gravado["itens"] = [{"id": "i270", "numero": 270, "estado": "completed",
+                         "descricao": "LUVA DE CORRER SOLDAVEL 40 MM"}]
+    gravado["referencias"] = {"i270": [_linha("r1", "LUVA DE CORRER SOLDAVEL 40 MM"),
+                                       _linha("r2", "LUVA DE CORRER SOLDAVEL 20 MM")]}
+
+
+def _equivalente(gravado):
+    gravado["itens"] = [{"id": "i410", "numero": 410, "estado": "completed",
+                         "descricao": "VERGALHAO CA-50 10 MM"},
+                        {"id": "i120", "numero": 120, "estado": "completed",
+                         "descricao": "FITA CREPE 25 MM X 50 M"}]
+    gravado["referencias"] = {"i410": [_linha("v1", 'VERGALHAO CA-50 3/8"')],
+                              "i120": [_linha("f1", "FITA CREPE 24MM X 50M")]}
+
+
+def test_preparo_mostra_referencia_de_outra_medida_como_bloqueio(emissor, cesta_gravada):
+    _contraditoria(cesta_gravada)
+    r = _api(emissor, _banco()).get(f"/api/v1/precos/pesquisas/{P}/emissao", headers=_h(emissor))
+    assert r.status_code == 200, r.text
+    bloqueio = r.json()["bloqueio"]
+    assert "item 270" in bloqueio and "LUVA DE CORRER SOLDAVEL 20 MM" in bloqueio
+    assert "20 mm na fonte; o item pede 40 mm" in bloqueio
+
+
+def test_preparo_com_equivalencia_comercial_nao_bloqueia(emissor, cesta_gravada):
+    _equivalente(cesta_gravada)
+    r = _api(emissor, _banco()).get(f"/api/v1/precos/pesquisas/{P}/emissao", headers=_h(emissor))
+    assert r.status_code == 200, r.text
+    assert r.json()["bloqueio"] == ""
+
+
+def test_worker_recusa_cesta_gravada_com_referencia_contraditoria(dominio, cesta_gravada):
+    _contraditoria(cesta_gravada)
+    estado, patches, deposito = _processar(PostgrestFalso())
+    assert estado == "failed" and patches[-1]["erro_codigo"] == "RENDER_REFUSED"
+    assert "item 270" in patches[-1]["resultado"]["mensagem"]
+    assert dominio["renderizados"] == [] and dominio["registros"] == []
+    assert deposito.ler(JOB) is None
+
+
+def test_worker_emite_cesta_com_equivalencia_comercial(dominio, cesta_gravada):
+    _equivalente(cesta_gravada)
+    estado, _, _ = _processar(PostgrestFalso())
+    assert estado == "succeeded" and len(dominio["registros"]) == 1
