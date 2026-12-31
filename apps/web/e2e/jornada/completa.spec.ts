@@ -79,10 +79,11 @@ test("pesquisa de preços: do login ao relatório, com o navegador fechado no me
   expect(arquivo.headers()["content-disposition"]).toMatch(/filename\*=UTF-8''[^;]+\.xlsx/);
   expect((await arquivo.body()).subarray(0, 2).toString()).toBe("PK");
   await page.screenshot({ path: `${TELAS}/completa-concluida.png` });
-  // A lista não contradiz a página, que mostra o valor somado (QA-08).
-  await expect(page.getByText(/^R\$ [\d.]+,\d{2}$/).first()).toBeVisible();
+  // A lista mostra o MESMO valor da página, que soma os itens (QA-08).
+  const valorDaPagina = (await page.getByText(/^R\$ [\d.]+,\d{2}$/).first().textContent())!.trim();
   await page.goto("/app/precos");
   await expect(page.locator(`a[href="/app/precos/${id}"]`)).not.toContainText("não calculado");
+  await expect(page.locator(`a[href="/app/precos/${id}"]`)).toContainText(valorDaPagina);
 
   expect([...erros, ...errosDepois]).toEqual([]);
   await contexto.close();

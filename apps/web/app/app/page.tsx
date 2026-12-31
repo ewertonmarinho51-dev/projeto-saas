@@ -156,7 +156,7 @@ async function Painel() {
                       )}
                     </span>
                     <span className="gc-num text-[length:var(--gc-fs-sm)] text-secundario">
-                      {q.valor_global ? q.valor_global.exibicao : "Sem valor global"}
+                      {(q.valor_global ?? q.soma_dos_itens)?.exibicao ?? "Sem valor global"}
                     </span>
                     <StatusBadge status={situacaoDaPesquisa(q.estado)} label={rotuloEstadoPesquisa(q.estado)} />
                     <Icon

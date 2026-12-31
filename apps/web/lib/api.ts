@@ -313,6 +313,8 @@ export type ResumoPesquisa = {
   objeto: string;
   estado: string;
   valor_global: Valor | null;
+  /** Soma dos totais estimados dos itens. `valor_global` só existe depois de aplicar ao processo. */
+  soma_dos_itens: Valor | null;
   atualizado_em: string;
 };
 
@@ -358,8 +360,6 @@ export type AlertaDePreco = {
 };
 
 export type PesquisaDePrecos = ResumoPesquisa & {
-  /** Soma dos totais estimados. `valor_global` só existe depois de aplicar ao processo. */
-  soma_dos_itens: Valor | null;
   data_base: string | null;
   responsavel: string;
   local_referencia: string;
