@@ -1560,7 +1560,12 @@ TABELAS_PRIVADAS = tabelas_do_inventario()
 # aplicada em 03/12/2026: este inventário sobe de 63 para 64.
 # Mais `precos_cabecalhos_pncp` da 0061 (bruto normalizado), aplicada em
 # 03/12/2026: este inventário sobe de 64 para 65.
-TABELAS_EM_PRODUCAO = 65
+# Mais as três do WordCraft (`documentos_editor*`, lidas pela
+# 20261229040000) e as cinco da cotação externa (0068 e 20261229030000),
+# aplicadas em 29/12/2026: medido no catálogo de produção em 31/12/2026, 73
+# tabelas em `public`, todas com RLS, e o conjunto bate nome a nome com este
+# inventário. Sobe de 65 para 73.
+TABELAS_EM_PRODUCAO = 73
 
 # As quatro da 0021. Continuam nomeadas — não pela contagem, que já as
 # inclui, mas porque são as únicas cuja implantação esta suíte
@@ -1605,18 +1610,18 @@ TABELAS_DAS_COTACOES = frozenset({"pesquisa_preco_emissoes"})
 # nomeada porque a matriz de RLS dela mora no arquivo da própria 0031.
 TABELAS_DA_API = frozenset({"api_jobs"})
 
-# Additive WordCraft schema from this branch. It is covered by disposable
-# database tests but is excluded from the historical production census until
-# the authorized production migration is measured and confirmed.
-TABELAS_WORDCRAFT_NAO_IMPLANTADAS = frozenset({
+# As três do WordCraft. Aplicadas em produção — já contam em
+# TABELAS_EM_PRODUCAO (medido em 31/12/2026). Ficam nomeadas porque a matriz
+# de RLS delas mora no arquivo da própria migração.
+TABELAS_WORDCRAFT = frozenset({
     "documentos_editor", "documentos_editor_revisoes",
     "documentos_editor_emissoes",
 })
 
-# As quatro da 0068 e a da 20261229030000 (cotação externa): escritas e ensaiadas,
-# NÃO aplicadas em produção — fora da contagem até a aplicação ser medida.
-# Matriz de RLS nos arquivos das próprias migrações.
-TABELAS_DA_COTACAO_EXTERNA_NAO_IMPLANTADAS = frozenset({
+# As quatro da 0068 e a da 20261229030000 (cotação externa), aplicadas em
+# produção em 29/12/2026 — já contam em TABELAS_EM_PRODUCAO (medido em
+# 31/12/2026). Matriz de RLS nos arquivos das próprias migrações.
+TABELAS_DA_COTACAO_EXTERNA = frozenset({
     "cotacao_convites", "cotacao_convite_itens",
     "cotacao_respostas", "cotacao_resposta_itens",
     "cotacao_conferencias",
@@ -1709,8 +1714,8 @@ def test_o_inventario_cobre_todas_as_tabelas():
     implantada fora da conta que a cobre; para mais, dando por
     implantado o que ainda não foi.
     """
-    nao_implantadas = (TABELAS_WORDCRAFT_NAO_IMPLANTADAS
-                       | TABELAS_DA_COTACAO_EXTERNA_NAO_IMPLANTADAS)
+    # Escrita e ensaiada, ainda sem aplicação medida em produção: nenhuma hoje.
+    nao_implantadas: frozenset[str] = frozenset()
     assert nao_implantadas <= set(TABELAS_PRIVADAS)
     assert TABELAS_DA_API <= set(TABELAS_PRIVADAS)
     assert len(set(TABELAS_PRIVADAS) - nao_implantadas) == TABELAS_EM_PRODUCAO, \
@@ -2119,8 +2124,8 @@ def test_toda_tabela_privada_tem_matriz_de_rls_escrita():
     sql_0020 = _sql_da_0020()
     proprias = (TABELAS_DA_PESQUISA_DE_PRECOS | TABELAS_DA_MULTI_PREFEITURA
                 | TABELAS_DO_CACHE_DE_GERACAO | TABELAS_DAS_COTACOES
-                | TABELAS_WORDCRAFT_NAO_IMPLANTADAS | TABELAS_DA_API
-                | TABELAS_DA_COTACAO_EXTERNA_NAO_IMPLANTADAS
+                | TABELAS_WORDCRAFT | TABELAS_DA_API
+                | TABELAS_DA_COTACAO_EXTERNA
                 | TABELAS_DO_INDICE_PNCP
                 | TABELAS_DO_INDICE_BPS
                 | TABELAS_DA_FILA_PNCP
