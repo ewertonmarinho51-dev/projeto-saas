@@ -97,7 +97,12 @@ def test_todos_os_tipos_de_evento_da_0021_continuam_validos():
 
 def test_os_tipos_que_o_codigo_grava_existem_na_migracao():
     """Nenhum `registrar_evento(..., "<tipo>")` do pacote fica sem CHECK."""
-    novo = re.search(r"check \(tipo in \((.*?)\)\);", SQL, re.S).group(1)
+    # vale o CHECK da migração mais nova que o recria (0029, depois 0070)
+    ultima = max(m for m in _MIGRACOES.glob("*.sql") if
+                 "add constraint pesquisa_preco_eventos_tipo_check"
+                 in m.read_text(encoding="utf-8"))
+    novo = re.search(r"check \(tipo in \((.*?)\)\);",
+                     ultima.read_text(encoding="utf-8"), re.S).group(1)
     aceitos = set(re.findall(r"'([a-z_]+)'", novo))
     raiz = pathlib.Path(__file__).resolve().parent.parent / "src"
     usados = set()

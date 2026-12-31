@@ -658,6 +658,7 @@ def _duplicar(origem: dict) -> str | None:
         objeto=str(completa.get("objeto") or ""),
         responsavel=str(completa.get("responsavel") or ""),
         local_referencia=str(completa.get("local_referencia") or ""),
+        data_base=date.today(),
         perfil_normativo=str(completa.get("perfil_normativo") or "lei_14133"),
         filtros=dict(completa.get("filtros") or {}),
     )

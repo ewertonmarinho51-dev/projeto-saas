@@ -274,6 +274,8 @@ SEQUENCIA_EM_ENSAIO = (
     "20261229030000_cotacao_externa_proposta_assinada.sql",
     # Situação e etapa do processo no banco: lê `documentos_editor`.
     "20261229040000_painel_de_processos.sql",
+    # A 0070 refaz o CHECK de tipo da 0029: vem depois dela.
+    "0070_evento_cabecalho_editado.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 

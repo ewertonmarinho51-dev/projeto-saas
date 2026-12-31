@@ -87,6 +87,15 @@ class PedidoDeDestinatario(BaseModel):
     externo: str = Field(default="", max_length=200)
 
 
+class DadosDaPesquisa(BaseModel):
+    """Data-base e responsável, os dois juntos: a tela manda o que vê."""
+
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
+
+    data_base: date
+    responsavel: str = Field(default="", max_length=200)
+
+
 class PesquisaCriada(BaseModel):
     id: str
     nome: str
@@ -324,6 +333,27 @@ def rotas() -> APIRouter:
         except _TRADUZIVEIS as exc:
             raise _traduzir(exc) from None
         return destinatario_da_linha(linha)
+
+    # -- data-base e responsável -------------------------------------------
+    @r.put("/pesquisas/{pesquisa_id}/dados", response_model=DadosDaPesquisa,
+           responses={403: {"description": "Só o dono ou o administrador"},
+                      404: {"description": "Inexistente ou fora do seu acesso"},
+                      409: {"description": "Cotação aplicada ou arquivada"},
+                      422: {"description": "Data ausente, inválida ou futura"},
+                      503: {"description": "Histórico indisponível: nada foi alterado"}})
+    def editar_dados(pesquisa_id: uuid.UUID, pedido: DadosDaPesquisa,
+                     request: Request,
+                     eu: Identidade = Depends(exigir_identidade)) -> DadosDaPesquisa:
+        _exigir_dono(_rest(request), eu, pesquisa_id)
+        try:
+            with sessao_da_requisicao(eu.token, eu.tenant_id):
+                linha = cotacoes.editar_dados(
+                    _ctx(eu), str(pesquisa_id), data_base=pedido.data_base,
+                    responsavel=pedido.responsavel)
+        except _TRADUZIVEIS as exc:
+            raise _traduzir(exc) from None
+        return DadosDaPesquisa(data_base=str(linha["data_base"])[:10],
+                               responsavel=str(linha.get("responsavel") or ""))
 
     # -- importar a planilha ------------------------------------------------
     @r.post("/pesquisas/{pesquisa_id}/importacao", response_model=PlanoDeImportacao,
