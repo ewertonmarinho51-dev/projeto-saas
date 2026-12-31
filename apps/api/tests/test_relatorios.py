@@ -500,6 +500,30 @@ def test_pdf_leva_copia_identificada_e_a_trilha_guarda_o_hash(dominio, monkeypat
     assert registro["protocolo"] == "CE-1" and registro["sha256"] in textos[1]
 
 
+@pytest.mark.parametrize("propostas,selado", [((RESP,), False), ((), True)])
+def test_com_proposta_anexada_o_relatorio_nao_e_selado(dominio, monkeypatch, propostas, selado):
+    """Verificação ligada (#277) e proposta anexada (0068): o anexo entra
+    DEPOIS da geração e mudaria o SHA-256 registrado. Sela-se só o que sai
+    sem anexo; com anexo, sai sem código e com a proposta dentro."""
+    chamadas = []
+
+    def selar(entrega, gerar, **k):
+        chamadas.append(entrega)
+        return _pdf("RELATORIO SELADO"), "rel.pdf"
+
+    monkeypatch.setattr(relatorios, "com_verificacao", lambda: True)
+    monkeypatch.setattr(emissao, "gerar_selado", selar)
+    monkeypatch.setattr(emissao, "renderizar", lambda *a, **k: (_pdf("RELATORIO"), "rel.pdf", "x/x"))
+    banco = _com_proposta(PostgrestFalso()) if propostas else PostgrestFalso()
+    estado, _, deposito = _processar(banco, parametros=_parametros("cotacao", "pdf", propostas))
+    assert estado == "succeeded"
+    assert bool(chamadas) is selado
+    if not selado:
+        import pymupdf
+        textos = [p.get_text() for p in pymupdf.open(stream=deposito.ler(JOB).conteudo, filetype="pdf")]
+        assert "PROPOSTA FICTICIA" in textos[-1]
+
+
 def test_pacote_leva_o_original_byte_a_byte(dominio):
     estado, _, deposito = _processar(_com_proposta(PostgrestFalso()), parametros=_parametros("pacote", "zip"))
     assert estado == "succeeded"

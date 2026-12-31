@@ -23,7 +23,11 @@ from govconect_api.main import criar_app
 # aparece no diff — que é a ideia.
 # `/health/metrics` (P06): contadores por modelo de rota, sem usuário nem
 # município; a API não é publicada pelo Caddy.
-PUBLICAS = {"/health/live", "/health/ready", "/health/metrics"}
+# `/publico/v1/verificacao/*` (ADR-013): a conferência de autenticidade é
+# feita por quem NÃO tem conta. Só leitura, por código de 80 bits, com limite;
+# o que ela diz (e o que cala) está em `test_verificacao_relatorios.py`.
+PUBLICAS = {"/health/live", "/health/ready", "/health/metrics",
+            "/publico/v1/verificacao/{codigo}", "/publico/v1/verificacao/{codigo}/arquivo"}
 # Dentro de /api/v1 só a página do fornecedor (0068): exige o segredo do
 # convite no corpo. O que cada uma aceita está em test_cotacao_externa.py.
 SEM_CONTA = {"/api/v1/cotacao-externa/convite", "/api/v1/cotacao-externa/resposta",

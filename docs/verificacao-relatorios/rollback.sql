@@ -1,0 +1,23 @@
+-- Rollback de 20261224010000_relatorios_verificacao. NÃO aplicar sem autorização.
+--
+-- PRIMEIRO, e quase sempre SUFICIENTE: desligar a flag. Os relatórios voltam
+-- a sair como antes, sem código; os já emitidos continuam verificáveis.
+update public.config_app set valor = 'off' where chave = 'flag_relatorio_verificacao';
+
+-- O resto abaixo DESTRÓI A PROVA: todo QR já impresso passa a responder
+-- "indisponível". Só com decisão expressa, e depois de exportar:
+--   copy (select * from public.relatorios_emitidos) to stdout with csv header;
+--   copy (select * from public.relatorio_emitido_eventos) to stdout with csv header;
+-- e de copiar os arquivos do bucket `relatorios-emitidos`.
+--
+-- drop function if exists public.relatorio_registrar(uuid, uuid, uuid, timestamptz, jsonb);
+-- drop function if exists public.relatorio_consultar(text);
+-- drop function if exists public.relatorio_arquivo_publico(text);
+-- drop function if exists public.relatorio_revogar(uuid, text);
+-- drop function if exists public.relatorio_definir_acesso(uuid, boolean);
+-- drop function if exists public.relatorio_download_interno(uuid);
+-- drop table if exists public.relatorio_emitido_eventos;
+-- drop table if exists public.relatorios_emitidos;
+-- drop function if exists public.trg_relatorio_emitido_nucleo();
+-- drop function if exists public.trg_relatorio_evento_imutavel();
+-- notify pgrst, 'reload schema';

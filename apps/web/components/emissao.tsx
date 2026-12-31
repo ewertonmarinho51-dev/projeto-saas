@@ -1,7 +1,8 @@
 "use client";
 
 import { DownloadSimple } from "@phosphor-icons/react";
-import { useActionState, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
+import { useActionState, useRef, useState, type MouseEvent } from "react";
 
 import { emitirRelatorio, type EstadoDaEmissao } from "@/app/app/precos/acoes";
 import { useJob } from "@/components/acompanhar-job";
@@ -17,6 +18,7 @@ const FALHAS: Record<string, string> = {
   DATABASE_UNAVAILABLE: "O banco não respondeu durante a geração. Tente de novo.",
   PROPOSAL_UNAVAILABLE: "Uma das propostas escolhidas não está mais aceita ou disponível. Recarregue a página e gere de novo.",
   QUEUE_UNAVAILABLE: "A geração não chegou a começar. Tente de novo em instantes.",
+  VERIFICATION_UNAVAILABLE: "O registro de autenticidade está indisponível. Tente de novo em instantes.",
   NOT_FOUND: "A pesquisa não está mais disponível para você.",
 };
 
@@ -230,9 +232,49 @@ export function PainelDeEmissao({
   );
 }
 
+const FALHAS_DO_DOWNLOAD: Record<string, string> = {
+  ARTIFACT_EXPIRED: "O arquivo expirou. Gere o relatório de novo.",
+  VERIFICATION_UNAVAILABLE: "O registro de autenticidade não respondeu, e o arquivo só sai registrado. Baixe de novo em instantes.",
+  VERIFICATION_REFUSED: "O registro de autenticidade recusou este arquivo. Gere o relatório de novo.",
+};
+
 /** Acompanha a geração e oferece o arquivo quando ele fica pronto. */
 export function ProgressoDoRelatorio({ jobId }: { jobId: string }) {
   const { job, erro } = useJob(jobId);
+  const router = useRouter();
+  const [baixando, setBaixando] = useState(false);
+  const [falha, setFalha] = useState<string | null>(null);
+
+  // Busca antes de salvar: a recusa vira texto na tela, e não um arquivo
+  // de erro na pasta de downloads. É no download que a emissão é
+  // registrada, por isso o histórico da página é relido em seguida.
+  async function baixar(evento: MouseEvent<HTMLAnchorElement>, nome: string) {
+    evento.preventDefault();
+    if (baixando) return;
+    const endereco = evento.currentTarget.href;
+    setBaixando(true);
+    setFalha(null);
+    try {
+      const resposta = await fetch(endereco, { cache: "no-store" });
+      if (!resposta.ok) {
+        const { code } = (await resposta.json().catch(() => ({}))) as { code?: string };
+        setFalha(FALHAS_DO_DOWNLOAD[code ?? ""] ?? "O arquivo não pôde ser baixado agora. Tente de novo.");
+        return;
+      }
+      const url = URL.createObjectURL(await resposta.blob());
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = nome;
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 60_000);
+      router.refresh();
+    } catch {
+      setFalha("O arquivo não pôde ser baixado agora. Tente de novo.");
+    } finally {
+      setBaixando(false);
+    }
+  }
+
   if (!job) {
     return (
       <p role="status" className="text-sm text-secundario">
@@ -244,7 +286,11 @@ export function ProgressoDoRelatorio({ jobId }: { jobId: string }) {
     return (
       <div role="status" aria-live="polite" className="grid gap-2 rounded-[var(--radius-ui)] bg-ok-fundo px-4 py-3 text-sm text-ok" data-testid="progresso-relatorio">
         <span>Relatório pronto. O arquivo fica disponível por 30 minutos.</span>
-        <a href={`/app/precos/jobs/${job.id}/arquivo`} download className={`${botaoPrimario} justify-self-start`}>
+        <a href={`/app/precos/jobs/${job.id}/arquivo`} download
+          aria-disabled={baixando || undefined}
+          onClick={(e) => baixar(e, job.resultado.nome ?? "relatorio")}
+          className={`${botaoPrimario} justify-self-start`}
+        >
           <DownloadSimple size={18} weight="bold" aria-hidden />
           Baixar {job.resultado.nome}
         </a>
@@ -252,6 +298,7 @@ export function ProgressoDoRelatorio({ jobId }: { jobId: string }) {
           {tamanho(job.resultado.tamanho)}
           {job.resultado.sha256 ? ` | SHA-256 ${job.resultado.sha256.slice(0, 16)}` : ""}
         </span>
+        {falha && <Alert variant="error" compact>{falha}</Alert>}
       </div>
     );
   }

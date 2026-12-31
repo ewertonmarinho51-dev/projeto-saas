@@ -1565,7 +1565,9 @@ TABELAS_PRIVADAS = tabelas_do_inventario()
 # aplicadas em 29/12/2026: medido no catálogo de produção em 31/12/2026, 73
 # tabelas em `public`, todas com RLS, e o conjunto bate nome a nome com este
 # inventário. Sobe de 65 para 73.
-TABELAS_EM_PRODUCAO = 73
+# Mais as duas da 20261224010000 (verificação dos relatórios), aplicada em
+# 31/12/2026: o catálogo foi medido antes (73) e depois (75), todas com RLS.
+TABELAS_EM_PRODUCAO = 75
 
 # As quatro da 0021. Continuam nomeadas — não pela contagem, que já as
 # inclui, mas porque são as únicas cuja implantação esta suíte
@@ -1616,6 +1618,13 @@ TABELAS_DA_API = frozenset({"api_jobs"})
 TABELAS_WORDCRAFT = frozenset({
     "documentos_editor", "documentos_editor_revisoes",
     "documentos_editor_emissoes",
+})
+
+# As duas da 20261224010000 (verificação externa dos relatórios, ADR-013),
+# aplicada em produção em 31/12/2026 (registro `relatorios_verificacao`) — já
+# contam em TABELAS_EM_PRODUCAO. A matriz de RLS mora no próprio arquivo.
+TABELAS_DA_VERIFICACAO = frozenset({
+    "relatorios_emitidos", "relatorio_emitido_eventos",
 })
 
 # As quatro da 0068 e a da 20261229030000 (cotação externa), aplicadas em
@@ -2109,6 +2118,8 @@ def test_toda_tabela_privada_tem_matriz_de_rls_escrita():
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
                   / "0050_precos_cmed_teto.sql").read_text(encoding="utf-8")
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
+                  / "20261224010000_relatorios_verificacao.sql").read_text(encoding="utf-8")
+               + (Path(__file__).resolve().parent.parent / "supabase/migrations"
                   / "0060_precos_pncp_escala_e_recusas.sql").read_text(encoding="utf-8")
                + (Path(__file__).resolve().parent.parent / "supabase/migrations"
                   / "0061_precos_pncp_bruto_normalizado.sql").read_text(encoding="utf-8")
@@ -2125,6 +2136,7 @@ def test_toda_tabela_privada_tem_matriz_de_rls_escrita():
     proprias = (TABELAS_DA_PESQUISA_DE_PRECOS | TABELAS_DA_MULTI_PREFEITURA
                 | TABELAS_DO_CACHE_DE_GERACAO | TABELAS_DAS_COTACOES
                 | TABELAS_WORDCRAFT | TABELAS_DA_API
+                | TABELAS_DA_VERIFICACAO
                 | TABELAS_DA_COTACAO_EXTERNA
                 | TABELAS_DO_INDICE_PNCP
                 | TABELAS_DO_INDICE_BPS

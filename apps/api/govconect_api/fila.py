@@ -59,15 +59,18 @@ def _criar_celery(redis_url: str) -> Celery:
 
 
 # ADR-010/011: o worker não guarda as chaves só da API nem na configuração.
-_config = replace(carregar(), auth_admin_chave="", documentos_escrita_chave="")
+_config = replace(carregar(), auth_admin_chave="", documentos_escrita_chave="",
+                  verificacao_chave="")
 celery = _criar_celery(_config.redis_url)
 
 
-# ADR-010 e ADR-011: as chaves da Admin API do Auth e do commit documental
+# ADR-010, 011 e 013: as chaves da Admin API do Auth, do commit documental e
+# do registro de relatórios
 # chegam ao worker porque o compose dá o mesmo `api.env` aos dois. O worker
 # não as usa, e roda o LibreOffice (que herdaria o ambiente) sobre texto de
 # usuário e de fontes externas.
-CREDENCIAIS_SO_DA_API = ("GOVCONECT_AUTH_ADMIN_KEY", "GOVCONECT_DOCUMENTOS_ESCRITA_KEY")
+CREDENCIAIS_SO_DA_API = ("GOVCONECT_AUTH_ADMIN_KEY", "GOVCONECT_DOCUMENTOS_ESCRITA_KEY",
+                         "GOVCONECT_VERIFICACAO_KEY")
 
 
 def sem_credencial_de_servidor() -> None:

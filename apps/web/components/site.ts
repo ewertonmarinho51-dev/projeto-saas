@@ -83,6 +83,13 @@ export const PAGINAS: PaginaPublica[] = [
     prioridade: 0.6,
   },
   {
+    caminho: "/verificar",
+    titulo: "Verificar Relatório",
+    descricao:
+      "Confira a autenticidade e a integridade de um relatório de pesquisa de preços emitido no Gov Conect, pelo código impresso no documento ou pelo QR Code.",
+    prioridade: 0.5,
+  },
+  {
     caminho: "/privacidade",
     titulo: "Privacidade",
     descricao: "Como o Gov Conect trata dados de conta, sessões e documentos dos órgãos que usam a plataforma.",
@@ -125,6 +132,7 @@ export const RODAPE: PublicFooterProps = {
       title: "Acesso",
       links: [
         { label: "Entrar", href: "/entrar" },
+        { label: "Verificar relatório", href: "/verificar" },
         { label: "Privacidade", href: "/privacidade" },
       ],
     },

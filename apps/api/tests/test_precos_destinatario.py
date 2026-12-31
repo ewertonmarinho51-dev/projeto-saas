@@ -225,6 +225,7 @@ def test_worker_pede_o_timbrado_do_destinatario(monkeypatch):
         "id": "j1", "estado": "queued", "tipo": relatorios.TIPO_DO_JOB, "recurso_id": P,
         "parametros": {"tipo": "cotacao", "formato": "docx"}, "tentativas": 0}])
     monkeypatch.setattr(relatorios, "_flags", lambda: (True, True))
+    monkeypatch.setattr(relatorios, "com_verificacao", lambda: False)
     monkeypatch.setattr(relatorios, "_carregar", lambda pid, t: (pesquisa, [{"id": "i1"}], {"i1": []}))
     monkeypatch.setattr(relatorios, "atualizar_job", lambda *a, **k: None)
     monkeypatch.setattr(emissao, "conferir_cestas", lambda *a: None)
