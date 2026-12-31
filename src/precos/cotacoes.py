@@ -628,6 +628,9 @@ class ResultadoPesquisa:
     # aprovada ou não, com o CV exato e a quantidade — vai para a trilha
     barreira_cv: dict = field(default_factory=dict)
     motor_selecao: str = ""
+    # alerta da camada de inteligência (flag `precos_inteligencia_alerta`):
+    # o que a fonte contradiz em referência NA cesta — só observação
+    inteligencia: dict = field(default_factory=dict)
     # estratégia de expansão (`expansao.Plano.para_registro`): termos por
     # origem, fases e o que cada uma rendeu; e os candidatos por classe de
     # equivalência — ganho de cobertura, não só mais candidatos
@@ -1344,6 +1347,8 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         barreira_cv=resultado.barreira_cv or None,
         avisos=_aviso_da_embalagem(resultado.embalagem, linhas))
     resultado.consideradas = len(cesta.consideradas(linhas))
+    if modo == "automatico" and repo.flag_lida(governanca.FLAG_INTELIGENCIA_ALERTA):
+        resultado.inteligencia = alertas_da_inteligencia(item, linhas)
     resultado.diagnostico = diagnostico_da_coleta(
         coleta, resultado.consideradas, perfil.minimo_referencias,
         estatistica.PISO_COMPARABILIDADE)
@@ -1352,6 +1357,39 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if sincronizar:
         sincronizar_estado(cotacao_id)
     return resultado
+
+
+VERSAO_ALERTA_INTELIGENCIA = "2026-12-31.inteligencia-alerta.1"
+
+
+def alertas_da_inteligencia(item: dict, linhas: list[dict]) -> dict:
+    """
+    Modo de OBSERVAÇÃO da camada de inteligência (#280): para cada
+    referência NA cesta, o que a fonte CONTRADIZ no item (`relevancia.veto`).
+    Só lê e devolve o diagnóstico para a trilha — não toca status, motivo,
+    cesta nem preço. Erro da camada vira contagem, nunca para a cotação.
+    """
+    from .inteligencia import relevancia
+
+    inicio = time.monotonic()
+    descricao = str(item.get("descricao") or "")
+    unidade = str(item.get("unidade") or "")
+    na_cesta = [l for l in linhas if str(l.get("status")) in cesta.NA_CESTA]
+    alertas, falhas = [], 0
+    for linha in na_cesta:
+        try:
+            motivo = relevancia.veto(descricao, str(linha.get("descricao_original") or ""),
+                                     unidade_item=unidade,
+                                     unidade_fonte=str(linha.get("unidade_original") or ""))
+        except Exception:  # noqa: BLE001 — observação não derruba a cotação
+            falhas += 1
+            continue
+        if motivo is not None:
+            alertas.append({"referencia": str(linha.get("id")),
+                            "atributo": motivo.atributo, "texto": motivo.texto[:300]})
+    return {"versao": VERSAO_ALERTA_INTELIGENCIA, "modo": "observacao",
+            "na_cesta": len(na_cesta), "alertas": alertas, "falhas": falhas,
+            "ms": round((time.monotonic() - inicio) * 1000, 1)}
 
 
 def _triagem_com_jev(linhas: list[dict], triagem, sugestao: dict, de_pessoa,
@@ -1537,6 +1575,8 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                     if resultado.barreira_cv else {}),
                  **({"motor_selecao": resultado.motor_selecao}
                     if resultado.motor_selecao else {}),
+                 **({"inteligencia": resultado.inteligencia}
+                    if resultado.inteligencia else {}),
                  "diagnostico": resultado.diagnostico,
                  "desfecho": resultado.desfecho,
                  "motivos_extras": resultado.motivos_extras,
