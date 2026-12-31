@@ -25,8 +25,8 @@ import type { AlertaDePreco, ItemDePesquisa } from "@/lib/api";
 const INICIAL: EstadoDaGestao = { erro: null, ok: null };
 
 /**
- * `conferir`: para ato que CRIA registro sem chave de idempotência na API. Se
- * só a resposta se perdeu, repetir grava de novo (QA-12): a tela avisa.
+ * `conferir`: o que dizer quando a resposta se perdeu (QA-02/QA-12) — por
+ * exemplo, que repetir não duplica, porque o ato leva chave de idempotência.
  */
 function Retorno({ estado, conferir }: { estado: EstadoDaGestao; conferir?: string }) {
   if (estado.erro) {
@@ -129,19 +129,28 @@ function CamposDoItem({ prefixo, item }: { prefixo: string; item?: ItemDePesquis
 }
 
 export function NovoItem({ pesquisa }: { pesquisa: string }) {
+  // Uma chave por item a incluir (QA-12): repetir depois de a resposta se
+  // perder manda a MESMA chave, e a API devolve o item que já gravou. Só um
+  // item incluído com sucesso troca a chave para o próximo.
+  const [chave, setChave] = useState(() => crypto.randomUUID());
   const { estado, enviando, props } = useFormularioSeguro<EstadoDaGestao>(
-    incluirItem.bind(null, pesquisa),
+    async (anterior, form) => {
+      const resultado = await incluirItem(pesquisa, anterior, form);
+      if (resultado.ok) setChave(crypto.randomUUID());
+      return resultado;
+    },
     INICIAL,
     // Incluído: campos limpos para o próximo. Recusado: tudo continua lá.
     (e) => Boolean(e.ok),
   );
   return (
     <form {...props} className="grid gap-4 md:grid-cols-4" data-testid="novo-item">
+      <input type="hidden" name="idempotencia" value={chave} />
       <CamposDoItem prefixo="novo" />
       <div className="grid gap-3 md:col-span-4">
         <Retorno
           estado={estado}
-          conferir="O item pode já ter sido incluído: antes de repetir, abra a pesquisa em outra aba e confira a lista."
+          conferir="Se o item já tiver sido gravado, repetir não cria outro igual."
         />
         <Button type="submit" variant="secondary" icon="plus" loading={enviando} className="justify-self-start">
           Incluir item

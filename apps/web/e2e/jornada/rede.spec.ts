@@ -41,7 +41,7 @@ test("rede cai ao enviar: a tela e o texto ficam, e reenviar funciona (QA-02)", 
   await context.setOffline(false);
 });
 
-test("resposta perdida depois de gravar: a tela avisa que o item pode já existir (QA-12)", async ({ page }) => {
+test("resposta perdida depois de gravar: repetir não duplica o item (QA-12)", async ({ page }) => {
   await entrar(page, "jornada_5");
   await novaPesquisa(page, "Resposta perdida (fictícia)");
   const form = await preencherItem(page, "Caneta fictícia", "UN", "5");
@@ -52,7 +52,11 @@ test("resposta perdida depois de gravar: a tela avisa que o item pode já existi
     await rota.abort("connectionreset");
   }, { times: 1 });
   await form.getByRole("button", { name: "Incluir item" }).click();
-  await expect(form.getByText(/pode já ter sido incluído/)).toBeVisible();
+  await expect(form.getByText(SEM_RESPOSTA)).toBeVisible();
+  await expect(form.getByText(/repetir não cria outro igual/)).toBeVisible();
+  // Repetir manda a MESMA chave de idempotência: a API devolve o item gravado.
+  await form.getByRole("button", { name: "Incluir item" }).click();
+  await expect(form.getByText(/Item incluído/)).toBeVisible();
   await page.reload();
   await expect(itens(page)).toHaveCount(1);
 });

@@ -17,7 +17,7 @@ from __future__ import annotations
 
 import uuid
 
-from fastapi import APIRouter, Body, Depends, Header, Request
+from fastapi import APIRouter, Body, Depends, Header, Request, Response
 from pydantic import BaseModel, ConfigDict, Field
 
 from src.precos import cotacoes
@@ -27,7 +27,7 @@ from src.streamlit_opcional import sessao_da_requisicao
 from .cesta import ResultadoDaCesta, _revisao
 from .erros import ErroApi
 from .precos import TABELA_ITENS, TABELA_PESQUISAS, Valor, exigir_precos_habilitado, valor_monetario
-from .precos_escrita import _TRADUZIVEIS, ItemDepois, PesquisaCriada, _traduzir
+from .precos_escrita import _CHAVE, _TRADUZIVEIS, ItemDepois, PesquisaCriada, _traduzir
 from .seguranca import Identidade, exigir_identidade
 from .supabase_rest import ClienteRest
 
@@ -187,15 +187,29 @@ def rotas() -> APIRouter:
                 "codigo": corpo.codigo, "lote": corpo.lote, "uf": corpo.uf}
 
     @r.post("/pesquisas/{pesquisa_id}/itens", status_code=201, response_model=ItemDepois,
-            responses={403: {"description": "Só o dono ou o administrador"},
+            responses={200: {"model": ItemDepois, "description": "Repetição da mesma Idempotency-Key"},
+                       400: {"description": "Idempotency-Key inválida"},
+                       403: {"description": "Só o dono ou o administrador"},
                        409: {"description": "Cotação imutável"},
                        422: {"description": "Regra do domínio recusou (unidade, quantidade…)"}})
-    def incluir_item(pesquisa_id: uuid.UUID, corpo: DadosDoItem, request: Request,
+    def incluir_item(pesquisa_id: uuid.UUID, corpo: DadosDoItem, request: Request, response: Response,
+                     idempotency_key: str | None = Header(None, alias="Idempotency-Key"),
                      eu: Identidade = Depends(exigir_identidade)) -> ItemDepois:
+        """Com `Idempotency-Key`, repetir o pedido cujo retorno se perdeu devolve o MESMO
+        item (200, `Idempotent-Replayed`) em vez de gravar outro igual (QA-12). Sem ela,
+        o comportamento de antes: cada pedido inclui um item."""
+        if idempotency_key is not None and not _CHAVE.fullmatch(idempotency_key):
+            raise ErroApi(400, "INVALID_IDEMPOTENCY_KEY", "Idempotency-Key inválida")
         _pesquisa(_rest(request), eu, pesquisa_id, escrever=True)
+        # A chave é do USUÁRIO: o prefixo impede que a de um colide com a de outro
+        chave = f"item:{eu.auth_user_id}:{idempotency_key}" if idempotency_key else ""
 
         def incluir():
-            novo = cotacoes.salvar_item(_ctx(eu), str(pesquisa_id), _campos(corpo))
+            novo = cotacoes.salvar_item(_ctx(eu), str(pesquisa_id), _campos(corpo),
+                                        idempotency_key=chave)
+            if novo.get("_repetido"):
+                response.status_code = 200
+                response.headers["Idempotent-Replayed"] = "true"
             return _depois(str(novo["id"]))
         return _executar(eu, incluir)
 

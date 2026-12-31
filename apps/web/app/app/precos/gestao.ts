@@ -75,8 +75,16 @@ export async function incluirItem(pesquisa: string, _: EstadoDaGestao, form: For
   if (!UUID.test(pesquisa)) return { erro: "Pesquisa inválida.", ok: null };
   const corpo = dadosDoItem(form);
   if (corpo.descricao.length < 3) return { erro: "Descreva o item (descrição e especificação).", ok: null };
+  // A chave nasce com o formulário (QA-12): repetir o envio cuja resposta se
+  // perdeu devolve o mesmo item, sem gravar outro.
+  const chave = texto(form, "idempotencia", 128);
+  if (chave && !/^[A-Za-z0-9._:-]{8,128}$/.test(chave)) return { erro: "Requisição inválida.", ok: null };
   try {
-    await chamarApi(`/precos/pesquisas/${pesquisa}/itens`, { metodo: "POST", corpo });
+    await chamarApi(`/precos/pesquisas/${pesquisa}/itens`, {
+      metodo: "POST",
+      corpo,
+      ...(chave ? { cabecalhos: { "Idempotency-Key": chave } } : {}),
+    });
   } catch (e) {
     return { erro: mensagem(e), ok: null };
   }
