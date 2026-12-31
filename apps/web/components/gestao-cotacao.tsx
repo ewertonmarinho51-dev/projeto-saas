@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { Alert, Button, Card, Dialog, Field, Icon, Input, Select, Textarea } from "@/design-system";
 import {
@@ -129,19 +129,20 @@ function CamposDoItem({ prefixo, item }: { prefixo: string; item?: ItemDePesquis
 }
 
 export function NovoItem({ pesquisa }: { pesquisa: string }) {
-  const { estado, enviando, props } = useFormularioSeguro<EstadoDaGestao>(
-    incluirItem.bind(null, pesquisa),
-    INICIAL,
-    // Incluído: campos limpos para o próximo. Recusado: tudo continua lá.
-    (e) => Boolean(e.ok),
-  );
   // Uma chave por item a incluir (QA-12): repetir depois de a resposta se
   // perder manda a MESMA chave, e a API devolve o item que já gravou. Só um
   // item incluído com sucesso troca a chave para o próximo.
   const [chave, setChave] = useState(() => crypto.randomUUID());
-  useEffect(() => {
-    if (estado.ok) setChave(crypto.randomUUID());
-  }, [estado]);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaGestao>(
+    async (anterior, form) => {
+      const resultado = await incluirItem(pesquisa, anterior, form);
+      if (resultado.ok) setChave(crypto.randomUUID());
+      return resultado;
+    },
+    INICIAL,
+    // Incluído: campos limpos para o próximo. Recusado: tudo continua lá.
+    (e) => Boolean(e.ok),
+  );
   return (
     <form {...props} className="grid gap-4 md:grid-cols-4" data-testid="novo-item">
       <input type="hidden" name="idempotencia" value={chave} />

@@ -12957,6 +12957,7 @@
     },
     "/api/v1/precos/pesquisas/{pesquisa_id}/itens": {
       "post": {
+        "description": "Com `Idempotency-Key`, repetir o pedido cujo retorno se perdeu devolve o MESMO\nitem (200, `Idempotent-Replayed`) em vez de gravar outro igual (QA-12). Sem ela,\no comportamento de antes: cada pedido inclui um item.",
         "operationId": "incluir_item_api_v1_precos_pesquisas__pesquisa_id__itens_post",
         "parameters": [
           {
@@ -12967,6 +12968,22 @@
               "format": "uuid",
               "title": "Pesquisa Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -12981,6 +12998,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDepois"
+                }
+              }
+            },
+            "description": "Repetição da mesma Idempotency-Key"
+          },
           "201": {
             "content": {
               "application/json": {
@@ -12990,6 +13017,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Idempotency-Key inválida"
           },
           "403": {
             "description": "Só o dono ou o administrador"
