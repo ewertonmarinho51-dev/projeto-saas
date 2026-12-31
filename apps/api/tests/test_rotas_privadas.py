@@ -26,7 +26,8 @@ from govconect_api.main import criar_app
 PUBLICAS = {"/health/live", "/health/ready", "/health/metrics"}
 # Dentro de /api/v1 só a página do fornecedor (0068): exige o segredo do
 # convite no corpo. O que cada uma aceita está em test_cotacao_externa.py.
-SEM_CONTA = {"/api/v1/cotacao-externa/convite", "/api/v1/cotacao-externa/resposta"}
+SEM_CONTA = {"/api/v1/cotacao-externa/convite", "/api/v1/cotacao-externa/resposta",
+             "/api/v1/cotacao-externa/planilha", "/api/v1/cotacao-externa/planilha/leitura"}
 
 _PARAMETRO = re.compile(r"\{[^}]+\}")
 

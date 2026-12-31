@@ -40,3 +40,6 @@ supabase/.temp/
 # que misturaria este repositório com qualquer outro da máquina.
 .cartographer/*
 !.cartographer/config.json
+
+# Estado da pilha E2E descartável (binários do GoTrue, dados do Postgres)
+apps/api/pilha-rls-*/

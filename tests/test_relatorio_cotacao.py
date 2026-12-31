@@ -409,14 +409,20 @@ def test_pdf_analitico_paisagem_com_todas_as_referencias(motor_institucional):
     pdf = pymupdf.open(stream=dc.relatorio_analitico_pdf(v))
     assert pdf[0].rect.width > pdf[0].rect.height
     texto = " ".join(p.get_text("text") for p in pdf)
+    # A coluna cabe o identificador na DejaVu Sans Condensed, a fonte do
+    # relatório (produção e CI). Sem ela, a substituta é mais larga e parte o
+    # identificador em duas linhas: aí se exige que esteja todo lá; com ela,
+    # que esteja inteiro.
+    com_a_fonte = any("Condensed" in f[3] for p in pdf for f in p.get_fonts())
+    como_sai = (lambda s: s) if com_a_fonte else (lambda s: re.sub(r"\s+", "", s))
     for r in v.itens[0].referencias:
-        assert r.id_externo in texto
+        assert como_sai(r.id_externo) in como_sai(texto)
     _conferir_paginacao(pdf)
     _conferir_geometria(pdf, margem_pt=1.6 / 2.54 * 72)
     # cabeçalho da tabela repetido em toda página com linhas da tabela (o
     # Integral também traz participação, saídas e alertas — pacote 14/11)
     ids = [r.id_externo for r in v.itens[0].referencias if r.id_externo]
-    com_tabela = [p for p in pdf if any(i in p.get_text("text") for i in ids)]
+    com_tabela = [p for p in pdf if any(como_sai(i) in como_sai(p.get_text("text")) for i in ids)]
     assert len(com_tabela) > 3
     for pagina in com_tabela:
         assert "Fonte · inciso · natureza" in pagina.get_text("text")

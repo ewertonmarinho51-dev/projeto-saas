@@ -1,7 +1,7 @@
 -- ## 0068 — cotação externa: o fornecedor responde por um convite
 -- ##
--- ## ESTADO: escrita e ensaiada em PostgreSQL local. NÃO aplicada em
--- ## produção. Depende da 0021 (pesquisa de preços).
+-- ## ESTADO: APLICADA em produção em 29/12/2026, com o nome
+-- ## `m0068_cotacao_externa`. Depende da 0021 (pesquisa de preços).
 --
 -- O QUE FAZ
 -- Três tabelas (convite, itens do convite, resposta) e a resposta por item.

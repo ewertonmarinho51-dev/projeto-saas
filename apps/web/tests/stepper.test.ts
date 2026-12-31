@@ -69,6 +69,12 @@ describe("etapas da pesquisa de preços", () => {
     expect(links(e)).toEqual([`#${SECAO.importar}`, `#${SECAO.coleta}`, null, null, null]);
   });
 
+  it("itens incluídos e nada coletado: coletar é a etapa atual, não concluída (QA-05)", () => {
+    const e = etapasDaPesquisa("draft", 2, 0, true, false);
+    expect(e.map((s) => s.state)).toEqual(["done", "current", "todo", "todo", "todo"]);
+    expect(etapasDaPesquisa("review", 2, 0, true, true).map((s) => s.state)[1]).toBe("done");
+  });
+
   it("concluída: triagem e mapa voltam à tabela de itens", () => {
     const e = etapasDaPesquisa("completed", 7, 7, true);
     expect(links(e)).toEqual([`#${SECAO.importar}`, `#${SECAO.coleta}`, `#${SECAO.itens}`, `#${SECAO.itens}`, null]);

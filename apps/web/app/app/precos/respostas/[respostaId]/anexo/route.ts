@@ -3,11 +3,11 @@ import { NextResponse } from "next/server";
 import { baixarDaApi, ErroDaApi } from "@/lib/api";
 
 const UUID = /^[0-9a-f-]{36}$/i;
-// Os tipos que `conferir_anexo` devolve. Sempre como download, nunca na página.
-const TIPOS = new Set(["application/pdf", "image/png", "image/jpeg"]);
+// Só PDF entra (0068 e seguintes). Sempre como download, nunca na página.
+const TIPO = "application/pdf";
 const SEM_CACHE = { "Cache-Control": "private, no-store" };
 
-/** Proposta anexada pelo fornecedor; a API confere quem pede e o arquivo. */
+/** Proposta anexada pelo fornecedor; a API só a entrega a quem altera a pesquisa. */
 export async function GET(_: Request, { params }: { params: Promise<{ respostaId: string }> }) {
   const { respostaId } = await params;
   if (!UUID.test(respostaId)) return NextResponse.json({ code: "NOT_FOUND" }, { status: 404, headers: SEM_CACHE });
@@ -18,7 +18,7 @@ export async function GET(_: Request, { params }: { params: Promise<{ respostaId
     return NextResponse.json({ code: "UNAVAILABLE" }, { status: e instanceof ErroDaApi ? e.status : 503, headers: SEM_CACHE });
   }
   const tipo = (resposta.headers.get("content-type") ?? "").split(";")[0].trim();
-  if (!resposta.ok || !TIPOS.has(tipo)) {
+  if (!resposta.ok || tipo !== TIPO) {
     return NextResponse.json({ code: "ERRO" }, { status: resposta.ok ? 502 : resposta.status, headers: SEM_CACHE });
   }
   return new Response(resposta.body, {

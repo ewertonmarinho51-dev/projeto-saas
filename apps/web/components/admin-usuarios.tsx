@@ -1,8 +1,9 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useActionState, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 
+import { comResposta, useFormularioSeguro } from "@/components/formulario-seguro";
 import {
   Alert,
   Badge,
@@ -20,6 +21,8 @@ import { alterarUsuario, convidarUsuario, type EstadoDoAto } from "@/app/app/adm
 import type { GestaoDeUsuarios, UsuarioDoMunicipio } from "@/lib/api";
 
 const INICIAL: EstadoDoAto = { erro: null, ok: null };
+/** Gravou: o formulário volta ao começo. Recusou: o que foi digitado fica. */
+const INCLUIDO = (e: EstadoDoAto) => Boolean(e.ok);
 const PAPEIS = [
   { value: "usuario", label: "Usuário (elabora documentos)" },
   { value: "admin", label: "Administrador" },
@@ -32,14 +35,14 @@ function Retorno({ estado }: { estado: EstadoDoAto }) {
 }
 
 function Convite({ secretarias }: { secretarias: GestaoDeUsuarios["secretarias"] }) {
-  const [estado, acao, enviando] = useActionState(convidarUsuario, INICIAL);
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDoAto>(convidarUsuario, INICIAL, INCLUIDO);
   return (
     <Card
       title="Convidar pessoa"
-      subtitle="A conta nasce com o papel e a secretaria escolhidos aqui. Para entrar, a pessoa define a senha em “Esqueci minha senha”, na tela de entrada."
+      subtitle="A conta nasce com o papel e a secretaria escolhidos aqui. Para entrar, a pessoa define a senha em “Esqueci a senha”, na tela de entrada."
       divided
     >
-      <form action={acao} className="grid gap-4 md:grid-cols-2" data-testid="convite">
+      <form {...props} className="grid gap-4 md:grid-cols-2" data-testid="convite">
         <Field label="Nome completo" htmlFor="conv-nome" required>
           <Input id="conv-nome" name="nome" maxLength={200} />
         </Field>
@@ -73,7 +76,7 @@ export function GestaoDeUsuariosTela({ dados }: { dados: GestaoDeUsuarios }) {
   const router = useRouter();
   const rodar = (id: string, mudanca: Parameters<typeof alterarUsuario>[1]) =>
     executar(async () => {
-      const r = await alterarUsuario(id, mudanca);
+      const r = await comResposta(INICIAL, () => alterarUsuario(id, mudanca));
       setEstado(r);
       if (!r.erro) router.refresh();
     });

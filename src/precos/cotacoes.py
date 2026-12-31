@@ -449,21 +449,31 @@ def _validar_item(dados: dict) -> dict:
 
 def salvar_item(ctx: Contexto, cotacao_id: str, dados: dict, *,
                 item_id: str | None = None,
-                revisao_esperada: int | None = None) -> dict:
+                revisao_esperada: int | None = None,
+                idempotency_key: str = "") -> dict:
     """
     Inclui (sem `item_id`) ou edita um item, validado. Editar descrição
     ou unidade de item já pesquisado devolve o item à busca — a cesta
     valia para o item antigo; mudar só a quantidade refaz o total.
+
+    `idempotency_key` (só na inclusão): repetir a mesma chave devolve o
+    item que ela já incluiu, sem gravar outro (QA-12). A chave fica no
+    evento de inclusão, que tem índice único por pesquisa.
     """
     cotacao = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
     campos = _validar_item(dados)
+    if item_id is None and idempotency_key:
+        ja_incluido = repo.item_da_chave(cotacao_id, idempotency_key)
+        if ja_incluido and (existente := repo.obter_item(ja_incluido)):
+            return {**existente, "_repetido": True}
     itens = repo.listar_itens(cotacao_id)
     if item_id is None:
         numero = max([int(i.get("numero") or 0) for i in itens] or [0]) + 1
         [novo] = repo.salvar_itens(cotacao_id, [{"numero": numero, **campos}])
         repo.registrar_evento(cotacao_id, "item_editado", ator=ctx.auth_user_id,
                               item_id=str(novo["id"]),
-                              descricao=f"item {numero} incluído")
+                              descricao=f"item {numero} incluído",
+                              idempotency_key=idempotency_key)
         return novo
     atual = next((i for i in itens if str(i["id"]) == str(item_id)), None)
     if atual is None:

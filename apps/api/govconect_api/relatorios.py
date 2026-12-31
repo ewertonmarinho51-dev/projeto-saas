@@ -9,6 +9,7 @@ geração na fila:
                                           pendências, ciência já dada, opções
     POST /precos/pesquisas/{id}/ciencia   "Estou ciente" (revalida a cesta)
     POST /precos/pesquisas/{id}/relatorios  202 + job; o worker gera
+                                          (com cópia das propostas aceitas, se pedida)
     GET  /jobs/{id}/artefato              o arquivo, ao dono do job, 30 min
 
 **Ciência (pacote Jev, RF-03).** Preço atípico não trava o relatório; o
@@ -29,6 +30,8 @@ ciência, só quem ESCREVE nela (0021: dono ou admin) — a trilha recusaria.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import logging
 import re
 import time
@@ -37,15 +40,16 @@ import uuid
 from typing import Literal
 
 from fastapi import APIRouter, Body, Depends, Header, Request, Response
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
-from src import db, governanca
+from src import arquivo_isolado, db, governanca, proposta_fornecedor
+from src.arquivo_seguro import ArquivoRecusado
 from src.precos import ciencia, emissao, relatorio
 from src.precos import repositorio as repo
 from src.precos.documento_cotacao import ErroDeRenderizacao
 from src.streamlit_opcional import sessao_da_requisicao
 
-from . import artefatos
+from . import artefatos, cotacao_externa
 from .coleta import (TABELA_JOBS, ErroTransitorio, Fila, Job, _agora_iso,
                      atualizar_job, job_do_banco)
 from .erros import ErroApi
@@ -112,6 +116,12 @@ class CienciaRegistrada(BaseModel):
     assinatura: str
 
 
+class PropostaAnexavel(BaseModel):
+    resposta_id: str
+    fornecedor: str
+    protocolo: str
+
+
 class PreparoDaEmissao(BaseModel):
     # False: a API não emite (flag da ciência desligada) — `motivo` diz por quê.
     disponivel: bool
@@ -129,6 +139,8 @@ class PreparoDaEmissao(BaseModel):
     pode_registrar_ciencia: bool
     opcoes: list[OpcaoDeRelatorio]
     total_referencias: int
+    # Propostas de fornecedor ACEITAS, só para quem pode ver o PDF original.
+    propostas: list[PropostaAnexavel] = []
 
 
 class PedidoDeCiencia(BaseModel):
@@ -141,6 +153,27 @@ class PedidoDeRelatorio(BaseModel):
     tipo: TipoDeRelatorio
     formato: FormatoDeRelatorio
     com_integral: bool = False
+    # Cópia destas propostas no relatório (PDF) ou no pacote (ZIP).
+    propostas: list[uuid.UUID] = Field(default=[], max_length=proposta_fornecedor.MAX_PROPOSTAS)
+
+    @field_validator("propostas")
+    @classmethod
+    def _sem_repetir(cls, valor: list[uuid.UUID]) -> list[uuid.UUID]:
+        if len(set(valor)) != len(valor):
+            raise ValueError("proposta repetida")
+        return valor
+
+    def parametros(self) -> dict:
+        """Sem propostas, os parâmetros de sempre: a repetição de um pedido
+        feito antes desta versão continua sendo a MESMA."""
+        dados = self.model_dump(mode="json")
+        if not dados["propostas"]:
+            del dados["propostas"]
+        return dados
+
+
+class PropostaIndisponivel(Exception):
+    """A proposta pedida não existe aqui, não foi aceita ou não se lê."""
 
 
 # ---------------------------------------------------------------------------
@@ -180,6 +213,45 @@ def _traduzir(exc: Exception) -> ErroApi:
         return ErroApi(401, "UNAUTHENTICATED", "Sessão ausente, expirada ou inválida",
                        {"WWW-Authenticate": "Bearer"})
     return ErroApi(503, "DATABASE_UNAVAILABLE", "Banco de dados indisponível")
+
+
+def _propostas_aceitas(rest: ClienteRest, token: str, pesquisa_id: str) -> list[dict]:
+    """Respostas desta pesquisa com ao menos um preço aceito, sob o RLS."""
+    r = rest.requisitar(token, "GET", "cotacao_respostas", params={
+        "select": "id,protocolo,recebida_em,anexo_nome,anexo_sha256,"
+                  "cotacao_convites!inner(fornecedor,cnpj,pesquisa_id),cotacao_resposta_itens!inner(decisao)",
+        "cotacao_convites.pesquisa_id": f"eq.{pesquisa_id}",
+        "cotacao_resposta_itens.decisao": "eq.aceita", "order": "recebida_em,id", "limit": "200"})
+    if r.status == 404:                      # 0068 ainda não aplicada
+        return []
+    if r.status != 200:
+        raise db.ErroBanco("propostas")
+    return [{**x, **cotacao_externa.um(x["cotacao_convites"])} for x in r.dados or []]
+
+
+def _originais(rest: ClienteRest, token: str, pesquisa_id: str, pedidas: list[str]) -> list[dict]:
+    """Os PDFs pedidos, com o token de quem pediu e o hash conferido."""
+    if not pedidas:
+        return []
+    aceitas = {str(p["id"]): p for p in _propostas_aceitas(rest, token, pesquisa_id)}
+    saida = []
+    for ident in pedidas:
+        proposta = aceitas.get(ident)
+        r = rest.requisitar(token, "POST", "rpc/cotacao_resposta_anexo",
+                            corpo={"p_resposta": ident}) if proposta else None
+        if r is None or r.status != 200 or not r.dados:
+            raise PropostaIndisponivel
+        conteudo = base64.b64decode(r.dados)
+        if hashlib.sha256(conteudo).hexdigest() != proposta["anexo_sha256"]:
+            raise PropostaIndisponivel
+        # De novo, como no download: a função do banco é pública para quem
+        # tem o convite, e por ela o PDF entraria sem passar pela API.
+        if arquivo_isolado.executar("anexo", conteudo, proposta["anexo_nome"]) != "application/pdf":
+            raise PropostaIndisponivel
+        saida.append({**proposta, "conteudo": conteudo, "sha256": proposta["anexo_sha256"],
+                      "cnpj": re.sub(r"(\d{2})(\d{3})(\d{3})(\d{4})(\d{2})", r"\1.\2.\3/\4-\5", proposta["cnpj"]),
+                      "recebida_em": cotacao_externa.data_local(proposta["recebida_em"])})
+    return saida
 
 
 SEM_CIENCIA = ("A emissão pela nova interface exige a confirmação de alertas "
@@ -249,6 +321,7 @@ def processar_relatorio(*, job_id: str, token: str, tenant_id: str, auth_user_id
                 return _falhar(rest, token, job_id, "CIENCIA_REQUIRED",
                                "Há alertas desta versão da cesta sem ciência registrada.")
             ciencia_doc = ciencia.para_documento(evento, nome_do_ator)
+            propostas = _originais(rest, token, str(pesquisa["id"]), parametros.get("propostas") or [])
             marca_cache: dict = {}
 
             def gerar(f: str, t: str) -> tuple[bytes, str, str]:
@@ -262,16 +335,22 @@ def processar_relatorio(*, job_id: str, token: str, tenant_id: str, auth_user_id
                     visual=visual,
                     com_integral=com_integral and total <= emissao.LIMITE_DO_ANALITICO)
                 arquivos = [(n, c) for c, n, _ in (gerar(f, t) for f, t in partes)]
+                arquivos += [(f"propostas/{i:02d}-{re.sub(r'[^A-Za-z0-9-]', '', p['protocolo'])}.pdf",
+                              p["conteudo"]) for i, p in enumerate(propostas, start=1)]
                 conteudo = emissao.zipar(arquivos)
                 nome = relatorio.nome_do_arquivo(pesquisa, "pacote", "zip")
             else:
                 conteudo, nome, _ = gerar(formato, tipo)
+                if propostas:
+                    conteudo = arquivo_isolado.executar(
+                        "anexar_propostas", proposta_fornecedor.empacotar(conteudo, propostas))
             artefato = artefatos.montar(nome, conteudo)
             expira = deposito.guardar(job_id, artefato)
             dados, registrado = emissao.registrar(
                 pesquisa, itens, referencias,
                 tipo=emissao.TIPO_NO_REGISTRO.get(tipo, tipo), formato=formato,
-                conteudo=conteudo, nome=nome, ator=auth_user_id, ciencia_doc=ciencia_doc)
+                conteudo=conteudo, nome=nome, ator=auth_user_id, ciencia_doc=ciencia_doc,
+                propostas=[{"protocolo": p["protocolo"], "sha256": p["sha256"]} for p in propostas])
     except ErroApi as exc:
         if exc.status == 404:
             return _falhar(rest, token, job_id, "NOT_FOUND")
@@ -280,6 +359,9 @@ def processar_relatorio(*, job_id: str, token: str, tenant_id: str, auth_user_id
         # Cesta acima do teto ou PDF indisponível: o texto é do domínio,
         # escrito para o usuário.
         return _falhar(rest, token, job_id, "RENDER_REFUSED", str(exc))
+    except (PropostaIndisponivel, ArquivoRecusado) as exc:
+        return _falhar(rest, token, job_id, "PROPOSAL_UNAVAILABLE", str(exc) or
+                       "Uma das propostas escolhidas não está mais disponível. Escolha de novo.")
     except artefatos.ArtefatoGrandeDemais:
         return _falhar(rest, token, job_id, "ARTIFACT_TOO_LARGE",
                        "O arquivo passou do limite de entrega. Gere a memória analítica (XLSX).")
@@ -348,6 +430,8 @@ def rotas() -> APIRouter:
                 preparo = ciencia.preparar(
                     pesquisa, itens, referencias,
                     pareceres=ciencia.pareceres_do_jev(str(pesquisa_id), repo))
+                propostas = (_propostas_aceitas(_rest(request), eu.token, str(pesquisa_id))
+                             if _pode_escrever(eu, dono) and db.flag_ativa(cotacao_externa.FLAG) else [])
                 registrada = (ciencia.localizar(preparo.pesquisa_id, preparo.assinatura,
                                                 eu.auth_user_id, repo)
                               if preparo.requer_ciencia else None)
@@ -374,7 +458,9 @@ def rotas() -> APIRouter:
                 assinatura=preparo.assinatura) if registrada else None),
             pode_registrar_ciencia=_pode_escrever(eu, dono),
             opcoes=[OpcaoDeRelatorio(tipo=t, formato=f, rotulo=n) for t, f, n in opcoes(visual, total)],
-            total_referencias=total)
+            total_referencias=total,
+            propostas=[PropostaAnexavel(resposta_id=str(p["id"]), fornecedor=p["fornecedor"],
+                                        protocolo=p["protocolo"]) for p in propostas])
 
     @r.post("/precos/pesquisas/{pesquisa_id}/ciencia", status_code=201,
             response_model=CienciaRegistrada,
@@ -450,11 +536,17 @@ def rotas() -> APIRouter:
         # confere. Aqui, só o vocabulário do gerador ativo.
         if (pedido.tipo, pedido.formato) not in {(t, f) for t, f, _ in opcoes(visual, 0)}:
             raise ErroApi(422, "VALIDATION_ERROR", "Relatório não oferecido nesta configuração")
+        if pedido.propostas:
+            if pedido.formato not in ("pdf", "zip"):
+                raise ErroApi(422, "VALIDATION_ERROR", "Só o PDF e o pacote levam a proposta anexada")
+            if not _pode_escrever(eu, linha):
+                raise ErroApi(403, "FORBIDDEN", "Só quem criou a pesquisa (ou o administrador) pode anexar "
+                                                "a proposta do fornecedor.")
 
         criado = rest.requisitar(eu.token, "POST", TABELA_JOBS, prefer="return=representation",
                                  corpo={"tenant_id": eu.tenant_id, "auth_user_id": eu.auth_user_id,
                                         "tipo": TIPO_DO_JOB, "recurso_id": str(pesquisa_id),
-                                        "parametros": pedido.model_dump(), "total": 1,
+                                        "parametros": pedido.parametros(), "total": 1,
                                         "idempotency_key": idempotency_key})
         if criado.status == 409 and criado.codigo_pg == "23505":
             existente = rest.requisitar(eu.token, "GET", TABELA_JOBS, params={
@@ -463,7 +555,7 @@ def rotas() -> APIRouter:
             linha = (existente.dados or [None])[0] if existente.status == 200 else None
             if (not linha or str(linha.get("recurso_id")) != str(pesquisa_id)
                     or linha.get("tipo") != TIPO_DO_JOB
-                    or (linha.get("parametros") or {}) != pedido.model_dump()):
+                    or (linha.get("parametros") or {}) != pedido.parametros()):
                 raise ErroApi(409, "IDEMPOTENCY_KEY_REUSED",
                               "Idempotency-Key já usada com outro conteúdo")
             response.status_code = 200

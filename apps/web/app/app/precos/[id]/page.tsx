@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { ColetaDaPesquisa } from "@/components/coleta";
 import { PainelDeEmissao, ProgressoDoRelatorio } from "@/components/emissao";
 import { AplicarAoProcesso } from "@/components/aplicar-processo";
-import { CotacaoExterna } from "@/components/cotacao-externa";
 import { DestinatarioDaPesquisa } from "@/components/destinatario";
 import { etapasDaPesquisa, SECAO } from "@/components/etapas-da-pesquisa";
 import { FechamentoDaPesquisa, GestaoDaPesquisa, NovaRevisao, NovoItem } from "@/components/gestao-cotacao";
@@ -64,15 +63,22 @@ const ALVO = "scroll-mt-[calc(var(--topbar-height)+var(--space-4))]";
 // Resumo de um lote terminado aparece ao voltar por até 12 h; depois a
 // cotação mostra só os itens (que já dizem a pendência de cada um).
 const RESUMO_RECENTE_MS = 12 * 60 * 60 * 1000;
+const FOLGA_DO_LOTE_MS = 10_000;
 
-async function loteParaAcompanhar(pesquisa: string): Promise<string | null> {
+type Lote = { id: string; encerrado: boolean };
+
+async function loteParaAcompanhar(pesquisa: string): Promise<Lote | null> {
   try {
     const { dados } = await chamarApi<Job>(`/precos/pesquisas/${pesquisa}/coleta/atual`);
     if (!UUID.test(dados.id)) return null;
-    if (dados.estado === "queued" || dados.estado === "running") return dados.id;
-    if (dados.estado === "failed" && RETOMAVEIS.has(dados.erro_codigo)) return dados.id;
+    if (dados.estado === "queued" || dados.estado === "running") return { id: dados.id, encerrado: false };
+    if (dados.estado === "failed" && RETOMAVEIS.has(dados.erro_codigo)) return { id: dados.id, encerrado: false };
     const fim = Date.parse(dados.concluido_em ?? "");
-    return Number.isFinite(fim) && Date.now() - fim < RESUMO_RECENTE_MS ? dados.id : null;
+    const idade = Date.now() - fim;
+    if (!Number.isFinite(fim) || idade >= RESUMO_RECENTE_MS) return null;
+    // Terminou bem antes desta renderização: os itens lidos acima já são os
+    // finais. A folga cobre o lote que acaba entre uma leitura e a outra.
+    return { id: dados.id, encerrado: dados.estado === "succeeded" && idade > FOLGA_DO_LOTE_MS };
   } catch {
     return null; // sem lote (404) ou API fora: a página segue sem o painel
   }
@@ -102,7 +108,8 @@ export default async function Pesquisa({
   }
   // Sem `?job=`, o lote mais recente da cotação: quem saiu e voltou encontra
   // o progresso, o resumo recente ou a retomada da sessão que venceu.
-  const jobId = jobDaUrl ?? (FECHADAS.has(p.estado) ? null : await loteParaAcompanhar(id));
+  const lote = jobDaUrl || FECHADAS.has(p.estado) ? null : await loteParaAcompanhar(id);
+  const jobId = jobDaUrl ?? lote?.id ?? null;
   // Primeiro o que exige atenção, depois as propostas aptas, por último o concluído.
   const listados = ordenarPorAtencao(p.itens);
   // Aplicar ao processo: a prévia só faz sentido com a pesquisa concluída
@@ -204,7 +211,15 @@ export default async function Pesquisa({
           value={faltam}
           delta={comErro > 0 ? (comErro === 1 ? "1 com erro ou incompleto" : `${comErro} com erro ou incompletos`) : undefined}
           deltaTone="warning"
-          footnote={semPreco > 0 ? `${semPreco} ainda sem preço` : "em revisão, todos com preço"}
+          footnote={
+            p.itens.length === 0
+              ? "nenhum item incluído"
+              : faltam === 0
+                ? "todos os itens concluídos"
+                : semPreco > 0
+                  ? `${semPreco} ainda sem preço`
+                  : "em revisão, todos com preço"
+          }
         />
         <KpiCard
           compact
@@ -218,12 +233,18 @@ export default async function Pesquisa({
       <Card>
         <Stepper
           ariaLabel="Etapas da pesquisa de preços"
-          steps={etapasDaPesquisa(p.estado, p.itens.length, concluidos, !IMUTAVEIS.has(p.estado))}
+          steps={etapasDaPesquisa(
+            p.estado,
+            p.itens.length,
+            concluidos,
+            !IMUTAVEIS.has(p.estado),
+            p.itens.some((i) => i.estado !== "pending"),
+          )}
         />
       </Card>
 
       {aviso && <Alert variant="success" title={aviso} />}
-      {(jobId || !FECHADAS.has(p.estado)) && (
+      {(jobId || (p.itens.length > 0 && !FECHADAS.has(p.estado))) && (
         // Chave nova a cada renderização: um clique (ou o reenvio do
         // formulário) não põe duas coletas na fila — a API devolve o
         // mesmo job para a mesma chave. O lote acompanhado vem de `?job=`.
@@ -232,6 +253,7 @@ export default async function Pesquisa({
             pesquisa={p.id}
             chave={`web-coleta-${crypto.randomUUID()}`}
             jobId={jobId}
+            encerrado={lote?.encerrado}
             aoVoltar={!jobDaUrl}
             editavel={!FECHADAS.has(p.estado)}
             // Só o que o resumo lista: os itens sem referência compatível.
@@ -363,27 +385,28 @@ export default async function Pesquisa({
         </div>
       </section>
 
-      {externa?.ligada && (!FECHADAS.has(p.estado) || externa.convites.length > 0) && (
-        <section aria-labelledby="titulo-externa" className={`gc-card ${ALVO}`}>
-          <div className="gc-card__header gc-card__header--divided">
-            <div className="gc-card__titles">
-              <h2 id="titulo-externa" className="gc-card__title">
-                Cotação com fornecedores
-              </h2>
-              <p className="gc-card__subtitle">
-                O fornecedor responde por um endereço próprio, sem conta. Só entra na cesta o preço que você aceitar.
-              </p>
-            </div>
-          </div>
-          <div className="gc-card__body">
-            <CotacaoExterna
-              pesquisa={p.id}
-              convites={externa.convites}
-              podeAlterar={p.pode_alterar && !FECHADAS.has(p.estado)}
-              itens={p.itens.map((i) => ({ id: i.id, numero: i.numero, descricao: i.descricao, semPreco: !i.preco_estimado }))}
-            />
-          </div>
-        </section>
+      {externa?.ligada && (!FECHADAS.has(p.estado) || externa.contadores.todas > 0) && (
+        <Card
+          title="Cotação com fornecedores"
+          subtitle="O fornecedor responde por um endereço próprio, sem conta. Só entra na cesta o preço que você aceitar."
+          divided
+          className={ALVO}
+          actions={
+            <Button
+              size="sm"
+              variant={externa.contadores.pendente > 0 && p.pode_alterar ? "primary" : "secondary"}
+              href={`/app/precos/${p.id}/fornecedores${externa.contadores.pendente > 0 ? "?situacao=pendente" : ""}`}
+            >
+              {externa.contadores.pendente > 0 && p.pode_alterar ? "Analisar respostas" : "Abrir fornecedores"}
+            </Button>
+          }
+        >
+          <p data-testid="cotacao-externa">
+            {externa.contadores.todas === 0
+              ? "Nenhum fornecedor convidado. A lei pede no mínimo três na pesquisa direta."
+              : `Cotações: ${externa.contadores.todas}. Pendentes de análise: ${externa.contadores.pendente}. Aceitas: ${externa.contadores.aceita}. Aguardando resposta: ${externa.contadores.aguardando}.`}
+          </p>
+        </Card>
       )}
 
       {/* Concluir cotação no RODAPÉ da pesquisa, depois dos itens (UX-02). */}

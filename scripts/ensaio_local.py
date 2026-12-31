@@ -2,7 +2,9 @@
 """
 Ensaio da camada SQL num PostgreSQL LOCAL e descartável.
 
-    python scripts/ensaio_local.py --dsn "postgresql://postgres@/postgres?host=/tmp/pgens"
+    export GOVDOCS_ENSAIO_PG_PORTA=55432
+    export GOVDOCS_ENSAIO_PG_DIRETORIO=/caminho/do/cluster/descartavel
+    python scripts/ensaio_local.py --dsn "host=127.0.0.1 port=55432 dbname=... user=..."
 
 Por que isto existe
 -------------------
@@ -41,7 +43,9 @@ sem nenhuma adaptação.
 from __future__ import annotations
 
 import argparse
+import dataclasses
 import json
+import os
 import pathlib
 import re
 import sys
@@ -266,6 +270,10 @@ SEQUENCIA_EM_ENSAIO = (
     "0068_cotacao_externa.sql",
     # A 0069 depende das funções da 0020 e das colunas da 0028.
     "0069_geracoes_sem_processo.sql",
+    # Proposta assinada e registro manual: troca funções da 0068.
+    "20261229030000_cotacao_externa_proposta_assinada.sql",
+    # Situação e etapa do processo no banco: lê `documentos_editor`.
+    "20261229040000_painel_de_processos.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 
@@ -467,34 +475,155 @@ def sequencia_em_ensaio() -> list[pathlib.Path]:
 #
 # A guarda abaixo torna a distinção MECÂNICA, não uma promessa: o DSN
 # precisa ser local, e a recusa é explícita.
+#
+# E "local" não basta: a máquina pode ter OUTRO cluster na porta ao lado.
+# Quem ensaia declara porta e diretório de dados do cluster descartável, e
+# os dois são conferidos — a porta antes de conectar, o diretório na mesma
+# conexão que vai criar, migrar ou descartar. Divergiu, ou não deu para
+# conferir, recusa.
 # ---------------------------------------------------------------------------
-_HOSPEDEIROS_LOCAIS = ("localhost", "127.0.0.1", "::1", "")
+VAR_HOST = "GOVDOCS_ENSAIO_PG_HOST"            # opcional; padrão 127.0.0.1
+VAR_PORTA = "GOVDOCS_ENSAIO_PG_PORTA"
+VAR_DIRETORIO = "GOVDOCS_ENSAIO_PG_DIRETORIO"
+
+# Sem "localhost": quem o resolve é o sistema, não este arquivo.
+_ENDERECOS_LOCAIS = ("127.0.0.1", "::1")
+_PARAMETROS_ACEITOS = frozenset({
+    "host", "hostaddr", "port", "dbname", "user", "password", "sslmode",
+    "connect_timeout"})
+# O libpq lê estas do ambiente e elas mudam o destino por fora do DSN.
+_AMBIENTE_QUE_DESVIA = (
+    "PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGUSER", "PGSERVICE",
+    "PGSERVICEFILE", "PGSYSCONFDIR", "PGOPTIONS", "PGTARGETSESSIONATTRS")
+_NOME_DESCARTAVEL = re.compile(r"[a-z][a-z_]*_[0-9a-f]{12,32}")
 
 
-def exigir_dsn_local(dsn: str) -> str:
+@dataclasses.dataclass(frozen=True)
+class ClusterEsperado:
+    """O cluster descartável, dito por quem o criou. Sem valor padrão."""
+
+    host: str
+    porta: int
+    diretorio: str
+
+    def __post_init__(self):
+        if self.host not in _ENDERECOS_LOCAIS and not self.host.startswith("/"):
+            raise EnsaioLocal("Cluster esperado: o host é 127.0.0.1, ::1 ou o "
+                              "caminho absoluto do socket.")
+        if type(self.porta) is not int or not 1 <= self.porta <= 65535:
+            raise EnsaioLocal("Cluster esperado: porta inválida.")
+        if not pathlib.PurePath(self.diretorio).is_absolute():
+            raise EnsaioLocal("Cluster esperado: o diretório de dados precisa "
+                              "ser um caminho absoluto.")
+
+    def ambiente(self) -> dict[str, str]:
+        """A declaração, para um processo filho."""
+        return {VAR_HOST: self.host, VAR_PORTA: str(self.porta),
+                VAR_DIRETORIO: self.diretorio}
+
+
+def cluster_declarado() -> ClusterEsperado:
+    porta = os.environ.get(VAR_PORTA, "").strip()
+    diretorio = os.environ.get(VAR_DIRETORIO, "").strip()
+    if not re.fullmatch(r"[0-9]{1,5}", porta) or not diretorio:
+        raise EnsaioLocal(
+            f"Declare {VAR_PORTA} e {VAR_DIRETORIO}: a porta e o diretório de "
+            "dados do cluster descartável. Sem eles não há como saber que o "
+            "banco do outro lado é o de ensaio.")
+    host = os.environ.get(VAR_HOST, "").strip() or "127.0.0.1"
+    return ClusterEsperado(host, int(porta), diretorio)
+
+
+def exigir_dsn_local(dsn: str, esperado: ClusterEsperado | None = None) -> str:
     """
-    Recusa qualquer DSN que não seja de um cluster local.
+    Recusa, SEM conectar, todo DSN que não seja o do cluster declarado.
 
     Sem isto, a mesma ferramenta que ensaia serviria para aplicar a
-    0020 em produção com uma variável de ambiente trocada.
+    0020 em produção com uma variável de ambiente trocada. Quem lê o DSN é
+    o parser do próprio libpq: URI e chave=valor passam pela mesma regra, e
+    nada fica por conta de valor padrão. A mensagem nunca repete o DSN.
     """
-    if "supabase" in dsn.lower() or "pooler" in dsn.lower():
-        raise EnsaioLocal(
-            "DSN aponta para Supabase. Este ensaio aplica migrações "
-            "`.NAO_APLICAR` e só roda em cluster local descartável.")
-    hospedeiro = ""
-    achado = re.search(r"@([^/?:]*)", dsn)
-    if achado:
-        hospedeiro = achado.group(1)
-    socket = re.search(r"host=(/[^&\s]*)", dsn)
-    if not socket and hospedeiro not in _HOSPEDEIROS_LOCAIS:
-        raise EnsaioLocal(
-            f"DSN não é local: {hospedeiro!r}. Use socket unix ou "
-            "localhost.")
+    import psycopg
+
+    esperado = esperado or cluster_declarado()
+    desvios = [v for v in _AMBIENTE_QUE_DESVIA if os.environ.get(v)]
+    if desvios:
+        raise EnsaioLocal("Retire do ambiente: " + ", ".join(desvios)
+                          + ". O libpq as usa para trocar o destino.")
+    try:
+        partes = psycopg.conninfo.conninfo_to_dict(dsn)
+    except (psycopg.Error, TypeError, ValueError):
+        raise EnsaioLocal("DSN ilegível.") from None
+    estranhos = sorted(set(partes) - _PARAMETROS_ACEITOS)
+    if estranhos:
+        raise EnsaioLocal("DSN com parâmetro não aceito: " + ", ".join(estranhos))
+    faltam = [c for c in ("host", "port", "dbname", "user") if not partes.get(c)]
+    if faltam:
+        raise EnsaioLocal("DSN sem " + ", ".join(faltam)
+                          + ": o ensaio não usa valor padrão do libpq.")
+    if (partes["host"] != esperado.host
+            or partes.get("hostaddr", esperado.host) != esperado.host):
+        raise EnsaioLocal(f"DSN não é local: o host não é {esperado.host}.")
+    if str(partes["port"]) != str(esperado.porta):
+        raise EnsaioLocal(f"DSN não aponta para a porta {esperado.porta} do "
+                          "cluster de ensaio.")
     return dsn
 
 
-def criar_banco_descartavel(dsn: str) -> tuple[str, str]:
+def confirmar_cluster(conexao, esperado: ClusterEsperado | None = None) -> None:
+    """Confere, já conectado e antes de escrever, em que cluster se está."""
+    esperado = esperado or cluster_declarado()
+    try:
+        with conexao.cursor() as cursor:
+            cursor.execute("select current_setting('data_directory'), "
+                           "current_setting('port')")
+            diretorio, porta = cursor.fetchone()
+        mesmo = (pathlib.Path(diretorio).resolve()
+                 == pathlib.Path(esperado.diretorio).resolve()
+                 and str(porta) == str(esperado.porta))
+    except Exception as erro:  # noqa: BLE001
+        raise EnsaioLocal("Não deu para confirmar o cluster de ensaio: "
+                          f"{type(erro).__name__}.") from None
+    if not mesmo:
+        raise EnsaioLocal("O servidor conectado NÃO é o cluster de ensaio "
+                          "declarado (porta ou diretório de dados diferem). "
+                          "Nada foi escrito.")
+
+
+def conectar_ensaio(dsn: str, *, autocommit: bool = True,
+                    esperado: ClusterEsperado | None = None):
+    """A porta de entrada: valida o DSN, conecta e confirma o cluster."""
+    import psycopg
+
+    esperado = esperado or cluster_declarado()
+    exigir_dsn_local(dsn, esperado)
+    conexao = psycopg.connect(dsn, autocommit=True)
+    try:
+        confirmar_cluster(conexao, esperado)
+        if not autocommit:
+            conexao.autocommit = False
+    except BaseException:
+        conexao.close()
+        raise
+    return conexao
+
+
+def exigir_http_local(url: str) -> str:
+    """A API do ensaio atende em 127.0.0.1, por http, em porta explícita."""
+    if not re.fullmatch(r"http://127\.0\.0\.1:[0-9]{2,5}/?", url or ""):
+        raise EnsaioLocal("A URL da API não é a do ensaio local.")
+    return url
+
+
+def exigir_nome_descartavel(nome: str) -> str:
+    """Só se cria ou apaga banco com nome sorteado para uma execução."""
+    if not _NOME_DESCARTAVEL.fullmatch(nome or ""):
+        raise EnsaioLocal("Nome de banco que não é de uma execução descartável.")
+    return nome
+
+
+def criar_banco_descartavel(dsn: str, *,
+                            esperado: ClusterEsperado | None = None) -> tuple[str, str]:
     """
     Cria um banco NOVO para esta execução e devolve (dsn_novo, nome).
 
@@ -505,9 +634,8 @@ def criar_banco_descartavel(dsn: str) -> tuple[str, str]:
     """
     import psycopg
 
-    exigir_dsn_local(dsn)
     nome = f"ensaio_{uuid.uuid4().hex[:12]}"
-    with psycopg.connect(dsn, autocommit=True) as conexao:
+    with conectar_ensaio(dsn, esperado=esperado) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(f'create database "{nome}"')
     # psycopg accepts URI and PostgreSQL keyword/value conninfo. Rebuild both
@@ -519,23 +647,30 @@ def criar_banco_descartavel(dsn: str) -> tuple[str, str]:
     return novo, nome
 
 
-def descartar_banco(dsn_admin: str, nome: str) -> None:
-    """Some com o banco da execução. Falha aqui avisa e não derruba."""
-    import psycopg
+def descartar_banco(dsn_admin: str, nome: str, *,
+                    esperado: ClusterEsperado | None = None) -> None:
+    """
+    Some com o banco da execução.
 
+    Falha do DROP avisa e não derruba; cluster ou nome errado derruba.
+    """
+    exigir_nome_descartavel(nome)
     try:
-        with psycopg.connect(dsn_admin, autocommit=True) as conexao:
+        with conectar_ensaio(dsn_admin, esperado=esperado) as conexao:
             with conexao.cursor() as cursor:
                 cursor.execute(
                     "select pg_terminate_backend(pid) from pg_stat_activity "
                     "where datname = %s and pid <> pg_backend_pid()", (nome,))
                 cursor.execute(f'drop database if exists "{nome}"')
+    except EnsaioLocal:
+        raise
     except Exception as erro:  # noqa: BLE001
         print(f"  (aviso) banco de ensaio remanescente {nome}: "
               f"{type(erro).__name__}")
 
 
-def preparar(conexao, *, auth_real: bool = False) -> dict:
+def preparar(conexao, *, auth_real: bool = False,
+             esperado: ClusterEsperado | None = None) -> dict:
     """
     Levanta o schema inteiro e aplica a 0020. Devolve o relatório.
 
@@ -544,6 +679,7 @@ def preparar(conexao, *, auth_real: bool = False) -> dict:
     """
     if type(auth_real) is not bool:
         raise EnsaioLocal("Modo de Auth inválido.")
+    confirmar_cluster(conexao, esperado)
     relatorio = {"preambulo": False, "migracoes": [], "em_ensaio": []}
     with conexao.cursor() as cursor:
         if auth_real:
@@ -641,15 +777,13 @@ def main() -> int:
                    help="DSN de um cluster PostgreSQL LOCAL e descartável")
     args = p.parse_args()
 
-    import psycopg
-
     try:
-        dsn = exigir_dsn_local(args.dsn)
+        aberta = conectar_ensaio(args.dsn, autocommit=False)
     except EnsaioLocal as erro:
         print(f"RECUSADO — {erro}")
         return 2
 
-    with psycopg.connect(dsn) as conexao:
+    with aberta as conexao:
         try:
             relatorio = preparar(conexao)
         except EnsaioLocal as erro:

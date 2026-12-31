@@ -199,7 +199,7 @@
 .gc-step[data-state="done"] .gc-step__dot{background:var(--accent-brand);border-color:var(--accent-brand);color:var(--gc-gray-0)}
 .gc-step[data-state="current"] .gc-step__dot{border-color:var(--accent-brand);color:var(--accent-strong-text);box-shadow:0 0 0 4px var(--accent-subtle)}
 .gc-step[data-state="error"] .gc-step__dot{border-color:var(--error-solid);color:var(--error-fg);background:var(--error-bg)}
-.gc-step__label{font:500 var(--gc-fs-xs)/1.3 var(--gc-font-sans);color:var(--text-secondary);padding:0 4px;max-width:100%;overflow-wrap:anywhere}
+.gc-step__label{font:500 var(--gc-fs-xs)/1.3 var(--gc-font-sans);color:var(--text-secondary);max-width:100%;overflow-wrap:anywhere}
 .gc-step[data-state="current"] .gc-step__label{color:var(--text-primary);font-weight:600}
 .gc-step__meta{font:var(--type-caption);color:var(--text-tertiary);margin-top:-4px}
 /* Corpo da etapa (ponto + rótulo). Na etapa passada é o link ou botão de voltar: caixa de verdade, para o anel de foco aparecer, e rótulo sublinhado, para não depender só da cor. */
@@ -321,6 +321,9 @@
 .gc-tag__key{color:var(--text-secondary);font-weight:400}
 .gc-tag__remove{display:inline-grid;place-items:center;width:18px;height:18px;border:0;border-radius:50%;background:transparent;color:var(--text-secondary);cursor:pointer;padding:0}
 .gc-tag__remove:hover{background:var(--surface-hover);color:var(--text-primary)}
+/* Dedo: alvo de 44 px sem engordar a etiqueta. */
+.gc-tag__remove{position:relative}
+@media (pointer:coarse){.gc-tag__remove::after{content:"";position:absolute;inset:-13px}}
 .gc-tag--static{padding-right:10px}
 .gc-tag--active{background:var(--accent-subtle);border-color:var(--info-border);color:var(--accent-strong-text)}
 .gc-empty{display:grid;justify-items:center;gap:8px;padding:40px 24px;text-align:center}
@@ -362,6 +365,9 @@
 .gc-kpi{grid-template-columns:minmax(0,1fr)}
 .gc-kpi__foot .gc-badge{height:auto;min-height:22px;padding-block:3px;max-width:100%;white-space:normal;line-height:1.25}
 .gc-kpi__spark{height:36px;width:100%;display:block}
+.gc-kpi-link{display:block;color:inherit;text-decoration:none;transition:border-color var(--dur-fast),background-color var(--dur-fast)}
+.gc-kpi-link:hover{border-color:var(--border-strong);color:inherit}
+.gc-kpi-link[aria-current="true"]{border-color:var(--accent);background:var(--surface-selected);box-shadow:inset 0 0 0 1px var(--accent)}
 .gc-kpi--compact{padding:16px;gap:6px}
 .gc-kpi--compact{container-type:inline-size}
 .gc-kpi--compact .gc-kpi__value{font-size:clamp(var(--gc-fs-lg),13cqi,var(--gc-fs-3xl));overflow-wrap:anywhere}
@@ -377,6 +383,7 @@
 .gc-table tbody tr:hover{background:var(--surface-hover)}
 .gc-table tbody tr[aria-selected="true"]{background:var(--surface-selected)}
 .gc-table tbody tr[aria-selected="true"] td:first-child{box-shadow:inset 3px 0 0 var(--accent-brand)}
+.gc-table tbody tr[data-attention="true"] td:first-child{box-shadow:inset 3px 0 0 var(--accent-brand)}
 .gc-table tbody tr[data-muted="true"] td{color:var(--text-tertiary)}
 .gc-table--compact td{padding:6px 12px}
 .gc-table--compact th{height:34px}
@@ -730,6 +737,8 @@ a.gc-source:hover{border-color:var(--info-border);color:inherit}
     .gc-table--stack tbody{display:block}
     .gc-table--stack tbody tr{position:relative;display:grid;grid-template-columns:minmax(0,1fr);gap:var(--space-2);padding:var(--space-3) var(--space-4);border-bottom:var(--border-width) solid var(--border-subtle)}
     .gc-table--stack tbody tr:last-child{border-bottom:0}
+    .gc-table--stack tbody tr[data-attention="true"]{box-shadow:inset 3px 0 0 var(--accent-brand)}
+    .gc-table--stack tbody tr[data-attention="true"] td:first-child{box-shadow:none}
     .gc-table--stack td,.gc-table--stack tbody tr:last-child td{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,2fr);gap:0 var(--space-2);align-items:center;justify-items:start;padding:0;border:0;text-align:left}
     .gc-table--stack td::before{content:attr(data-label);font:var(--type-caption);color:var(--text-secondary)}
     .gc-table--stack td>.gc-select{width:100%}
