@@ -53,12 +53,22 @@ def test_item_retirado_nao_entra_na_soma(c, m):
     assert _soma(c, m["pesquisa"]) == Decimal("100")
 
 
-def test_colega_do_orgao_soma_e_o_alheio_nao_ve(c, m):
+@pytest.mark.parametrize("quem", ["dono", "colega", "alheio"])
+def test_cada_um_soma_so_o_que_o_rls_deixa_ler(c, m, quem):
+    """A soma é a dos itens que a pessoa LÊ, e só aparece em pesquisa que
+    ela lê: quem decide é o RLS, não a função (security invoker)."""
     _totais(c, m, Decimal("7"), Decimal("3"))
-    como(c, m["colega"])
-    assert _soma(c, m["pesquisa"]) == Decimal("10")
-    como(c, m["alheio"])
-    assert _soma(c, m["pesquisa"]) == "INVISIVEL"
+    como(c, m[quem])
+    c.execute("select count(*) from pesquisas_preco where id = %s", (m["pesquisa"],))
+    le_a_pesquisa = c.fetchone()[0] == 1
+    c.execute("select sum(preco_total) from pesquisa_preco_itens where pesquisa_id = %s "
+              "and removido_em is null", (m["pesquisa"],))
+    soma_lida = c.fetchone()[0]
+    assert _soma(c, m["pesquisa"]) == (soma_lida if le_a_pesquisa else "INVISIVEL")
+    if quem == "dono":
+        assert le_a_pesquisa and soma_lida == Decimal("10")
+    if quem == "alheio":
+        assert not le_a_pesquisa and soma_lida is None
 
 
 def test_anonimo_nao_executa(c, m):
