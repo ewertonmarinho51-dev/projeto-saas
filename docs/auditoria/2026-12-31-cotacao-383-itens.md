@@ -139,6 +139,8 @@ Colunas: sel/cand/rev/rej = selecionadas / candidatas / em revisão manual / rej
 3. **"(CAIXA + 2 MÓDULOS)" lido como caixa com 2 unidades** (D): a composição de um conjunto montado vira contagem de embalagem. O caso "caixa 4×2 pol" já estava corrigido no código em produção. Efeito pequeno nesta cotação.
 4. **Itens A (23)**: é a frente da vigília (#307). O preço novo que o importador traz entra na mesma cotação sem nova coleta manual. Está mesclada; a implantação espera aprovação.
 
+5. **Seletor V2 (#283) em produção — confirmado**: nas 383 últimas buscas da cotação, `motor_selecao = v2` com a política `2026-11-10.teto-5.4`. Não há caminho legado ativo no modo automático (`cotacoes.py`: `motor_v2=politica is not None`).
+
 Nenhuma exceção por número de item, descrição ou cotação foi criada.
 
 ## 6. Meta de cobertura: o que é honesto dizer
@@ -148,6 +150,61 @@ Nenhuma exceção por número de item, descrição ou cotação foi criada.
 - O teto que se alcança sem afrouxar critério vem de A, B, E e J, com dado novo e correção geral: **até +34 itens** (A 23 + B 6 + E 2 + J 3), ou ~87%. Isso é um teto, não um resultado.
 - Para passar disso sem fabricar resultado, o caminho é o servidor decidir os G com o comparativo, já gravado, ou qualificar itens vagos como "parafuso nº 06" sem tipo.
 
-## 7. Os 300 concluídos (falsa equivalência)
+## 7. Os 300 concluídos: falsa equivalência
 
-**Pendente.** A auditoria das 300 cestas concluídas exige conferir cada referência selecionada contra a descrição do item. CV baixo não prova equivalência. Fica registrada como próxima etapa. O critério será o mesmo da barreira por atributo, aplicado às selecionadas, e o resultado vai item a item.
+**Método.** Nos 300 itens concluídos estatisticamente há 1.409 referências na cesta (`selected`/`warning`). Um filtro objetivo no banco separou 175 delas, em 64 itens: as que não trazem na descrição algum número que o item traz (medida, bitola, polos, comprimento). Li as 175 uma a uma, só pela descrição pública e pela unidade. CV baixo não foi critério.
+
+**O filtro só pega divergência numérica.** Produto errado sem número diferente (ex.: a descrição de bloco de concreto colada à de forro) escapa dele. A contagem abaixo é **piso**, não total.
+
+| Nº | Item | Referência na cesta que diverge | Atributo |
+|---|---|---|---|
+| 43 | Bucha furo 8 mm + parafuso 4,8 × 50 | S12 5/16" × 80; S10 6,10 × 65; S6 4,20 × 40 | medida (3 refs) |
+| 76 | Cabo PVC 750 V, 3 condutores 1,5 mm² | cabo "tipo: unipolar" | condutores |
+| 77 | Cabo PVC 750 V, 3 condutores 4 mm² | cabo "tipo: unipolar" | condutores |
+| 130 | Disco de desbaste 9" | disco 7" | diâmetro |
+| 135 | Disjuntor DIN monopolar 6–32 A | disjuntor de alta tensão tripolar 5.000 A | produto/polos |
+| 139 | Disjuntor DIN monopolar 40–50 A | disjuntor de alta tensão tripolar 5.000 A | produto/polos |
+| 163 | Dobradiça 3" × 2 1/2" | "altura 1 1/2, largura 3" | medida (dúvida) |
+| 175 | Forro PVC liso 20 cm | forro **frisado**; 2 descrições de bloco de concreto com o forro colado | acabamento / fonte (J) |
+| 182 | Haste p/ gancho 1/4" × 30 cm, telha metálica | 1/4" × **40 cm**, fibrocimento | comprimento (4 refs) |
+| 184 | Haste p/ gancho 5/16" × 35 cm | 5/16" × 40 cm | comprimento |
+| 230 | Joelho soldável 90° 50 mm | joelho **45°** | ângulo |
+| 261 | Spot para 1 lâmpada | spot para **2** lâmpadas | contagem |
+| 270 | Luva de correr soldável "40M" (40 mm) | luvas de 20 mm e 25 mm | diâmetro (5 refs) |
+| 313 | Piso cerâmico PEI ≥ 4 | PEI ≥ 3 | classe |
+| 356 | Telha fibra de vidro 0,50 × 2,44 m | 1,10 × 3,05 m | medida |
+| 357 | Telha fibrocimento 2,44 × 0,50 m 4 mm | comprimento 1,22 m (2 refs; uma de 5 mm) | medida |
+| 377 | Tubo PVC soldável 32 mm, 6 m | tubo **PPR**, 3 m | material/comprimento |
+| 379 | Tubo PVC soldável 50 mm, água fria | tubo de esgoto, branco, 3 m, leve | aplicação/comprimento |
+
+**Resultado: pelo menos 18 itens dos 300 (6%) têm alguma referência de outro produto ou medida na cesta**, cerca de 30 referências (≥ 2% das 1.409). Esses itens não devem ser aceitos sem conferência; o comparativo está na tela de cada um. Não foi recalculado quanto cada preço muda sem essas referências.
+
+**Comparação com as equivalências comerciais**, que NÃO são erro e ficaram fora da tabela:
+- vergalhão de 10 mm com 3/8", 8 mm com 5/16" e 6,3 mm com 1/4";
+- fita crepe de 25 mm com 24 mm;
+- protetor "acima de 22 dB" para pedido "acima de 21 dB";
+- disjuntor de 20 A ou 30 A dentro da faixa de 6 a 32 A.
+
+### A camada #280 sobre estes casos (medida independente)
+
+Rodei `relevancia.veto`, a camada do #280 que entrou em modo de observação, sobre 20 dessas referências erradas e sobre 12 corretas da mesma amostra:
+
+| | casos | com alerta |
+|---|---:|---:|
+| referência errada na cesta | 20 | **13** (65%) |
+| referência correta | 12 | **3** (25%) |
+
+- **Os 3 alarmes falsos**:
+  - erro de digitação no item: "DISJUNTO", "920 GRAUS";
+  - "acima de 22 dB" lido como divergência de "acima de 21 dB".
+- **Os 7 erros que passaram sem alerta**:
+  - "unipolar" contra "3 condutores";
+  - 1 × 2 lâmpadas;
+  - PEI 3 × 4;
+  - PPR;
+  - esgoto;
+  - uma das telhas de 1,22 m.
+
+A amostra foi escolhida por mim, por isso é viesada e pequena. A conclusão é a mesma do #280: **sinal para o servidor, não filtro**.
+
+Com a flag `precos_inteligencia_alerta` ligada, o alerta passa a ser gravado em toda cotação. A medida em produção fica então contínua.
