@@ -105,7 +105,9 @@ export function EditarDados({
   responsavel: string;
 }) {
   const [aberto, setAberto] = useState(false);
-  const [estado, acao, enviando] = useActionState<EstadoDaGestao, FormData>(async (anterior, form) => {
+  // O mesmo envio seguro dos outros formulários (QA-02): resposta perdida
+  // vira aviso ao lado, e o clique repetido não dispara dois envios.
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaGestao>(async (anterior, form) => {
     const depois = await editarDados(pesquisa, anterior, form);
     if (depois.ok) setAberto(false);
     return depois;
@@ -133,7 +135,7 @@ export function EditarDados({
           </>
         }
       >
-        <form id="editar-dados" action={acao} className="grid gap-4">
+        <form id="editar-dados" {...props} className="grid gap-4">
           <Field label="Data-base" htmlFor="editar-data-base" required>
             <Input id="editar-data-base" name="data_base" type="date" required defaultValue={dataBase?.slice(0, 10) ?? ""} />
           </Field>
