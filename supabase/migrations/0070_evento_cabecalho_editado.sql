@@ -4,8 +4,11 @@
 -- ##  tipos da 0029 INTACTOS mais `cabecalho_editado`. Não muda política,
 -- ##  grant, gatilho, coluna nem dado.
 -- ##
--- ##  ESTADO: APLICÁVEL, ainda NÃO aplicada em produção. Aplicar ANTES de
--- ##  promover a imagem que edita data-base e responsável.
+-- ##  ESTADO: APLICADA em produção em 31/12/2026 ~15:35 UTC, com o nome
+-- ##  `m0070_evento_cabecalho_editado`, ANTES da imagem que edita data-base e
+-- ##  responsável. Medido: o CHECK de produção tinha exatamente os 20 tipos da
+-- ##  0029 (nenhuma migração posterior o mexeu); depois, 21 e validado;
+-- ##  14.928 eventos antes e depois; 2 políticas intactas.
 --
 -- ## Por quê
 --

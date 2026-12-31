@@ -105,9 +105,14 @@ export default async function Pesquisas({
                   <span className="grid min-w-0 gap-1">
                     <span className="truncate font-[number:var(--weight-medium)]">{p.nome}</span>
                     <span className="flex flex-wrap gap-x-4 gap-y-1 text-[length:var(--gc-fs-sm)] text-secundario">
-                      {/* Sem valor gravado, a lista não afirma nada: a página da
-                          pesquisa soma os itens, e "não calculado" a contradizia. */}
-                      {p.valor_global && <span className="gc-num">Valor global {p.valor_global.exibicao}</span>}
+                      {/* A mesma regra da página da pesquisa (QA-08): o valor aplicado
+                          ao processo e, antes disso, a soma dos itens. Sem nenhum dos
+                          dois, a lista não afirma nada. */}
+                      {p.valor_global ? (
+                        <span className="gc-num">Valor global {p.valor_global.exibicao}</span>
+                      ) : p.soma_dos_itens ? (
+                        <span className="gc-num">Soma dos itens {p.soma_dos_itens.exibicao}</span>
+                      ) : null}
                       <span>Atualizada em {dataCurta(p.atualizado_em)}</span>
                     </span>
                   </span>

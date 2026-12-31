@@ -65,6 +65,18 @@ def test_lista_de_outro_municipio_nao_traz_a_pesquisa(api_precos, pilha, dados):
     assert dados["pesquisa"] not in [p["id"] for p in r.json()["itens"]]
 
 
+def test_lista_soma_os_itens_como_a_pagina(api_precos, pilha, dados):
+    """QA-08 sobre o PostgREST real: a soma da lista (campo calculado da
+    20261231120000) é a da página, e o item retirado fica fora das duas."""
+    pagina = api_precos.get(f"/api/v1/precos/pesquisas/{dados['pesquisa']}",
+                            headers=_h(pilha.contas["a1"])).json()
+    lista = api_precos.get("/api/v1/precos/pesquisas?limit=100", headers=_h(pilha.contas["a1"]))
+    assert lista.status_code == 200, lista.text
+    resumo = next(p for p in lista.json()["itens"] if p["id"] == dados["pesquisa"])
+    assert resumo["soma_dos_itens"] == pagina["soma_dos_itens"]
+    assert pagina["soma_dos_itens"]["valor"] == "3517.5000"
+
+
 def test_rls_esconde_mesmo_sem_filtro_da_api(pilha, dados):
     import httpx
 

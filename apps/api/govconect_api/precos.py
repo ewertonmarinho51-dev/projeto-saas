@@ -93,6 +93,11 @@ class ResumoPesquisa(BaseModel):
     objeto: str
     estado: str
     valor_global: Valor | None
+    # Soma dos totais estimados dos itens não retirados. `valor_global` só
+    # nasce ao aplicar ao processo: até lá, é este número que diz quanto a
+    # cotação já soma. Na lista vem do banco (20261231120000, QA-08); na
+    # página, dos itens lidos — a mesma regra.
+    soma_dos_itens: Valor | None = None
     atualizado_em: str
 
 
@@ -157,9 +162,6 @@ class OrgaoDoMunicipio(BaseModel):
 
 
 class Pesquisa(ResumoPesquisa):
-    # Soma dos totais estimados dos itens. `valor_global` só nasce ao aplicar ao
-    # processo: até lá, é este número que diz quanto a cotação já soma.
-    soma_dos_itens: Valor | None = None
     data_base: str | None
     responsavel: str
     local_referencia: str
@@ -278,6 +280,7 @@ def _resumo(linha: dict) -> ResumoPesquisa:
         id=str(linha["id"]), nome=linha.get("nome") or "",
         objeto=linha.get("objeto") or "", estado=linha.get("estado") or "",
         valor_global=valor_monetario(linha.get("valor_global")),
+        soma_dos_itens=valor_monetario(linha.get("pesquisa_soma_dos_itens")),
         atualizado_em=str(linha.get("atualizado_em") or ""))
 
 
@@ -591,7 +594,9 @@ def rotas() -> APIRouter:
                arquivadas: bool = Query(False),
                eu: Identidade = Depends(exigir_identidade)) -> PaginaDePesquisas:
         params: list[tuple[str, str]] = [
-            ("select", "id,nome,objeto,estado,valor_global,atualizado_em"),
+            # `pesquisa_soma_dos_itens`: campo calculado (20261231120000), a
+            # soma que a página mostra — a lista não a contradiz (QA-08).
+            ("select", "id,nome,objeto,estado,valor_global,atualizado_em,pesquisa_soma_dos_itens"),
             ("tenant_id", f"eq.{eu.tenant_id}"),
             ("order", "atualizado_em.desc,id.desc"), ("limit", str(limit + 1))]
         if not arquivadas:
@@ -647,7 +652,7 @@ def rotas() -> APIRouter:
             "limit": str(LIMITE_ITENS)}))
         resumo = _resumo(linha)
         return Pesquisa(
-            **resumo.model_dump(), data_base=_texto(linha.get("data_base")),
+            **resumo.model_dump(exclude={"soma_dos_itens"}), data_base=_texto(linha.get("data_base")),
             responsavel=linha.get("responsavel") or "",
             local_referencia=linha.get("local_referencia") or "",
             processo_id=_texto(linha.get("processo_id")),

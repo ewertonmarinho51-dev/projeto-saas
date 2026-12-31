@@ -276,6 +276,8 @@ SEQUENCIA_EM_ENSAIO = (
     "20261229040000_painel_de_processos.sql",
     # A 0070 refaz o CHECK de tipo da 0029: vem depois dela.
     "0070_evento_cabecalho_editado.sql",
+    # Soma dos itens para a lista (QA-08): lê `pesquisa_preco_itens` com RLS.
+    "20261231120000_soma_dos_itens_da_pesquisa.sql",
     "0027_service_role_sem_delete_na_trilha.sql",
 )
 
