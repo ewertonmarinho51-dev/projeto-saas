@@ -52,6 +52,7 @@ from .erros import ErroApi
 from .precos import TABELA_ITENS, TABELA_PESQUISAS, exigir_precos_habilitado
 from .seguranca import Identidade, exigir_identidade
 from .supabase_rest import ClienteRest
+from . import vigilia as vig
 
 _log = logging.getLogger("govconect_api")
 
@@ -291,6 +292,9 @@ def _resultado_exibivel(bruto) -> dict:
         valor = bruto.get(chave)
         if isinstance(valor, tipo) and not (tipo is int and isinstance(valor, bool)):
             saida[chave] = valor[:500] if isinstance(valor, str) else valor
+    vigilia = vig.exibivel(bruto.get("vigilia"))
+    if vigilia is not None:
+        saida["vigilia"] = vigilia
     pendencias = bruto.get("pendencias")
     if isinstance(pendencias, list):
         saida["pendencias"] = [p[:200] for p in pendencias[:20] if isinstance(p, str)]
@@ -382,7 +386,8 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                   dormir: Callable[[float], None] = time.sleep,
                   credencial=None, paralelo: int = 1,
                   fatia_s: float | None = None,
-                  ha_espera: Callable[[], bool] | None = None) -> str:
+                  ha_espera: Callable[[], bool] | None = None,
+                  vigia: vig.Vigia | None = None) -> str:
     """Executa (ou retoma) um job. Devolve o estado final gravado — ou
     `CONTINUAR`, quando a fatia acabou (ou `ha_espera`: outro pedido
     aguarda o worker) e o lote segue em outro aviso.
@@ -390,7 +395,9 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     `credencial` (`sessao_lote.Credencial`): com sessão própria do lote, o
     token renova sozinho e o lote não depende do navegador nem da sessão
     do usuário. Sem ela, o token fixo do pedido e a parada antes de vencer.
-    `paralelo`: itens processados ao mesmo tempo em cada passo do lote."""
+    `paralelo`: itens processados ao mesmo tempo em cada passo do lote.
+    `vigia` (`vigilia.Vigia`, só com sessão própria): abre a vigília no fim
+    do lote automático e conduz cada conferência dela."""
     from src.streamlit_opcional import trocar_token
 
     if credencial is None:
@@ -400,7 +407,8 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     propria = credencial.propria
     inicio_da_fatia = agora()
     r = rest.requisitar(credencial.token(), "GET", TABELA_JOBS, params={
-        "select": "id,estado,recurso_id,parametros,tentativas,total,resultado,iniciado_em",
+        "select": ("id,estado,recurso_id,parametros,tentativas,total,resultado,iniciado_em,"
+                   "tenant_id,auth_user_id,criado_em"),
         "id": f"eq.{job_id}"})
     if r.status != 200 or not r.dados:
         # Token vencido no caminho ou job invisível: nada a fazer, e nada
@@ -408,6 +416,16 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
         _log.warning("job_inacessivel job=%s status=%s", job_id, r.status)
         return "failed"
     job = r.dados[0]
+    # Vigília: decide o registro do COFRE, não a linha do job (que o dono
+    # edita pelo PostgREST). Com registro, o aviso é de uma conferência.
+    registro = vigia.registro() if vigia is not None and propria else None
+    if registro is not None:
+        return _vigiar(job=job, registro=registro, vigia=vigia, rest=rest,
+                       credencial=credencial, tenant_id=tenant_id,
+                       auth_user_id=auth_user_id, secretaria_id=secretaria_id,
+                       fontes=fontes, agora=agora, fatia_s=fatia_s,
+                       inicio_da_fatia=inicio_da_fatia, ha_espera=ha_espera,
+                       paralelo=paralelo)
     if job["estado"] in ESTADOS_FINAIS:
         return job["estado"]      # aviso repetido pela fila: já resolvido
     # Conta revogada depois do pedido: o RLS confere o token, não o cadastro
@@ -440,6 +458,7 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
     opcoes = {} if fontes is None else {"fontes": fontes}
     passo_extra = {"paralelo": paralelo} if paralelo > 1 else {}
     marca_do_prazo = None
+    nova_vigilia = None
     try:
         with sessao_da_requisicao(credencial.token(), tenant_id, usuario):
             cotacoes._exigir_editavel(repo.obter_pesquisa(pesquisa_id))  # noqa: SLF001
@@ -589,6 +608,16 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
             # chegou (concluído pelo servidor no meio do lote): conta uma vez
             for item_id in item_ids or []:
                 desfechos.setdefault(item_id, JA_RESOLVIDO)
+            # Sobrou item pendente no lote automático: a vigília (flag do
+            # tenant, sessão própria com tempo para ao menos uma conferência).
+            if (vigia is not None and propria and modo == "automatico"
+                    and _flag_lida(governanca.FLAG_VIGILIA_LOTE)):
+                aguardando = vig.itens_aguardando(pesquisa_id)
+                if aguardando:
+                    nova_vigilia = vig.abrir(
+                        job_id=job_id, pesquisa_id=pesquisa_id, tenant_id=tenant_id,
+                        auth_user_id=auth_user_id, agora=agora(),
+                        limite_da_sessao=credencial.limite, aguardando=len(aguardando))
     except cotacoes.CotacaoImutavel:
         atualizar_job(rest, credencial, job_id, estado="failed", erro_codigo="IMMUTABLE",
                       concluido_em=_agora_iso())
@@ -604,10 +633,194 @@ def processar_job(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
         # próxima tarefa quando este sai no meio.
         if marca_do_prazo is not None:
             compras_gov.PRAZO_NO_LOTE.reset(marca_do_prazo)
+    final = registro_do_lote(desfechos, tentativas, item_ids)
+    if nova_vigilia is not None:
+        final["vigilia"] = vig.espelho(nova_vigilia, vig.AGUARDANDO)
     atualizar_job(rest, credencial, job_id, estado="succeeded", concluido_em=_agora_iso(),
-                  feitos=total if total else len(tentados),
-                  resultado=registro_do_lote(desfechos, tentativas, item_ids))
+                  feitos=total if total else len(tentados), resultado=final)
+    if nova_vigilia is not None:
+        # O lote está gravado como concluído ANTES de a vigília existir: se
+        # o cofre falhar aqui, o lote fica como sempre ficou (sem vigília).
+        try:
+            vigia.guardar(nova_vigilia)
+        except Exception:  # noqa: BLE001
+            _log.warning("vigilia_sem_cofre job=%s", job_id)
+            _espelhar(rest, credencial, job_id, final, nova_vigilia, vig.ENCERRADA, "sem_cofre")
+            return "succeeded"
+        _log.info("vigilia_aberta job=%s aguardando=%s", job_id, nova_vigilia["aguardando"])
+        vigia.agendar(vig.BASE_S)
     return "succeeded"
+
+
+# ---------------------------------------------------------------------------
+# Vigília do lote (`vigilia.py`): uma conferência por aviso
+# ---------------------------------------------------------------------------
+_CAMPOS_DO_LOTE = {"progresso": str, "tentativas_por_item": str, "resumo": dict,
+                   "processados": int, "pendentes": int}
+
+
+def _espelhar(rest, credencial, job_id: str, resultado, registro: dict, fase: str,
+              fim: str | None = None) -> None:
+    """O espelho da vigília no job (só exibição). Reescreve só os campos
+    conhecidos do lote — a linha é do cliente — e nunca derruba a vigília."""
+    base = {k: v for k, v in (resultado if isinstance(resultado, dict) else {}).items()
+            if k in _CAMPOS_DO_LOTE and isinstance(v, _CAMPOS_DO_LOTE[k])
+            and not isinstance(v, bool)}
+    try:
+        atualizar_job(rest, credencial, job_id,
+                      resultado={**base, "vigilia": vig.espelho(registro, fase, fim)})
+    except (ErroGravacaoDoJob, ErroTransitorio, ErroApi):
+        _log.warning("vigilia_espelho_nao_gravado job=%s", job_id)
+
+
+def _guardar(vigia, registro: dict) -> bool:
+    """Cofre fora no meio da vigília: ela termina (sem registro não há
+    autoridade para a próxima conferência)."""
+    try:
+        vigia.guardar(registro)
+        return True
+    except Exception:  # noqa: BLE001
+        _log.warning("vigilia_sem_cofre job=%s", vigia.job_id)
+        return False
+
+
+def _lote_mais_novo(rest, credencial, tenant_id: str, pesquisa_id: str, job_id: str) -> bool:
+    """Há lote da cotação criado depois deste? O pedido da pessoa ganha.
+    Sem leitura, conta como sim: na dúvida, a vigília para."""
+    r = rest.requisitar(credencial.token(), "GET", TABELA_JOBS, params={
+        "select": "id", "tipo": "eq.coleta_precos", "recurso_id": f"eq.{pesquisa_id}",
+        "tenant_id": f"eq.{tenant_id}", "parametros->>item_id": "is.null",
+        "order": "criado_em.desc", "limit": "1"})
+    if r.status != 200:
+        return True
+    return bool(r.dados) and str(r.dados[0].get("id")) != str(job_id)
+
+
+def _vigiar(*, job: dict, registro: dict, vigia, rest, credencial, tenant_id: str,
+            auth_user_id: str, secretaria_id, fontes, agora, fatia_s, inicio_da_fatia,
+            ha_espera, paralelo: int) -> str:
+    """Uma conferência da vigília. Devolve o estado do job (inalterado: a
+    vigília não mexe em `estado`) e deixa no `vigia` o que o worker faz."""
+    from src.streamlit_opcional import trocar_token
+
+    from .sessao_lote import SessaoEncerrada
+
+    job_id = vigia.job_id
+    estado_do_job = str(job.get("estado") or "")
+
+    def encerrar(motivo: str, *, espelhar: bool = True) -> str:
+        vigia.apagar()
+        vigia.encerrar()
+        if espelhar:
+            _espelhar(rest, credencial, job_id, job.get("resultado"), registro,
+                      vig.ENCERRADA, motivo)
+        _log.info("vigilia_encerrada job=%s motivo=%s rodadas=%s melhoraram=%s",
+                  job_id, motivo, registro["rodadas"], registro["melhoraram"])
+        return estado_do_job
+
+    if not vig.confere(registro, job_id=job_id, job=job, tenant_id=tenant_id,
+                       auth_user_id=auth_user_id):
+        _log.warning("vigilia_divergente job=%s", job_id)
+        return encerrar("divergente", espelhar=False)
+    agora_ = agora()
+    if agora_ < registro["proxima"] - vig.ADIANTADO_S:
+        vigia.manter()      # aviso adiantado (duplicado): a cadeia certa segue
+        return estado_do_job
+    pesquisa_id = registro["pesquisa_id"]
+    try:
+        conta = rest.requisitar(credencial.token(), "GET", "usuarios", params={
+            "select": "id,ativo,secretaria_id", "auth_user_id": f"eq.{auth_user_id}",
+            "limit": "1"})
+        if conta.status != 200 or not conta.dados or conta.dados[0].get("ativo") is not True:
+            return encerrar("conta_desativada", espelhar=False)
+        if agora_ >= registro["ate"]:
+            return encerrar("prazo")
+        if registro["rodadas"] >= vig.RODADAS_MAX:
+            return encerrar("rodadas")
+        vinculo = conta.dados[0]
+        usuario = {"id": vinculo.get("id"), "auth_user_id": auth_user_id,
+                   "secretaria_id": vinculo.get("secretaria_id"), "nome": ""}
+        ctx = cotacoes.Contexto(auth_user_id=auth_user_id, secretaria_id=secretaria_id)
+        opcoes: dict = {} if fontes is None else {"fontes": fontes}
+        passo_extra = {"paralelo": paralelo} if paralelo > 1 else {}
+        interrompida = False
+        melhoraram = 0
+        with sessao_da_requisicao(credencial.token(), tenant_id, usuario):
+            if not _flag_lida(governanca.FLAG_VIGILIA_LOTE):
+                return encerrar("desligada")
+            try:
+                cotacoes._exigir_editavel(repo.obter_pesquisa(pesquisa_id))  # noqa: SLF001
+            except cotacoes.CotacaoImutavel:
+                return encerrar("cotacao_fechada")
+            if _lote_mais_novo(rest, credencial, tenant_id, pesquisa_id, job_id):
+                return encerrar("lote_novo")
+            motor = _motor_de_termos()
+            if motor is not None:
+                from src.precos import expansao
+
+                opcoes["motor_semantico"] = motor
+                opcoes["orcamento_ia"] = expansao.Orcamento(expansao.ORCAMENTO_IA_POR_LOTE)
+            jev = _seletor_jev()
+            if jev is not None:
+                opcoes["seletor"] = jev
+            # O recorte é o do domínio, a cada conferência: o que precisa de
+            # busca e o pendente com preço pertinente novo no índice (sonda).
+            # Item já buscado numa rodada interrompida só volta com preço
+            # ainda mais novo que a busca dele.
+            inicio = agora()
+            alvo = cotacoes.recorte_do_lote(pesquisa_id, modo="automatico", **opcoes)
+            feitos: set[str] = set()
+            while alvo:
+                if fatia_s is not None:
+                    corrido = agora() - inicio_da_fatia
+                    if corrido >= fatia_s or (corrido >= CEDER_APOS_S
+                                              and ha_espera is not None and ha_espera()):
+                        interrompida = True
+                        break
+                trocar_token(credencial.token())
+                resultados, restantes = cotacoes.pesquisar_em_lote(
+                    ctx, pesquisa_id, modo="automatico", tamanho=max(1, paralelo),
+                    ja_tentados=feitos, item_ids=alvo, **passo_extra, **opcoes)
+                melhoraram += sum(1 for x in resultados
+                                  if x.desfecho == "pronto_para_revisao")
+                if restantes == 0 or not resultados:
+                    break
+                if _lote_mais_novo(rest, credencial, tenant_id, pesquisa_id, job_id):
+                    registro["melhoraram"] += melhoraram
+                    return encerrar("lote_novo")
+            aguardando = vig.itens_aguardando(pesquisa_id)
+        duracao = agora() - inicio
+    except cotacoes.ErroCotacao:
+        return encerrar("regra_do_dominio")
+    except db.ErroBanco as exc:
+        raise ErroTransitorio("banco") from exc
+    except SessaoEncerrada:
+        # sem sessão não há com que gravar: o registro sai, a sessão também
+        return encerrar("sem_sessao", espelhar=False)
+
+    registro["melhoraram"] += melhoraram
+    registro["aguardando"] = len(aguardando)
+    agora_ = agora()
+    if interrompida:
+        registro["proxima"] = agora_ + vig.CONTINUAR_RODADA_S
+        if not _guardar(vigia, registro):
+            return encerrar("sem_cofre")
+        vigia.agendar(vig.CONTINUAR_RODADA_S)
+        return estado_do_job
+    registro["rodadas"] += 1
+    _log.info("vigilia_rodada job=%s reabertos=%s melhoraram=%s aguardando=%s duracao_s=%d",
+              job_id, len(alvo), melhoraram, len(aguardando), duracao)
+    if not aguardando:
+        return encerrar("atendidos")
+    espera = vig.proxima_espera(registro["espera_s"], melhoraram, duracao)
+    if agora_ + espera >= registro["ate"]:
+        return encerrar("prazo")
+    registro.update(espera_s=espera, proxima=agora_ + espera)
+    if not _guardar(vigia, registro):
+        return encerrar("sem_cofre")
+    _espelhar(rest, credencial, job_id, job.get("resultado"), registro, vig.AGUARDANDO)
+    vigia.agendar(espera)
+    return estado_do_job
 
 
 # ---------------------------------------------------------------------------
@@ -629,6 +842,27 @@ def _instante(valor) -> float | None:
         return datetime.fromisoformat(str(valor).replace("Z", "+00:00")).timestamp()
     except (TypeError, ValueError):
         return None
+
+
+def job_conferido(request: Request, linha: dict) -> Job:
+    """O job para a tela, com a vigília conferida no cofre: o espelho diz
+    "aguardando" e o cofre não tem o registro (Redis reiniciado ou perdido,
+    sem persistência) = `interrompida`. É DETECÇÃO, não retomada: sem a
+    sessão própria não há como conferir em nome do usuário; ele pede a
+    cotação automática de novo. O log `vigilia_interrompida` é o alerta."""
+    job = job_do_banco(linha)
+    espelho = job.resultado.get("vigilia")
+    cofre = getattr(request.app.state, "cofre_lote", None)
+    if not espelho or espelho.get("fase") != vig.AGUARDANDO or cofre is None:
+        return job
+    try:
+        existe = cofre.ler_vigilia(str(linha["id"])) is not None
+    except Exception:  # noqa: BLE001 — cofre ilegível: não afirma nada
+        return job
+    if not existe:
+        _log.warning("vigilia_interrompida job=%s", linha["id"])
+        job.resultado["vigilia"] = {**espelho, "fase": vig.INTERROMPIDA, "proxima": None}
+    return job
 
 
 def lote_vivo(linha: dict, agora: float) -> bool:
@@ -833,7 +1067,7 @@ def rotas() -> APIRouter:
         agora = time.time()
         vivo = next((l for l in lotes if lote_vivo(l, agora)), None)
         if vivo is not None:
-            return job_do_banco(vivo)
+            return job_conferido(request, vivo)
         # Lote "na fila" ou "rodando" SEM sinal de vida foi abandonado (worker
         # caiu, aviso perdido): não volta para a tela, senão o botão de
         # coletar ficaria travado num job que não anda. Vale o último que
@@ -841,7 +1075,7 @@ def rotas() -> APIRouter:
         terminado = next((l for l in lotes if str(l.get("estado")) in ESTADOS_FINAIS), None)
         if terminado is None:
             raise ErroApi(404, "NOT_FOUND", "Recurso não encontrado")
-        return job_do_banco(terminado)
+        return job_conferido(request, terminado)
 
     @r.get("/jobs/{job_id}", response_model=Job,
            responses={404: {"description": "Inexistente ou de outra pessoa"}})
@@ -851,6 +1085,6 @@ def rotas() -> APIRouter:
             "select": "*", "id": f"eq.{job_id}", "tenant_id": f"eq.{eu.tenant_id}", "limit": "1"})
         if r_.status != 200 or not r_.dados:
             raise ErroApi(404, "NOT_FOUND", "Recurso não encontrado")
-        return job_do_banco(r_.dados[0])
+        return job_conferido(request, r_.dados[0])
 
     return r

@@ -30,6 +30,7 @@ from datetime import datetime, timezone
 from typing import Callable
 
 from . import coleta
+from . import vigilia as vig
 from .erros import ErroApi
 from .sessao_lote import (AuthPublico, Cofre, Credencial, RenovacaoIndisponivel,
                           SessaoEncerrada)
@@ -80,7 +81,7 @@ class _Batimento:
 
 def executar_coleta(*, job_id: str, token: str, tenant_id: str, auth_user_id: str,
                     secretaria_id: str | None, rest, cofre: Cofre | None,
-                    auth: AuthPublico | None, continuar: Callable[[str], None],
+                    auth: AuthPublico | None, continuar: Callable[..., None],
                     dono: str, tentativa_transitoria: int = 0,
                     fontes: list | None = None, paralelo: int = 1,
                     fatia_s: float | None = coleta.FATIA_S,
@@ -89,7 +90,8 @@ def executar_coleta(*, job_id: str, token: str, tenant_id: str, auth_user_id: st
     """Roda uma execução (fatia) do job. Devolve o estado: final gravado,
     `coleta.CONTINUAR` (já reenfileirado) ou "ocupado" (outro executor).
 
-    `continuar(token)` põe o próximo aviso do MESMO job na fila.
+    `continuar(token, espera=None)` põe o próximo aviso do MESMO job na
+    fila — com espera, a próxima conferência da vigília (`vigilia.py`).
     Levanta `Reenfileirar` para falha recuperável com espera; a tarefa
     decide o agendamento (`countdown`)."""
     credencial = Credencial(job_id, token, cofre=cofre, auth=auth, agora=agora)
@@ -103,16 +105,21 @@ def executar_coleta(*, job_id: str, token: str, tenant_id: str, auth_user_id: st
         _log.info("job_ja_em_execucao job=%s", job_id)
         return "ocupado"
     estado = ""
+    vigia = vig.Vigia(cofre, job_id, agora=agora)
     try:
         with _Batimento(cofre, job_id, dono):
             estado = coleta.processar_job(
                 job_id=job_id, token=token, tenant_id=tenant_id, auth_user_id=auth_user_id,
                 secretaria_id=secretaria_id, rest=rest, fontes=fontes, agora=agora,
                 dormir=dormir, credencial=credencial, paralelo=paralelo, fatia_s=fatia_s,
-                ha_espera=cofre.ha_espera)
+                ha_espera=cofre.ha_espera, vigia=vigia)
         if estado == coleta.CONTINUAR:
             continuar(credencial.token())
             return estado
+        if vigia.espera_s is not None:
+            # a próxima conferência da vigília: o job já está concluído e a
+            # sessão própria do lote continua (o `finally` não a encerra)
+            continuar(credencial.token(), vigia.espera_s)
         return estado
     except coleta.ErroGravacaoDoJob as exc:
         _log.error("job_recusado_pelo_banco job=%s erro=%s", job_id, exc)
@@ -137,7 +144,8 @@ def executar_coleta(*, job_id: str, token: str, tenant_id: str, auth_user_id: st
             raise Reenfileirar(ESPERAS_TRANSITORIAS[tentativa_transitoria]) from None
         return coleta.CONTINUAR
     finally:
-        if estado in coleta.ESTADOS_FINAIS:
+        if vigia.encerrar_sessao or (estado in coleta.ESTADOS_FINAIS
+                                     and not vigia.manter_sessao):
             try:
                 credencial.encerrar()
             except Exception:  # noqa: BLE001 — a sessão vence sozinha em 12 h
@@ -185,6 +193,20 @@ def zelar(*, cofre: Cofre, auth: AuthPublico, rest,
                 cofre.apagar(job_id)    # job sumiu ou fora do acesso: nada a fazer
             continue
         job = r.dados[0]
+        # Vigília: decide o registro do cofre, não a linha (editável pelo
+        # dono). Na espera, nada a fazer; aviso perdido (worker reiniciado)
+        # volta depois da hora marcada; o prazo vencido também vai (o aviso
+        # encerra a vigília e grava o espelho). Sem registro, a regra antiga.
+        registro = vig.Vigia(cofre, job_id, agora=agora).registro()
+        if registro is not None:
+            if agora() < registro["proxima"] + PARADO_S:
+                continue
+            if not cofre.marcar(job_id, REENFILEIRADO_S):
+                continue
+            reenfileirar(job, credencial.token())
+            devolvidos.append(job_id)
+            _log.warning("zelador_reenfileirou_vigilia job=%s", job_id)
+            continue
         if job.get("estado") in coleta.ESTADOS_FINAIS:
             try:
                 credencial.encerrar()
