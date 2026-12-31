@@ -481,7 +481,7 @@ def executar(*, dsn: str, archive: Path, postgrest: Path, node: Path, bundle: Pa
         auth_login, rest_login = "auth_login_" + uuid.uuid4().hex, "auth_rest_" + uuid.uuid4().hex
         auth_password, rest_password, secret = (secrets.token_urlsafe(48) for _ in range(3))
         stage = "bootstrap_roles"
-        with psycopg.connect(new_dsn, autocommit=True) as connection:
+        with sql_harness.conectar_ensaio(new_dsn) as connection:
             connection.execute(sql_harness.PREAMBULO_ANTES_AUTH)
             for name, password in ((auth_login, auth_password), (rest_login, rest_password)):
                 connection.execute(sql.SQL("create role {} login noinherit password {}").format(sql.Identifier(name), sql.Literal(password)))
@@ -501,7 +501,7 @@ def executar(*, dsn: str, archive: Path, postgrest: Path, node: Path, bundle: Pa
         migrated = subprocess.run([str(binary), "migrate"], env=auth_env, cwd=work, stdout=subprocess.DEVNULL,
                                   stderr=subprocess.DEVNULL, timeout=90, check=False)
         _check(migrated.returncode == 0, stage)
-        with psycopg.connect(new_dsn, autocommit=True) as connection:
+        with sql_harness.conectar_ensaio(new_dsn) as connection:
             connection.execute(sql.SQL("revoke create on schema public from {}").format(sql.Identifier(auth_login)))
             # The v2.197 runtime issues unqualified table queries even though
             # DB_NAMESPACE directs migrations to `auth`. Pin the disposable
@@ -510,7 +510,7 @@ def executar(*, dsn: str, archive: Path, postgrest: Path, node: Path, bundle: Pa
             connection.execute(sql.SQL("alter role {} in database {} set search_path = auth, public")
                                .format(sql.Identifier(auth_login), sql.Identifier(database)))
         stage = "canonical_app_migrations"
-        with psycopg.connect(new_dsn, autocommit=True) as connection:
+        with sql_harness.conectar_ensaio(new_dsn) as connection:
             schema = sql_harness.preparar(connection, auth_real=True)
         evidence["auth_migration_required"] = sql_harness.AUTH_MIGRACAO_EXIGIDA
         evidence["app_migration_count"] = len(schema["migracoes"]) + len(schema["em_ensaio"])
@@ -563,7 +563,7 @@ def executar(*, dsn: str, archive: Path, postgrest: Path, node: Path, bundle: Pa
         if logins:
             cleanup_roles = True
             try:
-                with psycopg.connect(dsn, autocommit=True) as connection:
+                with sql_harness.conectar_ensaio(dsn) as connection:
                     for name in reversed(logins):
                         try:
                             connection.execute(sql.SQL("drop role {}").format(sql.Identifier(name)))

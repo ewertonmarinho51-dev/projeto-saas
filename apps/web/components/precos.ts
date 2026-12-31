@@ -1,4 +1,6 @@
 import type { DesfechoDoLote, ItemDePesquisa } from "@/lib/api";
+import type { ProcessStatus } from "@/design-system";
+import { situacaoDoItem } from "@/components/situacao";
 
 /**
  * Períodos da busca de preços, como o servidor escolhe num portal de
@@ -150,10 +152,31 @@ export function ordenarPorAtencao<T extends Parameters<typeof prioridadeDoItem>[
   });
 }
 
+/**
+ * O item que atende a todos os critérios automáticos (3 a 5 referências, CV
+ * até 25%, sem pendência — `proposta_apta` no domínio) foi CONCLUÍDO PELO
+ * SISTEMA, mas não aprovado: a decisão final é do servidor. A tela diz as
+ * duas coisas no mesmo selo, em verde. Aprovado pelo servidor é `complete`.
+ */
+export const ROTULO_CONCLUIDO_PELO_SISTEMA = "Concluído pelo sistema • Pendente de avaliação";
+
+const concluidoPeloSistema = (item: Pick<ItemDePesquisa, "estado" | "apta">) =>
+  item.estado === "review" && item.apta;
+
+export function rotuloSituacaoDoItem(item: Pick<ItemDePesquisa, "estado" | "apta">): string {
+  return concluidoPeloSistema(item) ? ROTULO_CONCLUIDO_PELO_SISTEMA : rotuloEstadoItem(item.estado);
+}
+
+/** Cor e ícone do selo: verde para o concluído pelo sistema, como o aprovado. */
+export function situacaoDoItemNaTela(item: Pick<ItemDePesquisa, "estado" | "apta">): ProcessStatus {
+  return concluidoPeloSistema(item) ? "concluido" : situacaoDoItem(item.estado);
+}
+
 /** Rótulo curto da pendência do item na lista ("" quando não há). */
 export function rotuloDaPendencia(item: Pick<ItemDePesquisa, "estado" | "pendencia" | "apta">): string {
   if (item.estado === "complete") return "";
-  if (item.apta) return "Proposta apta";
+  // o selo já diz "Pendente de avaliação"
+  if (item.apta) return "";
   return DESFECHOS_DO_LOTE.find(([chave]) => chave === item.pendencia)?.[1] ?? "";
 }
 

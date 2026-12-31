@@ -1,17 +1,16 @@
 "use client";
 
-import { useActionState } from "react";
-
 import { criarPesquisa, type EstadoDaCriacao } from "@/app/app/precos/acoes";
 import { CampoDestinatario } from "@/components/destinatario";
+import { useFormularioSeguro } from "@/components/formulario-seguro";
 import { Alert, Button, Field, Input, Textarea } from "@/design-system";
 import type { OrgaoDoMunicipio } from "@/lib/api";
 
 /** Nova pesquisa: o nome primeiro; os itens vêm depois, pela planilha. */
 export function NovaPesquisa({ chave, orgaos }: { chave: string; orgaos: OrgaoDoMunicipio[] }) {
-  const [estado, acao, enviando] = useActionState<EstadoDaCriacao, FormData>(criarPesquisa, { erro: null });
+  const { estado, enviando, props } = useFormularioSeguro<EstadoDaCriacao>(criarPesquisa, { erro: null });
   return (
-    <form action={acao} className="grid max-w-2xl gap-5">
+    <form {...props} className="grid max-w-2xl gap-5">
       <input type="hidden" name="chave" value={chave} />
       <Field label="Nome da pesquisa" htmlFor="nome" required>
         <Input id="nome" name="nome" required maxLength={200} autoComplete="off" placeholder="Ex.: Material de expediente 2026" />

@@ -128,6 +128,11 @@ test("criar, reabrir, editar e conflito de versão", async ({ browser }) => {
   await pageB.goto(urlDoProcesso);
   await expect(pageB.getByText(objeto)).toHaveCount(0);
   await expect(pageB.getByText(/could not be found|não encontrad/i)).toBeVisible();
+  // Nem para editar, nem pela busca da lista (que roda no banco).
+  await pageB.goto(urlDeEdicao);
+  await expect(pageB.getByText(/could not be found|não encontrad/i)).toBeVisible();
+  await pageB.goto(`/app/processos?q=${encodeURIComponent(objeto)}`);
+  await expect(pageB.getByText(`Nenhum processo com “${objeto}”.`)).toBeVisible();
   await outro.close();
   await contexto.close();
 });

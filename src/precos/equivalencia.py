@@ -31,7 +31,10 @@ import unicodedata
 from dataclasses import dataclass, field
 from decimal import Decimal, InvalidOperation
 
-VERSAO = "2026-11-29.equivalencia.5"
+from . import atributos_tecnicos as tecnicos
+from . import nome_do_produto
+
+VERSAO = "2026-12-28.equivalencia.14"
 
 MESMO_ITEM = "mesmo_item"
 EQUIVALENTE = "equivalente"
@@ -90,7 +93,7 @@ _RESMA = re.compile(r"(?<![\w])RESMAS?(?![\w])")
 # * seção do condutor elétrico: 2,5 mm², 4 mm².
 _CLASSE_AC = re.compile(r"(?<![A-Z0-9])AC[\s-]?(III|II|I|[123])(?![IVX0-9])")
 _ROMANO = {"I": "1", "II": "2", "III": "3"}
-_TAMANHO_BUCHA = re.compile(r"(?<![A-Z0-9])S[\s-]?(\d{1,2})(?!\d)")
+_TAMANHO_BUCHA = re.compile(r"(?<![A-Z0-9])S[\s-]?(\d{1,2})(?!\d|\s*/)")
 # Água: a recarga do garrafão não é o fornecimento com vasilhame novo.
 _RECARGA = re.compile(r"(?<![A-Z])(RECARGA|RETORNAVE(?:L|IS))(?![A-Z])")
 _VASILHAME = re.compile(r"(?<![A-Z])(COM VASILHAME|VASILHAME INCLUSO|INCLUINDO VASILHAME|"
@@ -107,7 +110,7 @@ _PERSONALIZADO = re.compile(
 _CIMENTO_CP = re.compile(r"(?<![A-Z])CP\s*-?\s*(III|II|IV|V|I)\s*-?\s*([EFZ])?"
                          r"\s*-?\s*(25|32|40)?(?![A-Z0-9])")
 # Fita: largura e comprimento ("25 MM X 50 M", "48X50"), com folga de medida.
-_FITA_MEDIDA = re.compile(r"(?<![\d,.])(\d{2})\s*(?:MM)?\s*X\s*(\d{2,3})(?:\s*M(?:TS|ETROS)?)?(?![\dX])")
+_FITA_MEDIDA = re.compile(r"(?<![\d,.])(\d{2})\s*(?:MM)?\s*X\s*(\d{2,3}(?:\s*M(?:TS|ETROS)?)?(?![\dX])|\d\s*M(?:TS|ETROS?)?(?![A-Z\d]))")
 # Cor declarada. Só DIVERGÊNCIA conta: a fonte que não diz a cor não perde
 # a elegibilidade por isso (o catálogo omite a cor em muita descrição).
 _CORES = {"BRANC": "branco", "PRET": "preto", "AZUL": "azul", "VERMELH": "vermelho",
@@ -115,11 +118,11 @@ _CORES = {"BRANC": "branco", "PRET": "preto", "AZUL": "azul", "VERMELH": "vermel
           "LARANJ": "laranja", "ROX": "roxo", "ROSA": "rosa", "INCOLOR": "incolor"}
 _SORTIDAS = re.compile(r"(?<![A-Z])(SORTID|VARIAD|DIVERSAS CORES|CORES DIVERSAS|COLORID)")
 # dimensões que NÃO exigem prova na fonte — só a divergência declarada vale
-_SO_DIVERGENCIA = frozenset({"cor", "isolamento"})
+_SO_DIVERGENCIA = frozenset({"cor", "isolamento"}) | tecnicos.SO_DIVERGENCIA
 # dimensões que valem também AO CONTRÁRIO: a fonte tem, o item não pediu
-_REVERSAS = frozenset({"conjunto"})
+_REVERSAS = frozenset({"conjunto"}) | tecnicos.REVERSAS
 # folga relativa na comparação (medida nominal: fita "24 X 50" é a de 25 mm)
-_FOLGA = {"largura": Decimal("0.05"), "comprimento": Decimal("0.1")}
+_FOLGA = {"largura": Decimal("0.05"), "comprimento": Decimal("0.1"), **tecnicos.FOLGA}
 # Produto definido pelo QUALIFICADOR: "água sanitária" não é "água de coco".
 _PRODUTO_PELO_QUALIFICADOR = {
     "AGUA": frozenset({"SANITARIA", "MINERAL", "COCO", "DESTILADA", "OXIGENADA",
@@ -135,10 +138,19 @@ _PRODUTO_PELO_QUALIFICADOR = {
     # na cesta da bota de PVC e da bota de segurança
     "BOTA": frozenset({"UNNA", "PVC", "SEGURANCA", "BORRACHA", "COURO",
                        "ORTOPEDICA", "IMOBILIZADORA", "CIRURGICA"}),
+    # cotação de 383 itens (27/12/2026): forro de PVC × forro de gesso, massa
+    # acrílica (externa) × massa corrida (interna)
+    "FORRO": frozenset({"PVC", "GESSO", "MINERAL", "ISOPOR", "MADEIRA"}),
+    "MASSA": frozenset({"ACRILICA", "CORRIDA", "PLASTICA", "EPOXI", "MODELAR"}),
 }
 
+# "Forro Mesa … cor: branca" (toalha) na cesta do forro de PVC branco
+_FORRO_DE_MESA = re.compile(r"(?<![A-Z])FORROS?\s+(?:(?:DE|PARA|P/)\s*)?MESAS?(?![A-Z])")
+
+# A vírgula só impede a leitura quando separa casas de um número: em
+# `VEDACAO,1"` (planilha real) ela pontua, e a polegada tem de ser lida.
 _POLEGADA = re.compile(
-    r"(?<![\d/.,])(?:(\d{1,2})(?:[.,\s-]+(\d{1,2})/(\d{1,2}))?|(\d{1,2})/(\d{1,2}))"
+    r"(?<![\d/])(?<!\d[.,])(?:(\d{1,2})(?:[.,\s-]+(\d{1,2})/(\d{1,2}))?|(\d{1,2})/(\d{1,2}))"
     r"\s*(?:\"|”|“|''|POLEGADAS?(?![A-Z])|POL(?![A-Z]))")
 
 
@@ -157,6 +169,22 @@ _PAR_DE_DIAMETROS = re.compile(
 _DIAMETRO_UNICO = re.compile(
     r"(?:DIAMETRO(?:\s+NOMINAL)?\s*:?\s*|(?<![A-Z])DN\s*:?\s*)(\d{2,3}(?:[.,]\d)?)(?!\s*X)"
     r"|(?<![\d,.X])(?<!X )(\d{2,3})\s*MM(?![\d2X])(?!\s*X)")
+# "20MM X 1/2", "20 MM S 1/2" (planilha real) e "25 X 1.1/2": o lado roscado da
+# conexão é em polegada mesmo sem as aspas. Só depois do diâmetro em mm; em 7
+# de 8 joelhos do item 233 (27/12/2026) a bitola contava como não informada.
+_ROSCA_SEM_ASPAS = re.compile(
+    r"(?<!\d)\d{2,3}\s*(?:MM)?\s*[XS]\s*(?:(\d)\s*[.\s-]\s*)?([1-7])\s*/\s*([248])(?![\d/])")
+# "tensão nominal: 250" no campo do catálogo do interruptor e da tomada
+_TENSAO_EM_CAMPO = re.compile(r"TENSAO NOMINAL\s*:?\s*(110|127|220|250)(?!\d|[.,/]\d|\s*(?:V|/|A\s))")
+# "20,0 MM OU 25,0 MM": a barra de 25 custa perto de 60% a mais que a de 20, e a
+# média das duas não é o preço de nenhuma. Quem escolhe a bitola é o órgão.
+_BITOLAS_ALTERNATIVAS = re.compile(
+    r"(?<![\d,.])\d{1,2}(?:[.,]\d)?\s*(?:MM)?\s+OU\s+\d{1,2}(?:[.,]\d)?\s*MM(?![\d2])")
+# "Comprimento Bolsa: 32 MM" é o encaixe, não o tubo: um tubo de 25 mm com bolsa
+# de 32 mm entrou na cesta do tubo de 32 mm (produção, 27/12/2026).
+_MEDIDA_DO_ENCAIXE = re.compile(
+    r"(?:(?:COMPRIMENTO|PROFUNDIDADE)\s+(?:D[AE]\s+)?BOLSA|ESPESSURA\s+(?:D[AE]\s+)?PAREDES?)"
+    r"\s*:?\s*\d+(?:[.,]\d+)?\s*(?:MM)?")
 _REDUCAO = re.compile(r"(?<![A-Z])REDUC")
 _CURTA_LONGA = re.compile(r"(?<![A-Z])(CURTA|LONGA)(?![A-Z])")
 
@@ -183,6 +211,10 @@ _CONDUTORES = re.compile(
     r"|QUANTIDADE\s+(?:DE\s+)?CONDUTORES\s*:?\s*(\d)"
     r"|(?<![\d,.])(\d)\s*X\s*\d{1,3}(?:[.,]\d+)?\s*MM2")
 _UNIPOLAR = re.compile(r"(?<![A-Z])(UNIPOLAR|1 CONDUTOR|SINGELO)(?![A-Z])")
+# cabo de ligação aérea: "MULTIPLEX QUADRIPLEX 3 FASES X 1 NEUTRO 16 MM²" não é
+# o cabo de um condutor de 16 mm² (28/12/2026)
+_MULTIPLEX = (("QUADR", "4"), ("TRIPLEX", "3"), ("DUPLEX", "2"))
+_UM_CONDUTOR = frozenset({"1 condutor(es)"})
 _CABO_NU = re.compile(r"(?<![A-Z])(NU|NUS)(?![A-Z])")
 _ISOLADO = re.compile(r"(?<![A-Z])(ISOLAC|ISOLAD|ANTICHAMA|ANTI-CHAMA|BWF|PVC)")
 _LARGURA_CADEADO = re.compile(
@@ -299,6 +331,10 @@ def conflito_de_objeto(descricao_item, descricao_fonte, *, unidade_item="",
     da_fonte = natureza_do_objeto(descricao_fonte, unidade_fonte)
     if do_item != da_fonte:
         return f"objeto diferente: {da_fonte} na fonte, {do_item} no item"
+    if (_norm(descricao_item).lstrip().startswith("FORRO")
+            and _FORRO_DE_MESA.search(_norm(descricao_fonte))
+            and not _FORRO_DE_MESA.search(_norm(descricao_item))):
+        return "produto diferente: forro de mesa na fonte, não no item"
     nome_item, qual_item = _nome_e_qualificador(descricao_item)
     nome_fonte, qual_fonte = _nome_e_qualificador(descricao_fonte)
     exclusivos = _PRODUTO_PELO_QUALIFICADOR.get(nome_item or "")
@@ -394,9 +430,16 @@ def atributos(*textos) -> dict[str, frozenset]:
             if re.search(r"CIMENTO\s+(?:PORTLAND\s+)?BRANCO", limpo):
                 saida.setdefault("cimento_tipo", set()).add("branco")
         if "FITA" in limpo:
-            for largura, comprimento in _FITA_MEDIDA.findall(limpo):
+            pares = _FITA_MEDIDA.findall(limpo)
+            for largura, comprimento in pares:
                 saida.setdefault("largura", set()).add(Decimal(largura))
-                saida.setdefault("comprimento", set()).add(Decimal(comprimento))
+                saida.setdefault("comprimento", set()).add(
+                    Decimal(re.match(r"\d+", comprimento).group(0)))
+            if not pares:
+                for lado, valor in zip(("largura", "comprimento"),
+                                       tecnicos.medidas_da_fita(limpo)):
+                    if valor is not None:
+                        saida.setdefault(lado, set()).add(valor)
         if not _SORTIDAS.search(limpo):
             for palavra in re.findall(r"[A-Z]+", limpo):
                 for raiz, cor in _CORES.items():
@@ -406,7 +449,14 @@ def atributos(*textos) -> dict[str, frozenset]:
             valor = _fracao(inteiro, num, den, num_so, den_so)
             if valor is not None:
                 saida.setdefault("polegadas", set()).add(valor)
+        if "INTERRUPTOR" in limpo or "TOMADA" in limpo:
+            for volts in _TENSAO_EM_CAMPO.findall(limpo):
+                saida.setdefault("tensao", set()).add(Decimal(volts))
         if _CONEXAO.search(limpo) and "FITA" not in limpo:
+            for inteiro, num, den in _ROSCA_SEM_ASPAS.findall(limpo):
+                valor = _fracao(inteiro, num, den, "", "")
+                if valor is not None:
+                    saida.setdefault("polegadas", set()).add(valor)
             pares = _PAR_DE_DIAMETROS.findall(limpo)
             for a, b in pares:
                 x, y = _numero(a), _numero(b)
@@ -415,7 +465,8 @@ def atributos(*textos) -> dict[str, frozenset]:
                     saida.setdefault("diametro", set()).add(
                         f"{_texto(maior)} × {_texto(menor)} mm")
             if not pares:
-                for rotulado, solto in _DIAMETRO_UNICO.findall(limpo):
+                for rotulado, solto in _DIAMETRO_UNICO.findall(
+                        _MEDIDA_DO_ENCAIXE.sub(" ; ", limpo)):
                     numero = _numero(rotulado or solto)
                     if numero and numero > 0:
                         saida.setdefault("diametro", set()).add(f"{_texto(numero)} mm")
@@ -448,6 +499,11 @@ def atributos(*textos) -> dict[str, frozenset]:
                     condutores.add(n)
             if _UNIPOLAR.search(limpo):
                 condutores.add("1")
+            # o nome do cabo prevalece: "1 neutro", "1 x 16 mm²" são a composição
+            condutores = ({n for nome, n in _MULTIPLEX
+                           if re.search(rf"(?<![A-Z]){nome}(?:[IU]PLEX)?(?![A-Z])", limpo)}
+                          or (condutores - {"1"} or {"2 ou mais"}
+                              if "MULTIPLEX" in limpo else condutores))
             for n in condutores:
                 saida.setdefault("condutores", set()).add(f"{n} condutor(es)")
             if _CABO_NU.search(limpo):
@@ -478,6 +534,12 @@ def atributos(*textos) -> dict[str, frozenset]:
                         else "rápida" if ("RAPIDA" in pega or "ACELERADOR" in pega)
                         else "normal")
                 saida.setdefault("pega", set()).add(tipo)
+        lidos = tecnicos.ler(limpo)
+        # `25 MM X 3/4"`: o lado soldável, que o par em mm não lê
+        for valor in lidos.pop("diametro_rosca", ()):
+            saida.setdefault("diametro", set()).add(f"{_texto(valor)} mm")
+        for dimensao, valores in lidos.items():
+            saida.setdefault(dimensao, set()).update(valores)
     return {k: frozenset(v) for k, v in saida.items()}
 
 
@@ -500,7 +562,7 @@ def _fracao(inteiro: str, num: str, den: str, num_so: str, den_so: str) -> Decim
     try:
         if num_so:
             return (Decimal(num_so) / Decimal(den_so)).normalize()
-        base = Decimal(inteiro)
+        base = Decimal(inteiro or 0)
         if num:
             base += Decimal(num) / Decimal(den)
         return base.normalize() if base > 0 else None
@@ -520,7 +582,7 @@ _NOME = {"gramatura": "gramatura", "massa": "massa", "volume": "volume",
          "tipo_reducao": "redução", "categoria_aco": "categoria do aço",
          "bitola_aco": "bitola do aço", "superficie": "superfície",
          "condutores": "condutores", "isolamento": "isolamento", "pega": "pega",
-         "base_lampada": "base"}
+         "base_lampada": "base", **tecnicos.NOME}
 
 
 def _texto(valor: Decimal) -> str:
@@ -528,6 +590,9 @@ def _texto(valor: Decimal) -> str:
 
 
 def _um(dimensao: str, valor) -> str:
+    if dimensao == "corrente":
+        de, ate = valor
+        return f"{_texto(de)} A" if de == ate else f"{_texto(de)}–{_texto(ate)} A"
     if not isinstance(valor, Decimal):
         return str(valor)
     if dimensao == "volume" and valor >= 1000:
@@ -538,7 +603,8 @@ def _um(dimensao: str, valor) -> str:
                "concentracao": " mg/ml", "potencia": " W", "tensao": " V",
                "percentual": "%", "folhas": " folhas", "doses": " un",
                "polegadas": "\"", "secao": " mm²", "largura": " mm",
-               "comprimento": " m"
+               "comprimento": " m", "corrente_surto": " kA",
+               "potencia_motor": " HP/CV", "micragem": " micra"
                }.get(dimensao, "")
     return f"{_texto(valor)}{unidade}"
 
@@ -619,6 +685,8 @@ def classificar(descricao_item: str, descricao_fonte: str, *,
         descricao_item, descricao_fonte, unidade_item=unidade_item,
         unidade_fonte=unidade_fonte, mesmo_codigo=mesmo_codigo,
         semelhanca=semelhanca, convertida=convertida)
+    base = _exigir_o_produto(base, descricao_item, descricao_fonte,
+                             mesmo_codigo=mesmo_codigo, semelhanca=semelhanca)
     avaliacao = req.avaliar(descricao_item, descricao_fonte)
     if avaliacao.decisao == req.VETO:
         divergem = tuple(avaliacao.motivos[:1] if base is None
@@ -634,6 +702,24 @@ def classificar(descricao_item: str, descricao_fonte: str, *,
             avaliacao.motivos)
         return Equivalencia(SIMILAR, conferidos, faltam)
     return base
+
+
+def _exigir_o_produto(base: Equivalencia | None, descricao_item: str,
+                      descricao_fonte: str, *, mesmo_codigo: bool,
+                      semelhanca: Decimal) -> Equivalencia | None:
+    """Atributo igual só prova equivalência do MESMO produto: a fonte que não
+    oferece o que o item nomeia fica para revisão (`nome_do_produto`)."""
+    if mesmo_codigo or (base is not None and base.classe == INCOMPATIVEL):
+        return base
+    if base is None and semelhanca < Decimal("0.3"):
+        return None                    # o matching por descrição já recusa
+    if nome_do_produto.oferecido(descricao_item, descricao_fonte):
+        return base
+    procurado = nome_do_produto.nome(descricao_item).lower()
+    falta = f"que o produto é {procurado} (a fonte não o nomeia ou só o cita como uso)"
+    if base is None:
+        return Equivalencia(SIMILAR, (), (falta,))
+    return Equivalencia(SIMILAR, base.conferidos, (*base.faltam, falta))
 
 
 def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
@@ -682,9 +768,18 @@ def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
             continue
         if dimensao in _SO_DIVERGENCIA:
             if achados is None:
+                if valores & tecnicos.EXIGEM_PROVA:
+                    faltam.append(f"{nome} {_exibir(dimensao, valores)}")
                 continue                       # a fonte não diz: não pesa
             if valores & achados:
                 conferidos.append(f"{nome} {_exibir(dimensao, valores & achados)}")
+            else:
+                divergem.append(f"{nome} {_exibir(dimensao, achados)} na fonte, "
+                                f"{_exibir(dimensao, valores)} no item")
+            continue
+        if dimensao == "corrente" and achados is not None:
+            if tecnicos.corrente_atende(valores, achados):
+                conferidos.append(f"{nome} {_exibir(dimensao, valores)}")
             else:
                 divergem.append(f"{nome} {_exibir(dimensao, achados)} na fonte, "
                                 f"{_exibir(dimensao, valores)} no item")
@@ -696,10 +791,18 @@ def _classificar_atributos(descricao_item: str, descricao_fonte: str, *,
                 divergem.append(f"{nome} {_exibir(dimensao, achados)} na fonte, "
                                 f"{_exibir(dimensao, valores)} no item")
             continue
-        if achados is None:
+        if achados is None and dimensao == "condutores" and valores == _UM_CONDUTOR \
+                and tecnicos.um_condutor_implicito(_norm(descricao_fonte)):
+            conferidos.append("um condutor (cabo de 750 V sem indicação de outros)")
+        elif achados is None:
             faltam.append(f"{nome} {_exibir(dimensao, valores)}")
         elif valores <= achados:
             conferidos.append(f"{nome} {_exibir(dimensao, valores)}")
+        elif dimensao == "bitola_aco" and len(achados) == 1 and achados <= valores \
+                and _BITOLAS_ALTERNATIVAS.search(_norm(descricao_item)):
+            faltam.append(f"qual {nome} comprar: o item aceita "
+                          f"{' ou '.join(_exibir(dimensao, valores).split('/'))}, de "
+                          f"preços diferentes, e esta é de {_exibir(dimensao, achados)}")
         elif valores & achados:
             # parte confere, parte não (dimensões com mais de um valor)
             faltam.append(f"{nome} {_exibir(dimensao, valores - achados)}")

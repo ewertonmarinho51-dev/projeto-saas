@@ -50,6 +50,9 @@ class Coleta:
     # fontes cortadas pelo tempo do lote: voltam na rodada de recuperação
     adiadas: set[str] = field(default_factory=set)
     codigo_confirmado: bool = False
+    # chaves que vieram do que o item já tinha gravado (`gravadas`), e não
+    # desta busca: contam na cesta, não na decisão de ampliar a busca
+    reaproveitadas: frozenset[str] = frozenset()
     _ocorrencias_da_fusao: list[str] = field(default_factory=list, repr=False)
 
     @property
@@ -59,6 +62,15 @@ class Coleta:
     def elegiveis(self, piso: Decimal) -> int:
         """Quantas a cesta automática aceitaria (ver `pre_selecao`)."""
         return len(self.pre_selecao(piso))
+
+    def elegiveis_da_busca(self, piso: Decimal) -> int:
+        """Só o que ESTA busca achou, sem as referências já gravadas."""
+        return len(self.pre_selecao(piso) - self.reaproveitadas)
+
+    def valores_elegiveis(self, piso: Decimal) -> list[Decimal]:
+        chaves = self.pre_selecao(piso)
+        return sorted(ref.valor_unitario_normalizado for ref, _ in self.referencias
+                      if ref.chave_dedupe in chaves)
 
     def pre_selecao(self, piso: Decimal) -> set[str]:
         """
@@ -249,7 +261,7 @@ def _ranquear(coletadas: list[Referencia], item: dict, filtros: dict,
 def coletar(item: dict, fontes: list[FontePesquisaPreco], *,
             filtros: dict | None = None,
             termos: tuple[str, ...] = (),
-            politica=None) -> Coleta:
+            politica=None, gravadas=None) -> Coleta:
     """
     Coleta, depura e ranqueia as referências de um item.
 
@@ -265,6 +277,10 @@ def coletar(item: dict, fontes: list[FontePesquisaPreco], *,
     `politica` (`estatistica.PoliticaAmostraAutomatica`, só na cotação
     automática) reduz QUANTO se pede a cada fonte (`limite_por_fonte`,
     `limite_por_grupo`) — nunca QUAIS fontes são consultadas.
+
+    `gravadas`: `(consulta, fontes, ocorrencias) -> referências` que o item já
+    tinha, relidas da fonte (`gravadas.reler`). Entram depois das desta busca
+    e são ranqueadas junto; a mesma referência conta uma vez.
     """
     from .execucao import consulta_do_item
 
@@ -320,6 +336,13 @@ def coletar(item: dict, fontes: list[FontePesquisaPreco], *,
 
     # Procedência ANTES de tudo; depois o mesmo registro visto em dois
     # caminhos (ou duas fontes) vira um só (§55, "não somar espelhados").
+    if gravadas is not None:
+        vistas = {ref.chave_dedupe for ref in coletadas}
+        extras = [ref for ref in gravadas(consulta, set(coleta.desfechos),
+                                          coleta.ocorrencias)
+                  if ref.chave_dedupe not in vistas]
+        coleta.reaproveitadas = frozenset(ref.chave_dedupe for ref in extras)
+        coletadas.extend(extras)
     coleta.referencias = _ranquear(coletadas, item, filtros, coleta,
                                    pdms_inferidos)
     coleta.ocorrencias.extend(coleta._ocorrencias_da_fusao)

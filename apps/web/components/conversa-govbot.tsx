@@ -24,6 +24,7 @@ import {
   type ContextItem,
   type PromptSuggestion,
 } from "@/design-system";
+import { blocosDeTexto } from "@/components/blocos-de-texto";
 import type { CitacaoDoGovBot, PropostaDoGovBot, RespostaDoGovBot, TrechoDoDocumento } from "@/lib/api";
 
 type EstadoDaProposta = "pendente" | "editando" | "descartada";
@@ -72,7 +73,19 @@ function alvoDaProposta(p: PropostaDoGovBot): string {
 }
 
 function Paragrafos({ texto }: { texto: string }) {
-  return texto.split(/\n{2,}/).map((p, j) => <p key={j}>{p}</p>);
+  return blocosDeTexto(texto).map((b, j) =>
+    b.tipo === "p" ? (
+      <p key={j}>{b.texto}</p>
+    ) : (
+      <ul key={j} className="list-disc">
+        {b.itens.map((item, k) => (
+          <li key={k} className={item.nivel ? "ml-5" : undefined}>
+            {item.texto}
+          </li>
+        ))}
+      </ul>
+    ),
+  );
 }
 
 /** Uma proposta: revisão humana local. Editar e descartar não saem deste navegador. */

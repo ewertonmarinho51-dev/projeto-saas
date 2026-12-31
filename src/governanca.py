@@ -402,6 +402,22 @@ FLAG_SONDA_PAGINADA = "precos_sonda_paginada"
 FLAG_SONDA_DESCONHECIDO_REABRE = "precos_sonda_desconhecido_reabre"
 FLAG_MOTOR_SOMBRA = "precos_motor_sombra"
 
+# Vigília do lote (29/12/2026, `apps/api/govconect_api/vigilia.py`): o
+# lote automático que termina com item pendente volta sozinho a ele por
+# algumas horas, quando o índice do PNCP ganha preço pertinente. Nasce
+# DESLIGADA; flag ilegível = desligada; desligar encerra a vigília no
+# próximo aviso (o rollback).
+FLAG_VIGILIA_LOTE = "precos_vigilia_lote"
+
+# Alerta da camada de inteligência (`src/precos/inteligencia`, PR #280),
+# 31/12/2026: depois da cesta final, `relevancia.veto` olha cada referência
+# NA cesta e grava na trilha (`busca_concluida.inteligencia`) o que a fonte
+# CONTRADIZ no item. Modo de OBSERVAÇÃO: não muda status, cesta, preço,
+# relatório nem Jev — é sinal para medir e para a revisão do servidor, nunca
+# filtro (na medida limpa, 1 em 10 referências boas ainda recebe alerta).
+# Nasce DESLIGADA; flag ilegível = desligada.
+FLAG_INTELIGENCIA_ALERTA = "precos_inteligencia_alerta"
+
 # Cesta coerente (22/12/2026): a cesta automática reprovada no CV é refeita
 # com a primeira combinação coerente NA MESMA ORDEM TÉCNICA — o preço só
 # veta, não escolhe (`estatistica.recompor_coerente`). Nasce DESLIGADA;
@@ -421,6 +437,13 @@ FLAG_BUSCA_POR_MEDIDA = "precos_busca_por_medida"
 # fonte, e pacotes de conteúdo diferente não se misturam. Nasce DESLIGADA;
 # desligar é o rollback (volta a barreira por atributo de antes).
 FLAG_ATRIBUTO_PROVADO = "precos_atributo_provado"
+
+# Grupo do catálogo pelo nome comum (24/12/2026, `precos.nomes_do_catalogo`):
+# "PAPEL SULFITE", "PASTA SUSPENSA" e "MARCADOR DE QUADRO BRANCO" caíam em
+# grupo alheio do Compras.gov. Só muda ONDE se procura; as barreiras são as
+# mesmas. Só vale com `precos_atributo_provado` também ligada. Nasce
+# DESLIGADA; flag ilegível = desligada.
+FLAG_GRUPO_POR_NOME = "precos_grupo_por_nome"
 
 # PNCP nacional sob demanda (11/11/2026, `precos.pncp_nacional`): a busca
 # textual do portal acha os pregões homologados do Brasil inteiro com a

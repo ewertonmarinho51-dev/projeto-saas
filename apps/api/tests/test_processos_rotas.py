@@ -8,6 +8,8 @@ banco FAZ com isso (RLS, isolamento A×B, trava otimista de verdade) é
 `tests_rls/`, contra Postgres, GoTrue e PostgREST reais.
 """
 
+import uuid
+
 import pytest
 from fastapi.testclient import TestClient
 
@@ -305,3 +307,62 @@ def test_busca_vazia_nao_filtra(api, emissor, banco, q):
 def test_busca_maior_que_100_e_422(api, emissor):
     assert api().get("/api/v1/processos", params={"q": "a" * 101},
                      headers=_auth(emissor)).status_code == 422
+
+
+# -- filtros, ordem e painel ------------------------------------------------
+def _parametros(banco):
+    return [c for c in banco.chamadas if c.url.path.endswith("/processos")][-1].url.params
+
+
+@pytest.mark.parametrize("consulta,campo,valor", [
+    ("situacao=em_revisao", "processo_situacao", "eq.em_revisao"),
+    ("situacao=andamento", "processo_situacao", "neq.concluido"),
+    ("etapa=etp", "processo_etapa", "eq.etp"), (f"unidade={SECRETARIA_A}", "secretaria_id", f"eq.{SECRETARIA_A}"),
+    ("meus=true", "auth_user_id", f"eq.{USUARIO_A}"),
+    ("atualizado_desde=2026-12-01", "atualizado_em", "gte.2026-12-01T00:00:00-03:00")])
+def test_filtro_vai_ao_banco_e_nao_tira_o_municipio(api, emissor, banco, consulta, campo, valor):
+    assert api().get(f"/api/v1/processos?{consulta}", headers=_auth(emissor)).status_code == 200
+    params = _parametros(banco)
+    assert params[campo] == valor and params["tenant_id"] == f"eq.{TENANT_A}"
+
+
+@pytest.mark.parametrize("consulta", ["situacao=arquivado", "etapa=xyz", "unidade=1", "ordenar=objeto",
+                                      "direcao=lado", "atualizado_desde=ontem"])
+def test_filtro_fora_do_vocabulario_e_422(api, emissor, banco, consulta):
+    assert api().get(f"/api/v1/processos?{consulta}", headers=_auth(emissor)).status_code == 422
+    assert not [c for c in banco.chamadas if c.url.path.endswith("/processos")]
+
+
+def test_ordem_por_nome_pagina_pelo_titulo_e_cita_aspas(api, emissor, banco):
+    titulo = 'Compra "A", (B) \\ C'
+    banco.responder("GET", "processos", 200, [_linha(processo_titulo=titulo), _linha(processo_titulo="Z")])
+    cliente = api()
+    url = "/api/v1/processos?ordenar=nome&direcao=asc&limit=1"
+    cursor = cliente.get(url, headers=_auth(emissor)).json()["proximo_cursor"]
+    assert _parametros(banco)["order"] == "processo_titulo.asc,id.asc"
+    cliente.get(f"{url}&cursor={cursor}", headers=_auth(emissor))
+    citado = '"Compra \\"A\\", (B) \\\\ C"'
+    assert _parametros(banco)["or"] == (f"(processo_titulo.gt.{citado},and(processo_titulo.eq.{citado},id.gt.{ID}))")
+
+
+def test_linha_diz_a_unidade_e_so_se_e_minha(api, emissor, banco):
+    banco.responder("GET", "processos", 200, [_linha(), _linha(auth_user_id=str(uuid.uuid4()), secretaria_id=None)])
+    banco.responder("GET", "secretarias", 200, [{"id": SECRETARIA_A, "nome": "Saúde"}])
+    r = api().get("/api/v1/processos", headers=_auth(emissor))
+    um, dois = r.json()["itens"]
+    assert (um["unidade"], um["meu"]) == ("Saúde", True) and (dois["unidade"], dois["meu"]) == ("", False)
+    assert "auth_user_id" not in r.text
+
+
+def test_painel_soma_o_que_o_banco_contou(api, emissor, banco):
+    banco.responder("POST", "processos_painel", 200, {
+        "total": 9, "situacoes": {"em_revisao": 4, "concluido": 2, "em_elaboracao": 3}, "etapas": {}})
+    banco.responder("GET", "secretarias", 200, [{"id": SECRETARIA_A, "nome": "Saúde"}])
+    r = api().get("/api/v1/processos/painel", headers=_auth(emissor))
+    assert r.json() == {"total": 9, "andamento": 7, "em_elaboracao": 3, "em_revisao": 4, "aguardando_precos": 0,
+                        "concluido": 2, "unidades": [{"id": SECRETARIA_A, "nome": "Saúde"}]}
+
+
+def test_painel_que_falha_nao_vira_zero(api, emissor, banco):
+    banco.responder("POST", "processos_painel", 404, {"code": "PGRST202"})
+    assert api().get("/api/v1/processos/painel", headers=_auth(emissor)).status_code == 503

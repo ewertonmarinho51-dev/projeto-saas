@@ -1,13 +1,12 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 
-import { dataCurta, naCesta, rotuloEstadoItem, rotuloMetodo } from "@/components/precos";
+import { dataCurta, naCesta, rotuloMetodo, rotuloSituacaoDoItem, situacaoDoItemNaTela } from "@/components/precos";
 import { AbasDoItem } from "@/components/abas-do-item";
 import { AnaliseDoItem, GraficoDaSerie } from "@/components/analise-item";
 import { AtoNoItem } from "@/components/ato-item";
 import { CestaDoItem, ConcluirEAvancar, ContagemNaCesta, PrecoConfirmado } from "@/components/cesta-do-item";
 import { BuscaDoItem, DesfazerRetirada, EdicaoDoItem, ProgressoDaBusca } from "@/components/gestao-cotacao";
-import { situacaoDoItem } from "@/components/situacao";
 import { TriagemDoItem } from "@/components/triagem-item";
 import { FiltrosDaTriagem } from "@/components/filtros-da-triagem";
 import { MapaDasReferencias, ModoDaTriagem, PaginacaoDaTriagem } from "@/components/navegacao-da-triagem";
@@ -129,7 +128,7 @@ export default async function Referencias({
             <Button variant="link" size="sm" icon="arrow-left" href={`/app/precos/${id}`}>
               Voltar à pesquisa
             </Button>
-            <StatusBadge status={situacaoDoItem(item.estado)} label={rotuloEstadoItem(item.estado)} size="sm" />
+            <StatusBadge status={situacaoDoItemNaTela(item)} label={rotuloSituacaoDoItem(item)} size="sm" />
           </span>
         }
         title={item.descricao}

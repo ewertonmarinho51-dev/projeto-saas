@@ -213,6 +213,32 @@ class ArmazemSupabase:
                   .execute()).data or []
         return [str(l.get("descricao") or "") for l in linhas]
 
+    def itens_sem_preco(self, dias: int, limite: int = 2000) -> list[tuple[str, str]]:
+        """(descrição, mexido em) dos itens sem preço de cotação viva, o mais
+        recente primeiro — como em `descricoes_sem_preco`, só o texto."""
+        desde = (datetime.now(timezone.utc) - timedelta(days=dias)).isoformat(
+            timespec="seconds")
+        linhas = (self._c.table("pesquisa_preco_itens")
+                  .select("descricao,atualizado_em,pesquisas_preco!inner(estado)")
+                  .neq("pesquisas_preco.estado", "archived")
+                  .gte("atualizado_em", desde).is_("removido_em", "null")
+                  .is_("preco_estimado", "null")
+                  .order("atualizado_em", desc=True).limit(limite)
+                  .execute()).data or []
+        return [(str(l.get("descricao") or ""), str(l.get("atualizado_em") or ""))
+                for l in linhas]
+
+    def termos_vencidos(self, nucleos: list[str]) -> list[dict]:
+        """Dos termos dados, os que estão na vez de buscar."""
+        limite_vez = (datetime.now(timezone.utc) + timedelta(minutes=1)
+                      ).isoformat(timespec="seconds")
+        saida: list[dict] = []
+        for i in range(0, len(nucleos), 50):
+            saida += (self._c.table("precos_pncp_termos").select("nucleo,falhas")
+                      .in_("nucleo", nucleos[i:i + 50]).lte("proxima_busca", limite_vez)
+                      .execute()).data or []
+        return saida
+
     def buscar(self, termos, *, uf=None, desde=None, ate=None, limite=50):
         return self._c.rpc("precos_pncp_buscar", {
             "p_termos": termos, "p_uf": uf,

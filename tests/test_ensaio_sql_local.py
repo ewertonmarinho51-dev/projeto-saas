@@ -637,7 +637,11 @@ def test_nenhuma_funcao_da_aplicacao_e_executavel_por_anon(banco):
             "where n.nspname = 'public' and d.objid is null "
             "and has_function_privilege('anon', p.oid, 'execute')")
         abertas = [linha[0] for linha in c.fetchall()]
-    assert not abertas, f"executáveis por anon: {abertas}"
+    # Exceção NOMINAL, e só ela: a página do fornecedor (0068) não tem conta.
+    # As duas exigem o segredo do convite e estão provadas em
+    # tests/test_migracao_0068.py. Lista exata: uma terceira reprova aqui.
+    assert sorted(abertas) == ["cotacao_externa_abrir", "cotacao_externa_responder"], (
+        f"executáveis por anon: {abertas}")
 
 
 @requer_pg

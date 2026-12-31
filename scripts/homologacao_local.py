@@ -52,14 +52,16 @@ if str(RAIZ) not in sys.path:
 
 from ensaio_local import (  # noqa: E402
     PREAMBULO,
+    ClusterEsperado,
     EnsaioLocal,
+    conectar_ensaio,
     exigir_dsn_local,
+    exigir_nome_descartavel,
     migracoes_do_schema,
     sequencia_em_ensaio,
 )
 from ensaio_seguranca import SQL_DOS_OBJETOS_DE_ENSAIO  # noqa: E402
 
-DSN_ADMIN_PADRAO = "postgresql://postgres@/postgres?host=/tmp/pgens"
 BANCO_PADRAO = "homologacao"
 
 # `authenticator` precisa ENTRAR: é o papel com que o PostgREST abre a
@@ -109,26 +111,33 @@ FLAGS_ESPELHADAS_DE_PRODUCAO = (
 )
 
 
+def _exigir_nome(banco: str) -> None:
+    """O banco fixo da homologação ou um nome sorteado — nunca outro."""
+    if banco != BANCO_PADRAO:
+        exigir_nome_descartavel(banco)
+
+
 def _dsn_do_banco(dsn_admin: str, banco: str) -> str:
-    base, _, resto = dsn_admin.partition("?")
-    base = base.rsplit("/", 1)[0] + "/" + banco
-    return f"{base}?{resto}" if resto else base
-
-
-def _existe(dsn_admin: str, banco: str) -> bool:
     import psycopg
 
-    with psycopg.connect(dsn_admin, autocommit=True) as conexao:
+    # Pelo parser do libpq: cortar o texto em "/" só acertava a forma URI e,
+    # com chave=valor, devolvia um DSN de outro banco ou nenhum.
+    return psycopg.conninfo.make_conninfo(dsn_admin, dbname=banco)
+
+
+def _existe(dsn_admin: str, banco: str,
+            esperado: ClusterEsperado | None = None) -> bool:
+    with conectar_ensaio(dsn_admin, esperado=esperado) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute("select 1 from pg_database where datname = %s",
                            (banco,))
             return cursor.fetchone() is not None
 
 
-def _derrubar(dsn_admin: str, banco: str) -> None:
-    import psycopg
-
-    with psycopg.connect(dsn_admin, autocommit=True) as conexao:
+def _derrubar(dsn_admin: str, banco: str,
+              esperado: ClusterEsperado | None = None) -> None:
+    _exigir_nome(banco)
+    with conectar_ensaio(dsn_admin, esperado=esperado) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
                 "select pg_terminate_backend(pid) from pg_stat_activity "
@@ -136,16 +145,17 @@ def _derrubar(dsn_admin: str, banco: str) -> None:
             cursor.execute(f'drop database if exists "{banco}"')
 
 
-def _criar(dsn_admin: str, banco: str) -> None:
-    import psycopg
-
-    with psycopg.connect(dsn_admin, autocommit=True) as conexao:
+def _criar(dsn_admin: str, banco: str,
+           esperado: ClusterEsperado | None = None) -> None:
+    _exigir_nome(banco)
+    with conectar_ensaio(dsn_admin, esperado=esperado) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(f'create database "{banco}"')
 
 
-def montar(dsn_admin: str = DSN_ADMIN_PADRAO, banco: str = BANCO_PADRAO,
-           recriar: bool = False) -> dict:
+def montar(dsn_admin: str, banco: str = BANCO_PADRAO,
+           recriar: bool = False,
+           esperado: ClusterEsperado | None = None) -> dict:
     """
     Deixa o banco de homologação pronto. Devolve o relatório.
 
@@ -154,26 +164,25 @@ def montar(dsn_admin: str = DSN_ADMIN_PADRAO, banco: str = BANCO_PADRAO,
     quebraria em `already exists` e, pior, apagaria o estado que a
     bateria de navegação está usando.
     """
-    import psycopg
-
-    exigir_dsn_local(dsn_admin)
+    exigir_dsn_local(dsn_admin, esperado)
+    _exigir_nome(banco)
     relatorio: dict = {"banco": banco, "recriado": False, "reaproveitado": False}
 
-    if recriar and _existe(dsn_admin, banco):
-        _derrubar(dsn_admin, banco)
+    if recriar and _existe(dsn_admin, banco, esperado):
+        _derrubar(dsn_admin, banco, esperado)
 
-    if _existe(dsn_admin, banco):
+    if _existe(dsn_admin, banco, esperado):
         relatorio["reaproveitado"] = True
         relatorio["dsn"] = _dsn_do_banco(dsn_admin, banco)
         return relatorio
 
-    _criar(dsn_admin, banco)
+    _criar(dsn_admin, banco, esperado)
     relatorio["recriado"] = True
     dsn = _dsn_do_banco(dsn_admin, banco)
     relatorio["dsn"] = dsn
 
     aplicadas: list[str] = []
-    with psycopg.connect(dsn) as conexao:
+    with conectar_ensaio(dsn, autocommit=False, esperado=esperado) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(PREAMBULO)
             cursor.execute(LOGIN_DO_AUTHENTICATOR.format(banco=banco))
@@ -212,9 +221,7 @@ def montar(dsn_admin: str = DSN_ADMIN_PADRAO, banco: str = BANCO_PADRAO,
 
 def conferir(dsn: str) -> dict:
     """Fotografia do banco pronto — o que o laudo cita como evidência."""
-    import psycopg
-
-    with psycopg.connect(dsn) as conexao:
+    with conectar_ensaio(dsn) as conexao:
         with conexao.cursor() as cursor:
             cursor.execute(
                 "select count(*), count(*) filter (where rowsecurity) "
@@ -245,7 +252,7 @@ TABELAS_SEM_RLS_POR_DESENHO = frozenset({"ensaio_objeto_novo"})
 
 def principal(argv: list[str] | None = None) -> int:
     analisador = argparse.ArgumentParser(description=__doc__)
-    analisador.add_argument("--dsn", default=DSN_ADMIN_PADRAO)
+    analisador.add_argument("--dsn", required=True)
     analisador.add_argument("--banco", default=BANCO_PADRAO)
     analisador.add_argument("--recriar", action="store_true")
     argumentos = analisador.parse_args(argv)

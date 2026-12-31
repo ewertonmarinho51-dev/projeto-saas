@@ -18,6 +18,7 @@ import shutil
 import zipfile
 from datetime import date
 
+from . import idioma_docx
 from .config import DOCUMENTOS, DOCUMENTOS_EXPORTAVEIS_COM_MAPA, exportaveis_do_processo, sequencia_do_processo
 
 
@@ -120,6 +121,7 @@ def _docx_novo():
     from docx.shared import Cm, Pt
 
     doc = Document()
+    idioma_docx.declarar(doc)
     secao = doc.sections[0]
     secao.page_width, secao.page_height = Cm(21.0), Cm(29.7)  # A4
     secao.top_margin, secao.bottom_margin = Cm(MARGEM_SUP_CM), Cm(MARGEM_INF_CM)

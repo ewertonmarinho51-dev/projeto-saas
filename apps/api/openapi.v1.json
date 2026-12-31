@@ -165,6 +165,21 @@
         "title": "AberturaDoEditor",
         "type": "object"
       },
+      "AbrirConvite": {
+        "additionalProperties": false,
+        "properties": {
+          "segredo": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Segredo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "segredo"
+        ],
+        "title": "AbrirConvite",
+        "type": "object"
+      },
       "AcaoDoPlano": {
         "properties": {
           "codigo": {
@@ -843,6 +858,39 @@
         "title": "Citacao",
         "type": "object"
       },
+      "Conferencia": {
+        "properties": {
+          "assinatura": {
+            "enum": [
+              "manuscrita",
+              "digital_nao_validada",
+              "nao_localizada"
+            ],
+            "title": "Assinatura",
+            "type": "string"
+          },
+          "criado_em": {
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "observacao": {
+            "title": "Observacao",
+            "type": "string"
+          },
+          "por_mim": {
+            "title": "Por Mim",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assinatura",
+          "observacao",
+          "criado_em",
+          "por_mim"
+        ],
+        "title": "Conferencia",
+        "type": "object"
+      },
       "ConferenciaDeEmissao": {
         "additionalProperties": false,
         "properties": {
@@ -1247,6 +1295,369 @@
         "title": "ContagemPorUf",
         "type": "object"
       },
+      "Convite": {
+        "properties": {
+          "aceitos": {
+            "default": 0,
+            "title": "Aceitos",
+            "type": "integer"
+          },
+          "cnpj": {
+            "title": "Cnpj",
+            "type": "string"
+          },
+          "cotados": {
+            "default": 0,
+            "title": "Cotados",
+            "type": "integer"
+          },
+          "criado_em": {
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "expira_em": {
+            "title": "Expira Em",
+            "type": "string"
+          },
+          "fornecedor": {
+            "title": "Fornecedor",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "itens": {
+            "title": "Itens",
+            "type": "integer"
+          },
+          "origem": {
+            "enum": [
+              "convite",
+              "manual"
+            ],
+            "title": "Origem",
+            "type": "string"
+          },
+          "pendentes": {
+            "default": 0,
+            "title": "Pendentes",
+            "type": "integer"
+          },
+          "protocolo": {
+            "default": "",
+            "title": "Protocolo",
+            "type": "string"
+          },
+          "recebida_em": {
+            "default": "",
+            "title": "Recebida Em",
+            "type": "string"
+          },
+          "recusados": {
+            "default": 0,
+            "title": "Recusados",
+            "type": "integer"
+          },
+          "situacao": {
+            "enum": [
+              "aguardando",
+              "vencida",
+              "cancelada",
+              "pendente",
+              "aceita",
+              "recusada"
+            ],
+            "title": "Situacao",
+            "type": "string"
+          },
+          "solicitacao": {
+            "title": "Solicitacao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "origem",
+          "fornecedor",
+          "cnpj",
+          "solicitacao",
+          "criado_em",
+          "expira_em",
+          "situacao",
+          "itens"
+        ],
+        "title": "Convite",
+        "type": "object"
+      },
+      "ConviteAberto": {
+        "properties": {
+          "estado": {
+            "enum": [
+              "aberto",
+              "respondido"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "expira_em": {
+            "default": "",
+            "title": "Expira Em",
+            "type": "string"
+          },
+          "fornecedor": {
+            "default": "",
+            "title": "Fornecedor",
+            "type": "string"
+          },
+          "itens": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ItemDoConvite"
+            },
+            "title": "Itens",
+            "type": "array"
+          },
+          "orgao": {
+            "default": "",
+            "title": "Orgao",
+            "type": "string"
+          },
+          "protocolo": {
+            "default": "",
+            "title": "Protocolo",
+            "type": "string"
+          },
+          "recebida_em": {
+            "default": "",
+            "title": "Recebida Em",
+            "type": "string"
+          },
+          "solicitacao": {
+            "default": "",
+            "title": "Solicitacao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado"
+        ],
+        "title": "ConviteAberto",
+        "type": "object"
+      },
+      "ConviteCriado": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "segredo": {
+            "title": "Segredo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "segredo"
+        ],
+        "title": "ConviteCriado",
+        "type": "object"
+      },
+      "Convites": {
+        "properties": {
+          "contadores": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "default": {},
+            "title": "Contadores",
+            "type": "object"
+          },
+          "convites": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Convite"
+            },
+            "title": "Convites",
+            "type": "array"
+          },
+          "ligada": {
+            "title": "Ligada",
+            "type": "boolean"
+          },
+          "pagina": {
+            "default": 1,
+            "title": "Pagina",
+            "type": "integer"
+          },
+          "paginas": {
+            "default": 1,
+            "title": "Paginas",
+            "type": "integer"
+          },
+          "total": {
+            "default": 0,
+            "title": "Total",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "ligada"
+        ],
+        "title": "Convites",
+        "type": "object"
+      },
+      "CotacaoManual": {
+        "additionalProperties": false,
+        "properties": {
+          "anexo_base64": {
+            "maxLength": 6990508,
+            "minLength": 8,
+            "title": "Anexo Base64",
+            "type": "string"
+          },
+          "anexo_nome": {
+            "maxLength": 120,
+            "minLength": 5,
+            "title": "Anexo Nome",
+            "type": "string"
+          },
+          "cargo": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Cargo",
+            "type": "string"
+          },
+          "chave": {
+            "format": "uuid",
+            "title": "Chave",
+            "type": "string"
+          },
+          "cnpj": {
+            "maxLength": 20,
+            "minLength": 14,
+            "title": "Cnpj",
+            "type": "string"
+          },
+          "condicoes": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Condicoes",
+            "type": "string"
+          },
+          "data": {
+            "format": "date",
+            "title": "Data",
+            "type": "string"
+          },
+          "email": {
+            "anyOf": [
+              {
+                "maxLength": 200,
+                "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+                "type": "string"
+              },
+              {
+                "const": "",
+                "type": "string"
+              }
+            ],
+            "default": "",
+            "title": "Email"
+          },
+          "fornecedor": {
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Fornecedor",
+            "type": "string"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/PrecoCotado"
+            },
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Itens",
+            "type": "array"
+          },
+          "justificativa": {
+            "maxLength": 2000,
+            "minLength": 15,
+            "title": "Justificativa",
+            "type": "string"
+          },
+          "meio": {
+            "enum": [
+              "E-mail",
+              "Ofício",
+              "Protocolo",
+              "Outro"
+            ],
+            "title": "Meio",
+            "type": "string"
+          },
+          "referencia": {
+            "maxLength": 250,
+            "minLength": 3,
+            "title": "Referencia",
+            "type": "string"
+          },
+          "respondente": {
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Respondente",
+            "type": "string"
+          },
+          "telefone": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Telefone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "chave",
+          "fornecedor",
+          "cnpj",
+          "meio",
+          "referencia",
+          "justificativa",
+          "data",
+          "respondente",
+          "itens",
+          "anexo_nome",
+          "anexo_base64"
+        ],
+        "title": "CotacaoManual",
+        "type": "object"
+      },
+      "CotacaoRegistrada": {
+        "properties": {
+          "convite_id": {
+            "title": "Convite Id",
+            "type": "string"
+          },
+          "estado": {
+            "enum": [
+              "registrada",
+              "duplicada"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "protocolo": {
+            "default": "",
+            "title": "Protocolo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado",
+          "convite_id"
+        ],
+        "title": "CotacaoRegistrada",
+        "type": "object"
+      },
       "CustoSeop": {
         "description": "Uma linha da Planilha Padrão, com a página do PDF oficial.",
         "properties": {
@@ -1345,6 +1756,28 @@
           "arquivo_sha256"
         ],
         "title": "CustoSeop",
+        "type": "object"
+      },
+      "DadosDaPesquisa": {
+        "additionalProperties": false,
+        "description": "Data-base e responsável, os dois juntos: a tela manda o que vê.",
+        "properties": {
+          "data_base": {
+            "format": "date",
+            "title": "Data Base",
+            "type": "string"
+          },
+          "responsavel": {
+            "default": "",
+            "maxLength": 200,
+            "title": "Responsavel",
+            "type": "string"
+          }
+        },
+        "required": [
+          "data_base"
+        ],
+        "title": "DadosDaPesquisa",
         "type": "object"
       },
       "DadosDaPrefeitura": {
@@ -1496,6 +1929,30 @@
           "quantidade"
         ],
         "title": "DadosDoItem",
+        "type": "object"
+      },
+      "Decisao": {
+        "additionalProperties": false,
+        "properties": {
+          "decisao": {
+            "enum": [
+              "aceita",
+              "recusada"
+            ],
+            "title": "Decisao",
+            "type": "string"
+          },
+          "motivo": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "decisao"
+        ],
+        "title": "Decisao",
         "type": "object"
       },
       "DecisaoPendente": {
@@ -2136,34 +2593,6 @@
         "title": "EmissaoRegistrada",
         "type": "object"
       },
-      "ErroDaPlanilha": {
-        "properties": {
-          "campo": {
-            "title": "Campo",
-            "type": "string"
-          },
-          "linha": {
-            "title": "Linha",
-            "type": "integer"
-          },
-          "motivo": {
-            "title": "Motivo",
-            "type": "string"
-          },
-          "valor": {
-            "title": "Valor",
-            "type": "string"
-          }
-        },
-        "required": [
-          "linha",
-          "campo",
-          "valor",
-          "motivo"
-        ],
-        "title": "ErroDaPlanilha",
-        "type": "object"
-      },
       "ErroDeArquivo": {
         "properties": {
           "mensagem": {
@@ -2615,6 +3044,19 @@
           "pronto"
         ],
         "title": "FatosDoProcesso",
+        "type": "object"
+      },
+      "Feito": {
+        "properties": {
+          "situacao": {
+            "title": "Situacao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "situacao"
+        ],
+        "title": "Feito",
         "type": "object"
       },
       "FiltrosDaBusca": {
@@ -3286,6 +3728,76 @@
         "title": "ItemDepois",
         "type": "object"
       },
+      "ItemDoConvite": {
+        "properties": {
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "unidade": {
+            "title": "Unidade",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "descricao",
+          "unidade"
+        ],
+        "title": "ItemDoConvite",
+        "type": "object"
+      },
+      "ItemNaoCotado": {
+        "properties": {
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          }
+        },
+        "required": [
+          "numero",
+          "descricao"
+        ],
+        "title": "ItemNaoCotado",
+        "type": "object"
+      },
       "Job": {
         "properties": {
           "concluido_em": {
@@ -3653,22 +4165,6 @@
         "title": "ModuloNaSecretaria",
         "type": "object"
       },
-      "Motivo": {
-        "additionalProperties": false,
-        "properties": {
-          "motivo": {
-            "maxLength": 1000,
-            "minLength": 1,
-            "title": "Motivo",
-            "type": "string"
-          }
-        },
-        "required": [
-          "motivo"
-        ],
-        "title": "Motivo",
-        "type": "object"
-      },
       "MotorDoEditor": {
         "properties": {
           "wasm_url": {
@@ -3811,6 +4307,43 @@
           "incluir"
         ],
         "title": "MudancaNaCesta",
+        "type": "object"
+      },
+      "NovaConferencia": {
+        "additionalProperties": false,
+        "properties": {
+          "assinatura": {
+            "enum": [
+              "manuscrita",
+              "digital_nao_validada",
+              "nao_localizada"
+            ],
+            "title": "Assinatura",
+            "type": "string"
+          },
+          "avisos_vistos": {
+            "const": true,
+            "title": "Avisos Vistos",
+            "type": "boolean"
+          },
+          "observacao": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Observacao",
+            "type": "string"
+          },
+          "precos_conferem": {
+            "const": true,
+            "title": "Precos Conferem",
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "assinatura",
+          "precos_conferem",
+          "avisos_vistos"
+        ],
+        "title": "NovaConferencia",
         "type": "object"
       },
       "NovaPesquisa": {
@@ -4067,6 +4600,61 @@
           "payload"
         ],
         "title": "NovoArtefato",
+        "type": "object"
+      },
+      "NovoConvite": {
+        "additionalProperties": false,
+        "properties": {
+          "cnpj": {
+            "maxLength": 20,
+            "minLength": 14,
+            "title": "Cnpj",
+            "type": "string"
+          },
+          "fornecedor": {
+            "maxLength": 200,
+            "minLength": 2,
+            "title": "Fornecedor",
+            "type": "string"
+          },
+          "itens": {
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Itens",
+            "type": "array"
+          },
+          "justificativa": {
+            "maxLength": 2000,
+            "minLength": 15,
+            "title": "Justificativa",
+            "type": "string"
+          },
+          "prazo_dias": {
+            "maximum": 60.0,
+            "minimum": 1.0,
+            "title": "Prazo Dias",
+            "type": "integer"
+          },
+          "solicitacao": {
+            "maxLength": 300,
+            "minLength": 5,
+            "title": "Solicitacao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "fornecedor",
+          "cnpj",
+          "solicitacao",
+          "justificativa",
+          "prazo_dias",
+          "itens"
+        ],
+        "title": "NovoConvite",
         "type": "object"
       },
       "NovoMembro": {
@@ -4358,7 +4946,7 @@
         "properties": {
           "itens": {
             "items": {
-              "$ref": "#/components/schemas/Processo"
+              "$ref": "#/components/schemas/ProcessoNaLista"
             },
             "title": "Itens",
             "type": "array"
@@ -4380,6 +4968,53 @@
           "proximo_cursor"
         ],
         "title": "PaginaDeProcessos",
+        "type": "object"
+      },
+      "PainelDeProcessos": {
+        "description": "Contagem no banco, sob o RLS, sobre TODOS os processos visíveis.",
+        "properties": {
+          "aguardando_precos": {
+            "title": "Aguardando Precos",
+            "type": "integer"
+          },
+          "andamento": {
+            "title": "Andamento",
+            "type": "integer"
+          },
+          "concluido": {
+            "title": "Concluido",
+            "type": "integer"
+          },
+          "em_elaboracao": {
+            "title": "Em Elaboracao",
+            "type": "integer"
+          },
+          "em_revisao": {
+            "title": "Em Revisao",
+            "type": "integer"
+          },
+          "total": {
+            "title": "Total",
+            "type": "integer"
+          },
+          "unidades": {
+            "items": {
+              "$ref": "#/components/schemas/Unidade"
+            },
+            "title": "Unidades",
+            "type": "array"
+          }
+        },
+        "required": [
+          "total",
+          "andamento",
+          "em_elaboracao",
+          "em_revisao",
+          "aguardando_precos",
+          "concluido",
+          "unidades"
+        ],
+        "title": "PainelDeProcessos",
         "type": "object"
       },
       "PedidoDeAcesso": {
@@ -4593,6 +5228,16 @@
             ],
             "title": "Formato",
             "type": "string"
+          },
+          "propostas": {
+            "default": [],
+            "items": {
+              "format": "uuid",
+              "type": "string"
+            },
+            "maxItems": 10,
+            "title": "Propostas",
+            "type": "array"
           },
           "tipo": {
             "enum": [
@@ -4926,31 +5571,26 @@
         "title": "PesquisaCriada",
         "type": "object"
       },
-      "PlanilhaLida": {
+      "PlanilhaPreenchida": {
+        "additionalProperties": false,
         "properties": {
-          "itens": {
-            "items": {
-              "additionalProperties": true,
-              "type": "object"
-            },
-            "title": "Itens",
-            "type": "array"
+          "planilha_base64": {
+            "maxLength": 1398104,
+            "minLength": 8,
+            "title": "Planilha Base64",
+            "type": "string"
           },
-          "valor_estimado": {
-            "title": "Valor Estimado",
-            "type": "number"
-          },
-          "valor_estimado_exibicao": {
-            "title": "Valor Estimado Exibicao",
+          "segredo": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Segredo",
             "type": "string"
           }
         },
         "required": [
-          "itens",
-          "valor_estimado",
-          "valor_estimado_exibicao"
+          "segredo",
+          "planilha_base64"
         ],
-        "title": "PlanilhaLida",
+        "title": "PlanilhaPreenchida",
         "type": "object"
       },
       "PlanoDeImportacao": {
@@ -4964,7 +5604,7 @@
           },
           "erros": {
             "items": {
-              "$ref": "#/components/schemas/ErroDaPlanilha"
+              "$ref": "#/components/schemas/govconect_api__precos_escrita__ErroDaPlanilha"
             },
             "title": "Erros",
             "type": "array"
@@ -5198,6 +5838,195 @@
         "title": "Portarias",
         "type": "object"
       },
+      "PrecoCotado": {
+        "additionalProperties": false,
+        "properties": {
+          "item_id": {
+            "format": "uuid",
+            "title": "Item Id",
+            "type": "string"
+          },
+          "marca": {
+            "default": "",
+            "maxLength": 120,
+            "title": "Marca",
+            "type": "string"
+          },
+          "observacao": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Observacao",
+            "type": "string"
+          },
+          "unidade": {
+            "maxLength": 40,
+            "minLength": 1,
+            "title": "Unidade",
+            "type": "string"
+          },
+          "valida_ate": {
+            "format": "date",
+            "title": "Valida Ate",
+            "type": "string"
+          },
+          "valor_unitario": {
+            "anyOf": [
+              {
+                "exclusiveMaximum": 1000000000.0,
+                "exclusiveMinimum": 0.0,
+                "type": "number"
+              },
+              {
+                "type": "string"
+              }
+            ],
+            "title": "Valor Unitario"
+          }
+        },
+        "required": [
+          "item_id",
+          "valor_unitario",
+          "unidade",
+          "valida_ate"
+        ],
+        "title": "PrecoCotado",
+        "type": "object"
+      },
+      "PrecoDaProposta": {
+        "properties": {
+          "avisos": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Avisos",
+            "type": "array"
+          },
+          "decidido_em": {
+            "title": "Decidido Em",
+            "type": "string"
+          },
+          "decidido_por_mim": {
+            "title": "Decidido Por Mim",
+            "type": "boolean"
+          },
+          "decisao": {
+            "title": "Decisao",
+            "type": "string"
+          },
+          "descricao": {
+            "title": "Descricao",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "marca": {
+            "title": "Marca",
+            "type": "string"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          },
+          "observacao": {
+            "title": "Observacao",
+            "type": "string"
+          },
+          "quantidade": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Quantidade"
+          },
+          "total": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total"
+          },
+          "unidade": {
+            "title": "Unidade",
+            "type": "string"
+          },
+          "unidade_pedida": {
+            "title": "Unidade Pedida",
+            "type": "string"
+          },
+          "valida_ate": {
+            "title": "Valida Ate",
+            "type": "string"
+          },
+          "valor_unitario": {
+            "title": "Valor Unitario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "item_id",
+          "numero",
+          "descricao",
+          "unidade_pedida",
+          "quantidade",
+          "valor_unitario",
+          "total",
+          "unidade",
+          "valida_ate",
+          "marca",
+          "observacao",
+          "avisos",
+          "decisao",
+          "motivo",
+          "decidido_em",
+          "decidido_por_mim"
+        ],
+        "title": "PrecoDaProposta",
+        "type": "object"
+      },
+      "PrecoLido": {
+        "properties": {
+          "item_id": {
+            "title": "Item Id",
+            "type": "string"
+          },
+          "valor_unitario": {
+            "title": "Valor Unitario",
+            "type": "string"
+          }
+        },
+        "required": [
+          "item_id",
+          "valor_unitario"
+        ],
+        "title": "PrecoLido",
+        "type": "object"
+      },
       "Prefeitura": {
         "properties": {
           "campos": {
@@ -5275,6 +6104,14 @@
           "pode_registrar_ciencia": {
             "title": "Pode Registrar Ciencia",
             "type": "boolean"
+          },
+          "propostas": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PropostaAnexavel"
+            },
+            "title": "Propostas",
+            "type": "array"
           },
           "requer_ciencia": {
             "title": "Requer Ciencia",
@@ -5660,6 +6497,78 @@
         "title": "Processo",
         "type": "object"
       },
+      "ProcessoNaLista": {
+        "properties": {
+          "atualizado_em": {
+            "title": "Atualizado Em",
+            "type": "string"
+          },
+          "criado_em": {
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "etapa": {
+            "title": "Etapa",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "meu": {
+            "default": false,
+            "title": "Meu",
+            "type": "boolean"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          },
+          "nome_exibido": {
+            "title": "Nome Exibido",
+            "type": "string"
+          },
+          "objeto": {
+            "title": "Objeto",
+            "type": "string"
+          },
+          "orgao": {
+            "title": "Orgao",
+            "type": "string"
+          },
+          "progresso": {
+            "$ref": "#/components/schemas/Progresso"
+          },
+          "status": {
+            "title": "Status",
+            "type": "string"
+          },
+          "unidade": {
+            "default": "",
+            "title": "Unidade",
+            "type": "string"
+          },
+          "versao": {
+            "title": "Versao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome",
+          "nome_exibido",
+          "orgao",
+          "objeto",
+          "status",
+          "etapa",
+          "progresso",
+          "criado_em",
+          "atualizado_em",
+          "versao"
+        ],
+        "title": "ProcessoNaLista",
+        "type": "object"
+      },
       "Progresso": {
         "properties": {
           "feitos": {
@@ -5734,6 +6643,29 @@
         "title": "Pronto",
         "type": "object"
       },
+      "PropostaAnexavel": {
+        "properties": {
+          "fornecedor": {
+            "title": "Fornecedor",
+            "type": "string"
+          },
+          "protocolo": {
+            "title": "Protocolo",
+            "type": "string"
+          },
+          "resposta_id": {
+            "title": "Resposta Id",
+            "type": "string"
+          }
+        },
+        "required": [
+          "resposta_id",
+          "fornecedor",
+          "protocolo"
+        ],
+        "title": "PropostaAnexavel",
+        "type": "object"
+      },
       "PropostaDeTexto": {
         "description": "Sugestão para UM trecho. Nada foi gravado: quem decide é a pessoa.",
         "properties": {
@@ -5781,6 +6713,202 @@
         "title": "PropostaDeTexto",
         "type": "object"
       },
+      "PropostaDetalhada": {
+        "properties": {
+          "aceitos": {
+            "default": 0,
+            "title": "Aceitos",
+            "type": "integer"
+          },
+          "anexo_nome": {
+            "default": "",
+            "title": "Anexo Nome",
+            "type": "string"
+          },
+          "anexo_sha256": {
+            "default": "",
+            "title": "Anexo Sha256",
+            "type": "string"
+          },
+          "cargo": {
+            "default": "",
+            "title": "Cargo",
+            "type": "string"
+          },
+          "cnpj": {
+            "title": "Cnpj",
+            "type": "string"
+          },
+          "condicoes": {
+            "default": "",
+            "title": "Condicoes",
+            "type": "string"
+          },
+          "conferencias": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/Conferencia"
+            },
+            "title": "Conferencias",
+            "type": "array"
+          },
+          "cotados": {
+            "default": 0,
+            "title": "Cotados",
+            "type": "integer"
+          },
+          "criado_em": {
+            "title": "Criado Em",
+            "type": "string"
+          },
+          "data_proposta": {
+            "default": "",
+            "title": "Data Proposta",
+            "type": "string"
+          },
+          "email": {
+            "default": "",
+            "title": "Email",
+            "type": "string"
+          },
+          "expira_em": {
+            "title": "Expira Em",
+            "type": "string"
+          },
+          "fornecedor": {
+            "title": "Fornecedor",
+            "type": "string"
+          },
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "itens": {
+            "title": "Itens",
+            "type": "integer"
+          },
+          "motivo_cancelamento": {
+            "default": "",
+            "title": "Motivo Cancelamento",
+            "type": "string"
+          },
+          "nao_cotados": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/ItemNaoCotado"
+            },
+            "title": "Nao Cotados",
+            "type": "array"
+          },
+          "origem": {
+            "enum": [
+              "convite",
+              "manual"
+            ],
+            "title": "Origem",
+            "type": "string"
+          },
+          "pendentes": {
+            "default": 0,
+            "title": "Pendentes",
+            "type": "integer"
+          },
+          "pesquisa_id": {
+            "title": "Pesquisa Id",
+            "type": "string"
+          },
+          "pode_alterar": {
+            "title": "Pode Alterar",
+            "type": "boolean"
+          },
+          "precos": {
+            "default": [],
+            "items": {
+              "$ref": "#/components/schemas/PrecoDaProposta"
+            },
+            "title": "Precos",
+            "type": "array"
+          },
+          "protocolo": {
+            "default": "",
+            "title": "Protocolo",
+            "type": "string"
+          },
+          "recebida_em": {
+            "default": "",
+            "title": "Recebida Em",
+            "type": "string"
+          },
+          "recusados": {
+            "default": 0,
+            "title": "Recusados",
+            "type": "integer"
+          },
+          "respondente": {
+            "default": "",
+            "title": "Respondente",
+            "type": "string"
+          },
+          "resposta_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Resposta Id"
+          },
+          "situacao": {
+            "enum": [
+              "aguardando",
+              "vencida",
+              "cancelada",
+              "pendente",
+              "aceita",
+              "recusada"
+            ],
+            "title": "Situacao",
+            "type": "string"
+          },
+          "solicitacao": {
+            "title": "Solicitacao",
+            "type": "string"
+          },
+          "telefone": {
+            "default": "",
+            "title": "Telefone",
+            "type": "string"
+          },
+          "total_cotado": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Cotado"
+          }
+        },
+        "required": [
+          "id",
+          "origem",
+          "fornecedor",
+          "cnpj",
+          "solicitacao",
+          "criado_em",
+          "expira_em",
+          "situacao",
+          "itens",
+          "pesquisa_id",
+          "pode_alterar"
+        ],
+        "title": "PropostaDetalhada",
+        "type": "object"
+      },
       "ProximoPasso": {
         "properties": {
           "acao": {
@@ -5814,6 +6942,33 @@
           "acao"
         ],
         "title": "ProximoPasso",
+        "type": "object"
+      },
+      "Recibo": {
+        "properties": {
+          "estado": {
+            "enum": [
+              "recebido",
+              "respondido"
+            ],
+            "title": "Estado",
+            "type": "string"
+          },
+          "protocolo": {
+            "title": "Protocolo",
+            "type": "string"
+          },
+          "recebida_em": {
+            "title": "Recebida Em",
+            "type": "string"
+          }
+        },
+        "required": [
+          "estado",
+          "protocolo",
+          "recebida_em"
+        ],
+        "title": "Recibo",
         "type": "object"
       },
       "RecorteCentral": {
@@ -6412,6 +7567,97 @@
         "title": "RelatorioEmitido",
         "type": "object"
       },
+      "Resposta": {
+        "additionalProperties": false,
+        "properties": {
+          "anexo_base64": {
+            "maxLength": 6990508,
+            "minLength": 8,
+            "title": "Anexo Base64",
+            "type": "string"
+          },
+          "anexo_nome": {
+            "maxLength": 120,
+            "minLength": 5,
+            "title": "Anexo Nome",
+            "type": "string"
+          },
+          "cargo": {
+            "maxLength": 120,
+            "minLength": 2,
+            "title": "Cargo",
+            "type": "string"
+          },
+          "chave": {
+            "format": "uuid",
+            "title": "Chave",
+            "type": "string"
+          },
+          "cnpj": {
+            "maxLength": 20,
+            "minLength": 14,
+            "title": "Cnpj",
+            "type": "string"
+          },
+          "condicoes": {
+            "default": "",
+            "maxLength": 1000,
+            "title": "Condicoes",
+            "type": "string"
+          },
+          "confirmado": {
+            "const": true,
+            "title": "Confirmado",
+            "type": "boolean"
+          },
+          "email": {
+            "maxLength": 200,
+            "pattern": "^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$",
+            "title": "Email",
+            "type": "string"
+          },
+          "itens": {
+            "items": {
+              "$ref": "#/components/schemas/PrecoCotado"
+            },
+            "maxItems": 300,
+            "minItems": 1,
+            "title": "Itens",
+            "type": "array"
+          },
+          "respondente": {
+            "maxLength": 200,
+            "minLength": 3,
+            "title": "Respondente",
+            "type": "string"
+          },
+          "segredo": {
+            "pattern": "^[A-Za-z0-9_-]{43}$",
+            "title": "Segredo",
+            "type": "string"
+          },
+          "telefone": {
+            "default": "",
+            "maxLength": 40,
+            "title": "Telefone",
+            "type": "string"
+          }
+        },
+        "required": [
+          "segredo",
+          "chave",
+          "cnpj",
+          "respondente",
+          "cargo",
+          "email",
+          "confirmado",
+          "itens",
+          "anexo_nome",
+          "anexo_base64"
+        ],
+        "title": "Resposta",
+        "type": "object"
+      },
       "RespostaDoGovBot": {
         "properties": {
           "acao": {
@@ -6660,6 +7906,16 @@
           "objeto": {
             "title": "Objeto",
             "type": "string"
+          },
+          "soma_dos_itens": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/Valor"
+              },
+              {
+                "type": "null"
+              }
+            ]
           },
           "valor_global": {
             "anyOf": [
@@ -7293,6 +8549,24 @@
         "title": "Turno",
         "type": "object"
       },
+      "Unidade": {
+        "properties": {
+          "id": {
+            "title": "Id",
+            "type": "string"
+          },
+          "nome": {
+            "title": "Nome",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "nome"
+        ],
+        "title": "Unidade",
+        "type": "object"
+      },
       "UsuarioDoMunicipio": {
         "properties": {
           "acesso_por_email": {
@@ -7641,6 +8915,94 @@
         "title": "Referencia",
         "type": "object"
       },
+      "govconect_api__cotacao_externa__ErroDaPlanilha": {
+        "properties": {
+          "item_id": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Item Id"
+          },
+          "linha": {
+            "title": "Linha",
+            "type": "integer"
+          },
+          "mensagem": {
+            "title": "Mensagem",
+            "type": "string"
+          },
+          "numero": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Numero"
+          }
+        },
+        "required": [
+          "linha",
+          "mensagem"
+        ],
+        "title": "ErroDaPlanilha",
+        "type": "object"
+      },
+      "govconect_api__cotacao_externa__Motivo": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 1000,
+            "minLength": 5,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "Motivo",
+        "type": "object"
+      },
+      "govconect_api__cotacao_externa__PlanilhaLida": {
+        "properties": {
+          "erros": {
+            "items": {
+              "$ref": "#/components/schemas/govconect_api__cotacao_externa__ErroDaPlanilha"
+            },
+            "title": "Erros",
+            "type": "array"
+          },
+          "nao_cotados": {
+            "items": {
+              "type": "string"
+            },
+            "title": "Nao Cotados",
+            "type": "array"
+          },
+          "precos": {
+            "items": {
+              "$ref": "#/components/schemas/PrecoLido"
+            },
+            "title": "Precos",
+            "type": "array"
+          }
+        },
+        "required": [
+          "precos",
+          "nao_cotados",
+          "erros"
+        ],
+        "title": "PlanilhaLida",
+        "type": "object"
+      },
       "govconect_api__demandas__Modulos": {
         "properties": {
           "consolidar_demandas": {
@@ -7652,6 +9014,33 @@
           "consolidar_demandas"
         ],
         "title": "Modulos",
+        "type": "object"
+      },
+      "govconect_api__formulario__PlanilhaLida": {
+        "properties": {
+          "itens": {
+            "items": {
+              "additionalProperties": true,
+              "type": "object"
+            },
+            "title": "Itens",
+            "type": "array"
+          },
+          "valor_estimado": {
+            "title": "Valor Estimado",
+            "type": "number"
+          },
+          "valor_estimado_exibicao": {
+            "title": "Valor Estimado Exibicao",
+            "type": "string"
+          }
+        },
+        "required": [
+          "itens",
+          "valor_estimado",
+          "valor_estimado_exibicao"
+        ],
+        "title": "PlanilhaLida",
         "type": "object"
       },
       "govconect_api__instituicao__Modulos": {
@@ -7906,6 +9295,50 @@
           "identificacao"
         ],
         "title": "Referencia",
+        "type": "object"
+      },
+      "govconect_api__precos_escrita__ErroDaPlanilha": {
+        "properties": {
+          "campo": {
+            "title": "Campo",
+            "type": "string"
+          },
+          "linha": {
+            "title": "Linha",
+            "type": "integer"
+          },
+          "motivo": {
+            "title": "Motivo",
+            "type": "string"
+          },
+          "valor": {
+            "title": "Valor",
+            "type": "string"
+          }
+        },
+        "required": [
+          "linha",
+          "campo",
+          "valor",
+          "motivo"
+        ],
+        "title": "ErroDaPlanilha",
+        "type": "object"
+      },
+      "govconect_api__precos_escrita__Motivo": {
+        "additionalProperties": false,
+        "properties": {
+          "motivo": {
+            "maxLength": 1000,
+            "minLength": 1,
+            "title": "Motivo",
+            "type": "string"
+          }
+        },
+        "required": [
+          "motivo"
+        ],
+        "title": "Motivo",
         "type": "object"
       },
       "govconect_api__precos_gestao__AlertaDePreco": {
@@ -9281,6 +10714,167 @@
         ]
       }
     },
+    "/api/v1/cotacao-externa/convite": {
+      "post": {
+        "operationId": "abrir_api_v1_cotacao_externa_convite_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbrirConvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConviteAberto"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Abrir",
+        "tags": [
+          "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/cotacao-externa/planilha": {
+      "post": {
+        "operationId": "planilha_api_v1_cotacao_externa_planilha_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AbrirConvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": {}
+            },
+            "description": "Modelo com só o preço editável"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Planilha",
+        "tags": [
+          "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/cotacao-externa/planilha/leitura": {
+      "post": {
+        "description": "Prévia: nada é gravado. O envio confere tudo de novo.",
+        "operationId": "ler_planilha_api_v1_cotacao_externa_planilha_leitura_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PlanilhaPreenchida"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/govconect_api__cotacao_externa__PlanilhaLida"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Ler Planilha",
+        "tags": [
+          "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/cotacao-externa/resposta": {
+      "post": {
+        "operationId": "responder_api_v1_cotacao_externa_resposta_post",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Resposta"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Recibo"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Responder",
+        "tags": [
+          "cotação externa"
+        ]
+      }
+    },
     "/api/v1/documentos/motor": {
       "get": {
         "description": "Onde está o motor aprovado, para a página baixá-lo sem esperar a sessão.",
@@ -10483,6 +12077,104 @@
         ]
       }
     },
+    "/api/v1/precos/convites/{convite_id}": {
+      "get": {
+        "operationId": "detalhar_api_v1_precos_convites__convite_id__get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "convite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Convite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropostaDetalhada"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Detalhar",
+        "tags": [
+          "v1",
+          "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/precos/convites/{convite_id}/revogacao": {
+      "post": {
+        "operationId": "revogar_api_v1_precos_convites__convite_id__revogacao_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "convite_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Convite Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/govconect_api__cotacao_externa__Motivo"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feito"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Revogar",
+        "tags": [
+          "v1",
+          "cotação externa"
+        ]
+      }
+    },
     "/api/v1/precos/orgaos-destinatarios": {
       "get": {
         "description": "A prefeitura e as secretarias do município, para escolher a quem o\nrelatório se destina. Só id e nome: o timbrado (base64) não viaja.",
@@ -11095,6 +12787,314 @@
         ]
       }
     },
+    "/api/v1/precos/pesquisas/{pesquisa_id}/convites": {
+      "get": {
+        "operationId": "listar_api_v1_precos_pesquisas__pesquisa_id__convites_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pesquisa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pesquisa Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "situacao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "pendente",
+                    "aceita",
+                    "recusada",
+                    "aguardando",
+                    "vencida",
+                    "cancelada"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Situacao"
+            }
+          },
+          {
+            "in": "query",
+            "name": "origem",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "convite",
+                    "manual"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Origem"
+            }
+          },
+          {
+            "in": "query",
+            "name": "q",
+            "required": false,
+            "schema": {
+              "default": "",
+              "maxLength": 100,
+              "title": "Q",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ordenar",
+            "required": false,
+            "schema": {
+              "default": "criada",
+              "enum": [
+                "criada",
+                "prazo",
+                "recebida",
+                "empresa",
+                "itens"
+              ],
+              "title": "Ordenar",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direcao",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direcao",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "pagina",
+            "required": false,
+            "schema": {
+              "default": 1,
+              "maximum": 100,
+              "minimum": 1,
+              "title": "Pagina",
+              "type": "integer"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Convites"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Listar",
+        "tags": [
+          "v1",
+          "cotação externa"
+        ]
+      },
+      "post": {
+        "operationId": "criar_api_v1_precos_pesquisas__pesquisa_id__convites_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pesquisa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pesquisa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovoConvite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConviteCriado"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Criar",
+        "tags": [
+          "v1",
+          "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/precos/pesquisas/{pesquisa_id}/cotacoes-manuais": {
+      "post": {
+        "description": "Proposta recebida por outro meio: mesma exigência de PDF, entra pendente.",
+        "operationId": "registrar_manual_api_v1_precos_pesquisas__pesquisa_id__cotacoes_manuais_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pesquisa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pesquisa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CotacaoManual"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CotacaoRegistrada"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Registrar Manual",
+        "tags": [
+          "v1",
+          "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/precos/pesquisas/{pesquisa_id}/dados": {
+      "put": {
+        "operationId": "editar_dados_api_v1_precos_pesquisas__pesquisa_id__dados_put",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "pesquisa_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Pesquisa Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/DadosDaPesquisa"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DadosDaPesquisa"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "403": {
+            "description": "Só o dono ou o administrador"
+          },
+          "404": {
+            "description": "Inexistente ou fora do seu acesso"
+          },
+          "409": {
+            "description": "Cotação aplicada ou arquivada"
+          },
+          "422": {
+            "description": "Data ausente, inválida ou futura"
+          },
+          "503": {
+            "description": "Histórico indisponível: nada foi alterado"
+          }
+        },
+        "summary": "Editar Dados",
+        "tags": [
+          "v1",
+          "precos"
+        ]
+      }
+    },
     "/api/v1/precos/pesquisas/{pesquisa_id}/destinatario": {
       "put": {
         "operationId": "definir_destinatario_api_v1_precos_pesquisas__pesquisa_id__destinatario_put",
@@ -11334,6 +13334,7 @@
     },
     "/api/v1/precos/pesquisas/{pesquisa_id}/itens": {
       "post": {
+        "description": "Com `Idempotency-Key`, repetir o pedido cujo retorno se perdeu devolve o MESMO\nitem (200, `Idempotent-Replayed`) em vez de gravar outro igual (QA-12). Sem ela,\no comportamento de antes: cada pedido inclui um item.",
         "operationId": "incluir_item_api_v1_precos_pesquisas__pesquisa_id__itens_post",
         "parameters": [
           {
@@ -11344,6 +13345,22 @@
               "format": "uuid",
               "title": "Pesquisa Id",
               "type": "string"
+            }
+          },
+          {
+            "in": "header",
+            "name": "Idempotency-Key",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Idempotency-Key"
             }
           }
         ],
@@ -11358,6 +13375,16 @@
           "required": true
         },
         "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemDepois"
+                }
+              }
+            },
+            "description": "Repetição da mesma Idempotency-Key"
+          },
           "201": {
             "content": {
               "application/json": {
@@ -11367,6 +13394,9 @@
               }
             },
             "description": "Successful Response"
+          },
+          "400": {
+            "description": "Idempotency-Key inválida"
           },
           "403": {
             "description": "Só o dono ou o administrador"
@@ -11709,7 +13739,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/Motivo"
+                "$ref": "#/components/schemas/govconect_api__precos_escrita__Motivo"
               }
             }
           },
@@ -13377,6 +15407,152 @@
         ]
       }
     },
+    "/api/v1/precos/respostas-itens/{preco_id}/decisao": {
+      "post": {
+        "operationId": "decidir_api_v1_precos_respostas_itens__preco_id__decisao_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "preco_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Preco Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Decisao"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feito"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Decidir",
+        "tags": [
+          "v1",
+          "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/precos/respostas/{resposta_id}/anexo": {
+      "get": {
+        "operationId": "anexo_api_v1_precos_respostas__resposta_id__anexo_get",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resposta_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resposta Id",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Anexo",
+        "tags": [
+          "v1",
+          "cotação externa"
+        ]
+      }
+    },
+    "/api/v1/precos/respostas/{resposta_id}/conferencia": {
+      "post": {
+        "description": "O que a PESSOA viu no PDF. O sistema não valida certificado.",
+        "operationId": "conferir_api_v1_precos_respostas__resposta_id__conferencia_post",
+        "parameters": [
+          {
+            "in": "path",
+            "name": "resposta_id",
+            "required": true,
+            "schema": {
+              "format": "uuid",
+              "title": "Resposta Id",
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NovaConferencia"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Feito"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "summary": "Conferir",
+        "tags": [
+          "v1",
+          "cotação externa"
+        ]
+      }
+    },
     "/api/v1/processos": {
       "get": {
         "operationId": "listar_api_v1_processos_get",
@@ -13427,6 +15603,128 @@
               ],
               "description": "Busca no nome, no órgão e no objeto, feita pelo banco sobre TODOS os processos visíveis (não só a página). Cada palavra precisa aparecer em algum dos três campos.",
               "title": "Q"
+            }
+          },
+          {
+            "in": "query",
+            "name": "situacao",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "andamento",
+                    "em_elaboracao",
+                    "em_revisao",
+                    "aguardando_precos",
+                    "concluido"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Situacao"
+            }
+          },
+          {
+            "in": "query",
+            "name": "etapa",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "enum": [
+                    "dfd",
+                    "etp",
+                    "mapa_riscos",
+                    "tr",
+                    "edital",
+                    "arp",
+                    "concluido"
+                  ],
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Etapa"
+            }
+          },
+          {
+            "in": "query",
+            "name": "unidade",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "uuid",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Unidade"
+            }
+          },
+          {
+            "description": "Só os abertos por quem pede",
+            "in": "query",
+            "name": "meus",
+            "required": false,
+            "schema": {
+              "default": false,
+              "description": "Só os abertos por quem pede",
+              "title": "Meus",
+              "type": "boolean"
+            }
+          },
+          {
+            "in": "query",
+            "name": "atualizado_desde",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "title": "Atualizado Desde"
+            }
+          },
+          {
+            "in": "query",
+            "name": "ordenar",
+            "required": false,
+            "schema": {
+              "default": "atualizado",
+              "enum": [
+                "atualizado",
+                "nome"
+              ],
+              "title": "Ordenar",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "direcao",
+            "required": false,
+            "schema": {
+              "default": "desc",
+              "enum": [
+                "asc",
+                "desc"
+              ],
+              "title": "Direcao",
+              "type": "string"
             }
           }
         ],
@@ -13541,6 +15839,28 @@
         "tags": [
           "v1",
           "formulario"
+        ]
+      }
+    },
+    "/api/v1/processos/painel": {
+      "get": {
+        "operationId": "painel_api_v1_processos_painel_get",
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PainelDeProcessos"
+                }
+              }
+            },
+            "description": "Successful Response"
+          }
+        },
+        "summary": "Painel",
+        "tags": [
+          "v1",
+          "processos"
         ]
       }
     },
@@ -14723,7 +17043,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PlanilhaLida"
+                  "$ref": "#/components/schemas/govconect_api__formulario__PlanilhaLida"
                 }
               }
             },

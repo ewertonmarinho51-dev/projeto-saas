@@ -251,3 +251,20 @@ def test_colega_nao_conclui(emissor, dominio, monkeypatch):
     r = _api(emissor, _banco(dono=OUTRO)).post(f"{URL}/{P}/itens/{I}/conclusao",
                                                headers=_h(emissor, **{"If-Match": '"3"'}), json={})
     assert r.status_code == 403
+
+
+def test_planilha_com_macro_e_recusada_com_o_motivo(emissor, dominio):
+    import io
+    import zipfile
+
+    from openpyxl import Workbook
+
+    saida = io.BytesIO()
+    livro = Workbook()
+    livro.active.append(["Descrição", "Unidade", "Quantidade"])
+    livro.save(saida)
+    with zipfile.ZipFile(saida, "a") as pacote:
+        pacote.writestr("xl/vbaProject.bin", b"inofensivo")
+    r = _importar(emissor, _banco(), corpo=saida.getvalue())
+    assert r.status_code == 422 and "macro" in r.json()["message"]
+    assert dominio["gravados"] == []

@@ -28,6 +28,14 @@ const config: NextConfig = {
         headers: [{ key: "Cache-Control", value: "private, no-store" }],
       },
       {
+        // O endereço traz o segredo do convite no fragmento.
+        source: "/cotar",
+        headers: [
+          { key: "Cache-Control", value: "private, no-store" },
+          { key: "Referrer-Policy", value: "no-referrer" },
+        ],
+      },
+      {
         source: "/entrar/:caminho*",
         headers: [{ key: "Cache-Control", value: "private, no-store" }],
       },

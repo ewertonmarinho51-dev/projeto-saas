@@ -242,9 +242,10 @@ class Plano:
         self.fases.append({"fase": DESCRICAO, "termos": list(self.termos)})
         return self.termos
 
-    def proxima_fase(self) -> tuple[str, ...] | None:
-        """Os termos da próxima fase (cumulativos), ou None se acabou."""
-        if self.literal:
+    def proxima_fase(self, ia: bool = True) -> tuple[str, ...] | None:
+        """Os termos da próxima fase (cumulativos), ou None se acabou. Com
+        `ia=False`, só as variantes locais: a fase da IA fica por gastar."""
+        if self.literal or (not ia and self._proxima > 1):
             return None
         while self._proxima < FASES_MAXIMAS:
             fase = self._proxima
@@ -254,6 +255,8 @@ class Plano:
                          variantes_locais(str(self.item.get("descricao") or ""))
                          if v not in self.termos]
                 nome = "variantes_locais"
+                if not novos and not ia:
+                    return None
             else:
                 novos = [(t, IA) for t in self._termos_da_ia()
                          if t not in self.termos]

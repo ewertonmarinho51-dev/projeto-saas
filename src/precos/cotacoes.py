@@ -42,6 +42,8 @@ from .perfil import obter as obter_perfil
 
 MAXIMO_NOME = 255
 MAXIMO_DESTINATARIO = 200
+MAXIMO_RESPONSAVEL = 200
+ROTULO_DO_CABECALHO = {"data_base": "Data-base", "responsavel": "Responsável"}
 MODOS = ("manual", "automatico")
 # Situações que só mudam por ato do revisor (ou já formaram a cesta).
 DECIDIDAS = frozenset({"selected", "rejected", "warning"})
@@ -158,6 +160,46 @@ def definir_destinatario(ctx: Contexto, cotacao_id: str, dados: dict) -> dict:
     return repo.atualizar_pesquisa(cotacao_id,
                                    destinatario_secretaria_id=secretaria,
                                    destinatario_externo=externo)
+
+
+def editar_dados(ctx: Contexto, cotacao_id: str, *, data_base: date,
+                 responsavel: str) -> dict:
+    """
+    Corrige a data-base e o responsável de uma cotação já criada. Não
+    versiona nem mexe em preço: a busca corta pela data da execução.
+
+    Aqui a trilha é parte do ato: se o evento não puder ser gravado, a
+    edição é desfeita e recusada — nunca fica mudança sem registro.
+    """
+    atual = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
+    responsavel = " ".join(str(responsavel or "").split())
+    if len(responsavel) > MAXIMO_RESPONSAVEL:
+        raise ErroCotacao(f"o nome do responsável tem {len(responsavel)} "
+                          f"caracteres; o limite é {MAXIMO_RESPONSAVEL}")
+    if data_base > hoje_da_execucao():
+        raise ErroCotacao("a data-base não pode ser futura")
+    antes = {"data_base": str(atual.get("data_base") or "")[:10],
+             "responsavel": str(atual.get("responsavel") or "")}
+    depois = {"data_base": data_base.isoformat(), "responsavel": responsavel}
+    mudou = [campo for campo in depois if depois[campo] != antes[campo]]
+    if not mudou:
+        return atual
+    linha = repo.atualizar_pesquisa(cotacao_id,
+                                    **{campo: depois[campo] for campo in mudou})
+    evento = repo.registrar_evento(
+        cotacao_id, "cabecalho_editado", ator=ctx.auth_user_id,
+        descricao="; ".join(
+            f"{ROTULO_DO_CABECALHO[campo]}: {antes[campo] or 'vazio'} → "
+            f"{depois[campo] or 'vazio'}" for campo in mudou),
+        payload={"antes": {campo: antes[campo] for campo in mudou},
+                 "depois": {campo: depois[campo] for campo in mudou}})
+    if evento is None:
+        repo.atualizar_pesquisa(cotacao_id, **{
+            campo: antes[campo] or (None if campo == "data_base" else "")
+            for campo in mudou})
+        raise db.ErroBanco("A alteração não foi salva: o histórico está "
+                           "indisponível.")
+    return linha
 
 
 def _exigir_editavel(cotacao: dict | None) -> dict:
@@ -282,6 +324,8 @@ def duplicar(ctx: Contexto, cotacao_id: str) -> dict:
         objeto=str(origem.get("objeto") or ""),
         responsavel=str(origem.get("responsavel") or ""),
         local_referencia=str(origem.get("local_referencia") or ""),
+        # a coleta é refeita: a data-base é a de hoje, não a da origem
+        data_base=hoje_da_execucao(),
         perfil_normativo=str(origem.get("perfil_normativo") or "lei_14133"),
         filtros=dict(origem.get("filtros") or {}),
         versao_regras=estatistica.REGRAS_MEDIA_PADRAO)
@@ -394,14 +438,13 @@ def concluir_cotacao(ctx: Contexto, cotacao_id: str, *,
     cotacao = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
     itens = ativos(repo.listar_itens(cotacao_id))
     if aceitar_aptas:
+        feitos = repo.confirmar_itens(
+            [str(i["id"]) for i in itens if proposta_apta(i)])
+        repo.registrar_eventos_dos_itens(
+            cotacao_id, "item_concluido", feitos, ator=ctx.auth_user_id,
+            descricao="proposta apta aceita na conclusão da cotação")
         for item in itens:
-            if proposta_apta(item):
-                repo.confirmar_item(str(item["id"]), justificativa="",
-                                    revisao_esperada=None)
-                repo.registrar_evento(
-                    cotacao_id, "item_concluido", ator=ctx.auth_user_id,
-                    item_id=str(item["id"]),
-                    descricao="proposta apta aceita na conclusão da cotação")
+            if str(item["id"]) in feitos:
                 item["estado"] = EstadoItem.COMPLETO.value
     faltam = [int(i.get("numero") or 0) for i in itens
               if str(i.get("estado")) != EstadoItem.COMPLETO.value]
@@ -450,21 +493,31 @@ def _validar_item(dados: dict) -> dict:
 
 def salvar_item(ctx: Contexto, cotacao_id: str, dados: dict, *,
                 item_id: str | None = None,
-                revisao_esperada: int | None = None) -> dict:
+                revisao_esperada: int | None = None,
+                idempotency_key: str = "") -> dict:
     """
     Inclui (sem `item_id`) ou edita um item, validado. Editar descrição
     ou unidade de item já pesquisado devolve o item à busca — a cesta
     valia para o item antigo; mudar só a quantidade refaz o total.
+
+    `idempotency_key` (só na inclusão): repetir a mesma chave devolve o
+    item que ela já incluiu, sem gravar outro (QA-12). A chave fica no
+    evento de inclusão, que tem índice único por pesquisa.
     """
     cotacao = _exigir_editavel(repo.obter_pesquisa(cotacao_id))
     campos = _validar_item(dados)
+    if item_id is None and idempotency_key:
+        ja_incluido = repo.item_da_chave(cotacao_id, idempotency_key)
+        if ja_incluido and (existente := repo.obter_item(ja_incluido)):
+            return {**existente, "_repetido": True}
     itens = repo.listar_itens(cotacao_id)
     if item_id is None:
         numero = max([int(i.get("numero") or 0) for i in itens] or [0]) + 1
         [novo] = repo.salvar_itens(cotacao_id, [{"numero": numero, **campos}])
         repo.registrar_evento(cotacao_id, "item_editado", ator=ctx.auth_user_id,
                               item_id=str(novo["id"]),
-                              descricao=f"item {numero} incluído")
+                              descricao=f"item {numero} incluído",
+                              idempotency_key=idempotency_key)
         return novo
     atual = next((i for i in itens if str(i["id"]) == str(item_id)), None)
     if atual is None:
@@ -585,6 +638,7 @@ class ResultadoPesquisa:
     unicas: int = 0
     elegiveis: int = 0
     novas: int = 0
+    reaproveitadas: int = 0       # já gravadas, relidas da fonte (`gravadas`)
     preservadas: int = 0
     consideradas: int = 0
     desfechos: dict = field(default_factory=dict)
@@ -617,9 +671,10 @@ class ResultadoPesquisa:
     # barreira do CV da cotação automática (`estatistica.BarreiraCV`):
     # aprovada ou não, com o CV exato e a quantidade — vai para a trilha
     barreira_cv: dict = field(default_factory=dict)
-    # motor candidato em modo sombra (flag `precos_motor_sombra`): só
-    # diagnóstico na trilha; vazio = sombra desligada
-    sombra: dict = field(default_factory=dict)
+    motor_selecao: str = ""
+    # alerta da camada de inteligência (flag `precos_inteligencia_alerta`):
+    # o que a fonte contradiz em referência NA cesta — só observação
+    inteligencia: dict = field(default_factory=dict)
     # estratégia de expansão (`expansao.Plano.para_registro`): termos por
     # origem, fases e o que cada uma rendeu; e os candidatos por classe de
     # equivalência — ganho de cobertura, não só mais candidatos
@@ -741,7 +796,7 @@ def assinatura_de_dados(item: dict, fontes, politica: str = "") -> str:
               ("descricao", "unidade", "quantidade", "codigo", "tipo_catalogo")]
     from . import saneamento as _saneamento
 
-    partes += [",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
+    partes += ["seletor-v3", ",".join(ids), politica, expansao.VERSAO, equivalencia.VERSAO,
                _saneamento.VERSAO_SINAIS]
     return hashlib.sha256("|".join(partes).encode("utf-8")).hexdigest()[:24]
 
@@ -903,7 +958,14 @@ def _fontes_padrao():
         except Exception:  # noqa: BLE001 — leitura de flag nunca liga fonte
             return False
 
+    from .compras_gov import ComprasGovAdapter
     from .pncp import PNCPAdapter
+
+    # mais oferta parecida exige a prova dos atributos: uma sem a outra não
+    if _ligada(governanca.FLAG_GRUPO_POR_NOME) and _ligada(governanca.FLAG_ATRIBUTO_PROVADO):
+        for fonte in fontes:
+            if isinstance(fonte, ComprasGovAdapter):
+                fonte.grupo_por_nome = True
 
     if _ligada(governanca.FLAG_PNCP_NACIONAL):
         # Brasil inteiro, pela busca do portal; o índice regional é um
@@ -971,6 +1033,31 @@ def _ao_buscar(item_id: str, atual: EstadoItem) -> None:
         atual = EstadoItem.ERRO
     if atual is not EstadoItem.BUSCANDO:
         repo.mover_item(item_id, EstadoItem.BUSCANDO, atual, erro="")
+
+
+def _releitura_das_gravadas(item_id: str):
+    """O `gravadas` de `busca.coletar`: lê as linhas do item e o índice UMA
+    vez, e refaz as referências a cada fase da expansão."""
+    from . import gravadas
+    from .fontes import com_memoria
+
+    linhas = com_memoria(repo.listar_referencias)
+    ler_indice = com_memoria(repo.resultados_do_indice_pncp)
+
+    def reler(consulta, fontes, ocorrencias):
+        return gravadas.reler(linhas(item_id), consulta, fontes, ler_indice,
+                              ocorrencias)
+
+    return reler
+
+
+def _amostra_fragil(valores: list[Decimal], teto: int) -> bool:
+    """Alcança o mínimo legal, mas não dá uma cesta: menos comparáveis que o
+    teto, ou nenhum grupo de preços vizinhos abaixo do limite do CV."""
+    minimo = estatistica.MINIMO_COERENTE
+    return len(valores) < teto or not any(
+        estatistica.cv_abaixo_do_limite(valores[i:i + minimo])
+        for i in range(len(valores) - minimo + 1))
 
 
 def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
@@ -1051,23 +1138,37 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if modo == "automatico":
         politica_triagem = (triagem if triagem is not None
                             else politica_saneamento())
+    # O que o item já tem gravado concorre junto com o que a busca trouxer
+    # (`gravadas`): sem isto, a referência boa que a busca de hoje não devolve
+    # saía da cesta e o item perdia o preço (28/12/2026). "Apenas o meu termo"
+    # é pedido expresso do servidor: aí vale só a busca.
+    ja_gravadas = None
+    if politica is not None and not filtros_efetivos.get("literal"):
+        ja_gravadas = _releitura_das_gravadas(item_id)
     coleta = busca.coletar(item, fontes, filtros=filtros_efetivos,
-                           termos=termos, politica=politica)
+                           termos=termos, politica=politica, gravadas=ja_gravadas)
     piso_auto = estatistica.PISO_COMPARABILIDADE
-    plano.registrar_rendimento(coleta.elegiveis(piso_auto), coleta.unicas)
+    plano.registrar_rendimento(coleta.elegiveis_da_busca(piso_auto), coleta.unicas)
     # Amostra curta: a próxima fase, com TODOS os termos até ali. Fica a
     # coleta que rendeu mais elegíveis; falha técnica numa fase extra não
-    # apaga o que a anterior trouxe.
-    while not coleta.erro and coleta.elegiveis(piso_auto) < perfil.minimo_referencias:
-        proximos = plano.proxima_fase()
+    # apaga o que a anterior trouxe. A amostra que alcança o mínimo mas não
+    # sustenta uma cesta também amplia, só com as variantes locais (sem IA).
+    while not coleta.erro:
+        curta = coleta.elegiveis_da_busca(piso_auto) < perfil.minimo_referencias
+        if not curta and not (politica is not None
+                              and _amostra_fragil(coleta.valores_elegiveis(piso_auto),
+                                                  politica.teto)):
+            break
+        proximos = plano.proxima_fase(ia=curta)
         if proximos is None:
             break
         ampliada = busca.coletar(item, fontes, filtros=filtros_efetivos,
-                                 termos=proximos, politica=politica)
-        plano.registrar_rendimento(ampliada.elegiveis(piso_auto), ampliada.unicas)
+                                 termos=proximos, politica=politica,
+                                 gravadas=ja_gravadas)
+        plano.registrar_rendimento(ampliada.elegiveis_da_busca(piso_auto), ampliada.unicas)
         if ampliada.erro:
             break
-        if ampliada.elegiveis(piso_auto) >= coleta.elegiveis(piso_auto):
+        if ampliada.elegiveis_da_busca(piso_auto) >= coleta.elegiveis_da_busca(piso_auto):
             coleta, termos = ampliada, proximos
     # A cotação pode ter sido arquivada ENQUANTO as fontes respondiam: nada
     # do que veio é gravado (contrato FL06). O item, que já estava buscando,
@@ -1081,7 +1182,7 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         raise
     resultado = ResultadoPesquisa(
         item_id=item_id, modo=modo, diagnostico="", brutas=coleta.brutas,
-        unicas=coleta.unicas,
+        unicas=coleta.unicas, reaproveitadas=len(coleta.reaproveitadas),
         elegiveis=coleta.elegiveis(estatistica.PISO_COMPARABILIDADE),
         desfechos=dict(coleta.desfechos), ocorrencias=list(coleta.ocorrencias),
         tempos_s=dict(coleta.tempos_s), coleta_s=round(coleta.duracao_s, 3),
@@ -1151,10 +1252,10 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
             de_pessoa_na_cesta = cesta.consideradas(
                 [l for l in existentes.values() if de_pessoa(l)])
             teto = max(0, politica.teto - len(de_pessoa_na_cesta))
-        if repo.flag_lida(governanca.FLAG_MOTOR_SOMBRA):
-            resultado.sombra = _diagnostico_sombra(novas, de_pessoa_na_cesta, item)
+        resultado.motor_selecao = "v2" if politica is not None else "legado_sem_teto"
         escolha = estatistica.selecionar_cesta(
             novas, perfil, teto=teto, saneamento=politica_triagem,
+            motor_v2=politica is not None, quantidade_item=item.get("quantidade"),
             texto_item=str(item.get("descricao") or ""),
             prova_estrita=(politica is not None and
                            repo.flag_lida(governanca.FLAG_ATRIBUTO_PROVADO)))
@@ -1290,6 +1391,8 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
         barreira_cv=resultado.barreira_cv or None,
         avisos=_aviso_da_embalagem(resultado.embalagem, linhas))
     resultado.consideradas = len(cesta.consideradas(linhas))
+    if modo == "automatico" and repo.flag_lida(governanca.FLAG_INTELIGENCIA_ALERTA):
+        resultado.inteligencia = alertas_da_inteligencia(item, linhas)
     resultado.diagnostico = diagnostico_da_coleta(
         coleta, resultado.consideradas, perfil.minimo_referencias,
         estatistica.PISO_COMPARABILIDADE)
@@ -1298,6 +1401,39 @@ def pesquisar_item(ctx: Contexto, cotacao_id: str, item_id: str, *,
     if sincronizar:
         sincronizar_estado(cotacao_id)
     return resultado
+
+
+VERSAO_ALERTA_INTELIGENCIA = "2026-12-31.inteligencia-alerta.1"
+
+
+def alertas_da_inteligencia(item: dict, linhas: list[dict]) -> dict:
+    """
+    Modo de OBSERVAÇÃO da camada de inteligência (#280): para cada
+    referência NA cesta, o que a fonte CONTRADIZ no item (`relevancia.veto`).
+    Só lê e devolve o diagnóstico para a trilha — não toca status, motivo,
+    cesta nem preço. Erro da camada vira contagem, nunca para a cotação.
+    """
+    from .inteligencia import relevancia
+
+    inicio = time.monotonic()
+    descricao = str(item.get("descricao") or "")
+    unidade = str(item.get("unidade") or "")
+    na_cesta = [l for l in linhas if str(l.get("status")) in cesta.NA_CESTA]
+    alertas, falhas = [], 0
+    for linha in na_cesta:
+        try:
+            motivo = relevancia.veto(descricao, str(linha.get("descricao_original") or ""),
+                                     unidade_item=unidade,
+                                     unidade_fonte=str(linha.get("unidade_original") or ""))
+        except Exception:  # noqa: BLE001 — observação não derruba a cotação
+            falhas += 1
+            continue
+        if motivo is not None:
+            alertas.append({"referencia": str(linha.get("id")),
+                            "atributo": motivo.atributo, "texto": motivo.texto[:300]})
+    return {"versao": VERSAO_ALERTA_INTELIGENCIA, "modo": "observacao",
+            "na_cesta": len(na_cesta), "alertas": alertas, "falhas": falhas,
+            "ms": round((time.monotonic() - inicio) * 1000, 1)}
 
 
 def _triagem_com_jev(linhas: list[dict], triagem, sugestao: dict, de_pessoa,
@@ -1442,20 +1578,6 @@ def _recompor_apos_jev(escolha, linhas: list[dict], sugestao: dict,
     return barreira, trilha
 
 
-def _diagnostico_sombra(novas, de_pessoa_na_cesta, item) -> dict:
-    """O motor candidato sobre CÓPIAS, antes da seleção oficial (que muda
-    status e motivos). Falha da sombra nunca derruba a busca oficial."""
-    from . import sombra
-
-    try:
-        return sombra.diagnosticar(list(novas), fixadas=de_pessoa_na_cesta,
-                                   quantidade_item=item.get("quantidade"),
-                                   texto_item=str(item.get("descricao") or ""))
-    except Exception as exc:  # noqa: BLE001
-        return {"versao": sombra.VERSAO, "efeito_oficial": False,
-                "falhou": type(exc).__name__}
-
-
 def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                      filtros: dict, termo: str, inicio: float, *,
                      falhou: bool = False) -> None:
@@ -1478,6 +1600,7 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                  "brutas": resultado.brutas, "unicas": resultado.unicas,
                  "elegiveis": resultado.elegiveis, "novas": resultado.novas,
                  "preservadas": resultado.preservadas,
+                 "reaproveitadas": resultado.reaproveitadas,
                  "consideradas": resultado.consideradas,
                  "politica": resultado.politica,
                  "nao_gravadas": resultado.nao_gravadas,
@@ -1494,7 +1617,10 @@ def _registrar_busca(ctx, cotacao_id, item_id, resultado: ResultadoPesquisa,
                     if resultado.saneamento else {}),
                  **({"barreira_cv": resultado.barreira_cv}
                     if resultado.barreira_cv else {}),
-                 **({"sombra": resultado.sombra} if resultado.sombra else {}),
+                 **({"motor_selecao": resultado.motor_selecao}
+                    if resultado.motor_selecao else {}),
+                 **({"inteligencia": resultado.inteligencia}
+                    if resultado.inteligencia else {}),
                  "diagnostico": resultado.diagnostico,
                  "desfecho": resultado.desfecho,
                  "motivos_extras": resultado.motivos_extras,

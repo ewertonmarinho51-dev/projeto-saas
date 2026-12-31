@@ -1,0 +1,121 @@
+{
+ "medido": {
+  "banco": [
+   {
+    "linhas": 250000,
+    "tabela_mb": 122,
+    "indice_textual_mb": 12,
+    "indice_trigrama_mb": 52,
+    "criar_textual_s": 1.6,
+    "criar_trigrama_s": 8.7,
+    "textual": {
+     "mediana_ms": 1.0,
+     "p95_ms": 1.53,
+     "n": 20
+    },
+    "trigrama_nas_linhas": {
+     "mediana_ms": 301.54,
+     "p95_ms": 603.82,
+     "n": 20,
+     "acima_de_3s": 0
+    }
+   },
+   {
+    "linhas": 500000,
+    "tabela_mb": 244,
+    "indice_textual_mb": 21,
+    "indice_trigrama_mb": 95,
+    "criar_textual_s": 3.1,
+    "criar_trigrama_s": 22.0,
+    "textual": {
+     "mediana_ms": 1.25,
+     "p95_ms": 2.78,
+     "n": 20
+    },
+    "trigrama_nas_linhas": {
+     "mediana_ms": 612.25,
+     "p95_ms": 1364.64,
+     "n": 20,
+     "acima_de_3s": 0
+    }
+   },
+   {
+    "linhas": 1000000,
+    "tabela_mb": 489,
+    "indice_textual_mb": 38,
+    "indice_trigrama_mb": 175,
+    "criar_textual_s": 5.9,
+    "criar_trigrama_s": 45.4,
+    "textual": {
+     "mediana_ms": 1.78,
+     "p95_ms": 3.18,
+     "n": 20
+    },
+    "trigrama_nas_linhas": {
+     "mediana_ms": 1219.83,
+     "p95_ms": 2508.53,
+     "n": 20,
+     "acima_de_3s": 1
+    }
+   }
+  ],
+  "processo": {
+   "vocabulario_por_linhas": [
+    [
+     2500,
+     7191
+    ],
+    [
+     5000,
+     10370
+    ],
+    [
+     10000,
+     14679
+    ],
+    [
+     20000,
+     20291
+    ],
+    [
+     40000,
+     27852
+    ]
+   ],
+   "montar_vocabulario_s": 0.09,
+   "corrigir_palavra": {
+    "mediana_ms": 5.94,
+    "p95_ms": 11.64,
+    "n": 300
+   },
+   "classificar_linhas_por_s": 2118,
+   "curva_do_vocabulario": {
+    "k": 161.47,
+    "expoente": 0.488
+   }
+  }
+ },
+ "projetado": {
+  "aviso": "PROJEÇÃO, não medição: índice em proporção às linhas; vocabulário pela curva ajustada em até 40 mil linhas reais, muito fora do intervalo medido",
+  "alvos": [
+   {
+    "linhas": 10000000,
+    "indice_textual_gb": 0.4,
+    "indice_trigrama_gb": 1.7,
+    "palavras_distintas": 421000.0
+   },
+   {
+    "linhas": 50000000,
+    "indice_textual_gb": 1.9,
+    "indice_trigrama_gb": 8.5,
+    "palavras_distintas": 923000.0
+   },
+   {
+    "linhas": 100000000,
+    "indice_textual_gb": 3.7,
+    "indice_trigrama_gb": 17.1,
+    "palavras_distintas": 1294000.0
+   }
+  ]
+ }
+}

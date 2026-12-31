@@ -7,7 +7,7 @@ import { useActionState, useRef, useState, type MouseEvent } from "react";
 import { emitirRelatorio, type EstadoDaEmissao } from "@/app/app/precos/acoes";
 import { useJob } from "@/components/acompanhar-job";
 import { botaoPrimario, botaoSecundario } from "@/components/ui";
-import { Alert, ValidationSummary, type ValidationIssue } from "@/design-system";
+import { Alert, Checkbox, Switch, ValidationSummary, type ValidationIssue } from "@/design-system";
 import type { OpcaoDeRelatorio, PreparoDaEmissao } from "@/lib/api";
 
 const FALHAS: Record<string, string> = {
@@ -16,10 +16,14 @@ const FALHAS: Record<string, string> = {
   INVALID_REPORT: "Este relatório não está disponível nesta configuração.",
   ARTIFACT_TOO_LARGE: "O arquivo passou do limite de entrega. Gere a memória analítica (XLSX).",
   DATABASE_UNAVAILABLE: "O banco não respondeu durante a geração. Tente de novo.",
+  PROPOSAL_UNAVAILABLE: "Uma das propostas escolhidas não está mais aceita ou disponível. Recarregue a página e gere de novo.",
   QUEUE_UNAVAILABLE: "A geração não chegou a começar. Tente de novo em instantes.",
   VERIFICATION_UNAVAILABLE: "O registro de autenticidade está indisponível. Tente de novo em instantes.",
   NOT_FOUND: "A pesquisa não está mais disponível para você.",
 };
+
+/** O mesmo limite de `src/proposta_fornecedor.py`. */
+const MAX_PROPOSTAS = 10;
 
 function tamanho(bytes?: number): string {
   if (!bytes) return "";
@@ -45,11 +49,13 @@ export function PainelDeEmissao({
 }) {
   const [estado, acao, enviando] = useActionState<EstadoDaEmissao, FormData>(emitirRelatorio, { erro: null });
   const [escolhida, setEscolhida] = useState<OpcaoDeRelatorio | null>(null);
+  const [anexar, setAnexar] = useState(false);
   const dialogo = useRef<HTMLDialogElement>(null);
 
   if (!preparo.disponivel) return <Alert variant="neutral">{preparo.motivo}</Alert>;
   if (preparo.bloqueio) return <Alert variant="error">{preparo.bloqueio}</Alert>;
 
+  const propostas = preparo.propostas ?? [];
   const precisaConfirmar = preparo.requer_ciencia && !preparo.ciencia;
   const semPermissao = precisaConfirmar && !preparo.pode_registrar_ciencia;
 
@@ -97,6 +103,36 @@ export function PainelDeEmissao({
           mesmo relatório não gera dois. */}
       <input type="hidden" name="chave" value={chave} />
       <input type="hidden" name="assinatura" value={precisaConfirmar ? preparo.assinatura : ""} />
+
+      {propostas.length > 0 && (
+        <div className="grid gap-3" data-testid="anexar-propostas">
+          <Switch
+            label="Incluir PDF original do fornecedor como anexo"
+            checked={anexar}
+            onChange={(e) => setAnexar(e.target.checked)}
+            aria-describedby="ajuda-anexar"
+          />
+          <p id="ajuda-anexar" className="text-[length:var(--gc-fs-sm)] text-secundario">
+            Vale para PDF e ZIP. O original fica guardado como evidência com ou sem o anexo; aqui você só decide se uma cópia
+            acompanha o relatório.
+          </p>
+          {anexar && (
+            <fieldset className="grid gap-2">
+              <legend className="mb-2 text-[length:var(--gc-fs-sm)]">Propostas aceitas (até {MAX_PROPOSTAS})</legend>
+              {propostas.map((p, i) => (
+                <Checkbox
+                  key={p.resposta_id}
+                  name="proposta"
+                  value={p.resposta_id}
+                  defaultChecked={i < MAX_PROPOSTAS}
+                  label={p.fornecedor}
+                  description={`Protocolo ${p.protocolo}`}
+                />
+              ))}
+            </fieldset>
+          )}
+        </div>
+      )}
 
       <div className="flex flex-wrap gap-2" role="group" aria-label="Relatórios disponíveis">
         {preparo.opcoes.map((o) => (

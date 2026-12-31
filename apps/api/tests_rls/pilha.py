@@ -100,6 +100,8 @@ CONTAS = (
     ("admin_larguras", "A", "A1", "admin", True),
     # cotação automática de ponta a ponta (importar → cotar → aceitar → PDF)
     ("cotador_a", "A", "A1", "usuario", True),
+    # Só da prova de que outro município não vê a cotação (cotacao-externa.spec.ts).
+    ("cotador_b", "B", "B1", "usuario", True),
     # Só do E2E do lote com o navegador fechado (cotacao-sem-navegador.spec.ts).
     ("cotador_sessao", "A", "A1", "usuario", True),
     ("larguras_b", "B", "B1", "usuario", True),
@@ -112,6 +114,10 @@ CONTAS = (
     ("a1_sessao_revogada", "A", "A1", "usuario", False),
     # Só do E2E da verificação de relatórios (verificacao.spec.ts), idem.
     ("verificador_a", "A", "A1", "usuario", True),
+    # Só da suíte da jornada do servidor (e2e/jornada/): uma conta por bloco,
+    # pelo limite de 5 entradas por IP + e-mail a cada 15 minutos. Órgão próprio
+    # (J): a suíte cria dezenas de pesquisas, e as das outras sairiam da lista.
+    *((f"jornada_{n}", "J", "J1", "usuario", True) for n in range(1, 9)),
 )
 
 
@@ -198,7 +204,7 @@ def subir():
         dsn, banco = sql_harness.criar_banco_descartavel(dsn_admin)
         login_auth, login_rest = "auth_" + uuid.uuid4().hex, "rest_" + uuid.uuid4().hex
         senha_auth, senha_rest, segredo = (secrets.token_urlsafe(48) for _ in range(3))
-        with psycopg.connect(dsn, autocommit=True) as c:
+        with sql_harness.conectar_ensaio(dsn) as c:
             c.execute(sql_harness.PREAMBULO_ANTES_AUTH)
             for nome, senha in ((login_auth, senha_auth), (login_rest, senha_rest)):
                 c.execute(sql.SQL("create role {} login noinherit password {}")
@@ -224,7 +230,7 @@ def subir():
         migrou = subprocess.run([str(binario), "migrate"], env=amb_auth, cwd=trabalho,
                                 capture_output=True, timeout=90, check=False)
         assert migrou.returncode == 0, "GoTrue migrate falhou"
-        with psycopg.connect(dsn, autocommit=True) as c:
+        with sql_harness.conectar_ensaio(dsn) as c:
             c.execute(sql.SQL("revoke create on schema public from {}")
                       .format(sql.Identifier(login_auth)))
             c.execute(sql.SQL("alter role {} in database {} set search_path = auth, public")
@@ -275,7 +281,7 @@ def subir():
         if banco is not None:
             sql_harness.descartar_banco(dsn_admin, banco)
         if logins:
-            with psycopg.connect(dsn_admin, autocommit=True) as c:
+            with sql_harness.conectar_ensaio(dsn_admin) as c:
                 for nome in reversed(logins):
                     c.execute(sql.SQL("drop role if exists {}").format(sql.Identifier(nome)))
 
@@ -285,12 +291,12 @@ def _semear(pilha: Pilha, dsn: str, servidor: str) -> None:
 
     with psycopg.connect(dsn, autocommit=True) as c:
         tenants = {}
-        for t in ("A", "B"):
+        for t in ("A", "B", "J"):
             tenants[t] = str(c.execute(
                 "insert into public.tenants (slug, nome, uf) values (%s, %s, 'PA') returning id",
                 (f"rls-{t.lower()}-{uuid.uuid4().hex[:8]}", f"Município {t}")).fetchone()[0])
         secretarias = {}
-        for s in ("A1", "A2", "B1"):
+        for s in ("A1", "A2", "B1", "J1"):
             secretarias[s] = str(c.execute(
                 "insert into public.secretarias (tenant_id, nome, sigla) values (%s, %s, %s) "
                 "returning id", (tenants[s[0]], f"Secretaria {s}", s)).fetchone()[0])
@@ -495,6 +501,16 @@ def semear_emissao(pilha: Pilha, dono: str = "a1", *, concluida: bool = False) -
             (item, a1.tenant_id, "warning" if concluida else "selected",
              Jsonb({"numeroControlePNCP": "12345678000190-1-000124/2025"})))
     return pid
+
+
+def semear_externa(pilha: Pilha, dono: str = "cotador_a") -> str:
+    """Pesquisa em revisão com a cotação externa (0068) ligada — só no E2E."""
+    import psycopg
+
+    with psycopg.connect(pilha.dsn, autocommit=True) as c:
+        c.execute("insert into public.config_app (chave, valor) values ('flag_precos_cotacao_externa', 'on') "
+                  "on conflict (chave) do update set valor = 'on'")
+    return semear_emissao(pilha, dono=dono)
 
 
 def semear_aplicacao(pilha: Pilha, dono: str = "a1") -> dict:
@@ -887,6 +903,38 @@ def semear_elaboracao(pilha: Pilha, dono: str = "elaborador_a") -> dict:
                 "falha": inserir(c, "Papel A4 FALHA-MOTOR-E2E")}
 
 
+def semear_jornada(pilha: Pilha, dono: str = "jornada_7") -> dict:
+    """Um processo em cada ponto da sequência documental, para a suíte da
+    jornada pedir o documento SEGUINTE. A aprovação é feita no WordCraft, cujo
+    runtime a pilha não tem: aqui ela já vem gravada, como o domínio grava."""
+    import psycopg
+    from psycopg.types.json import Jsonb
+
+    conta = pilha.contas[dono]
+    aprovados_ate: dict[str, list[str]] = {"etp": ["dfd"], "tr": ["dfd", "etp"],
+                                           "edital": ["dfd", "etp", "tr"]}
+    saida = {}
+    with psycopg.connect(pilha.dsn, autocommit=True) as c:
+        c.execute("insert into public.tenant_modulos (tenant_id, modulo, habilitado) values "
+                  "(%s, 'wordcraft_editor', true) on conflict (tenant_id, modulo) do update "
+                  "set habilitado = true", (conta.tenant_id,))
+        for proximo, prontos in aprovados_ate.items():
+            objeto = f"Papel A4 fictício, próximo documento {proximo.upper()}"
+            dados = {"orgao": "Secretaria Fictícia", "objeto": objeto,
+                     "justificativa": "Reposição do estoque das unidades.",
+                     "modelo_execucao": "Compra direta com entrega única",
+                     "itens": [{"descricao": "Papel A4", "unidade": "resma", "quantidade": 10,
+                                "valor_unitario": 30}]}
+            saida[proximo] = str(c.execute(
+                "insert into public.processos (tenant_id, secretaria_id, auth_user_id, orgao, objeto, "
+                "etapa, dados, documentos, aprovados) values (%s,%s,%s,%s,%s,%s,%s,%s,%s) returning id",
+                (conta.tenant_id, conta.secretaria_id, conta.auth_user_id, dados["orgao"], objeto,
+                 len(prontos) + 1, Jsonb(dados),
+                 Jsonb({t: f"## {t.upper()}\n\nTexto sintético." for t in prontos}),
+                 prontos)).fetchone()[0])
+    return saida
+
+
 def semear_larguras(pilha: Pilha, dono: str = "admin_larguras", dono_b: str = "larguras_b") -> dict:
     """O pior caso para a prova de responsividade: nomes compridos, palavra
     sem espaço, valor alto e tabela extensa. Layout que só funciona com o
@@ -970,9 +1018,11 @@ def principal() -> int:
                   "escrita": semear_emissao(pilha, dono="admin_a"),
                   "planilha": str(gravar_planilha_e2e(args.estado.parent)),
                   "aplicacao": semear_aplicacao(pilha, dono="admin_a"),
+                  "externa": semear_externa(pilha),
                   "demandas": gravar_demandas_e2e(args.estado.parent),
                   "editor": semear_editor(pilha),
                   "elaboracao": semear_elaboracao(pilha),
+                  "jornada": semear_jornada(pilha),
                   "larguras": semear_larguras(pilha),
                   "verificacao": semear_verificacao(pilha),
                   "indice_pncp": semear_indice_pncp(pilha),

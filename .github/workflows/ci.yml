@@ -159,14 +159,16 @@ jobs:
         env:
           GOVDOCS_EXIGIR_LIBREOFFICE: "1"
           GOVDOCS_EXIGIR_ENSAIO_SQL: "1"
-          GOVDOCS_ENSAIO_PG_DSN: >-
-            postgresql://postgres:postgres@localhost:5432/postgres
+          GOVDOCS_ENSAIO_PG_PORTA: "5432"
+          GOVDOCS_ENSAIO_PG_DIRETORIO: /var/lib/postgresql/data
+          GOVDOCS_ENSAIO_PG_DSN: "host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres"
         run: python -m pytest -q
 
       - name: Provar contenção HTTP com PostgREST local
         env:
-          GOVDOCS_ENSAIO_PG_DSN: >-
-            postgresql://postgres:postgres@localhost:5432/postgres
+          GOVDOCS_ENSAIO_PG_PORTA: "5432"
+          GOVDOCS_ENSAIO_PG_DIRETORIO: /var/lib/postgresql/data
+          GOVDOCS_ENSAIO_PG_DSN: "host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres"
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/govconnect-http-bin"
@@ -298,6 +300,8 @@ jobs:
           GOVCONECT_EXIGIR_RLS: "1"
           GOVCONECT_EXIGIR_REDIS: "1"
           REDIS_URL: redis://127.0.0.1:6379/0
+          GOVDOCS_ENSAIO_PG_PORTA: "5432"
+          GOVDOCS_ENSAIO_PG_DIRETORIO: /var/lib/postgresql/data
           GOVCONECT_RLS_PG_DSN: "host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres"
           GOVCONECT_GOTRUE_TAR: ${{ runner.temp }}/rls-bin/auth.tar.xz
           GOVCONECT_POSTGREST_BIN: ${{ runner.temp }}/rls-bin/postgrest
@@ -374,6 +378,8 @@ jobs:
           --health-timeout 5s
           --health-retries 5
     env:
+      GOVDOCS_ENSAIO_PG_PORTA: "5432"
+      GOVDOCS_ENSAIO_PG_DIRETORIO: /var/lib/postgresql/data
       GOVCONECT_RLS_PG_DSN: "host=127.0.0.1 port=5432 dbname=postgres user=postgres password=postgres"
       GOVCONECT_GOTRUE_TAR: ${{ github.workspace }}/../rls-bin/auth.tar.xz
       GOVCONECT_POSTGREST_BIN: ${{ github.workspace }}/../rls-bin/postgrest
@@ -655,7 +661,8 @@ jobs:
           docker run -d --network convivencia --network-alias web -v "$RUNNER_TEMP/servico.py:/s.py:ro" python:3.11-alpine python /s.py next 3000
           docker run -d --network convivencia -p 127.0.0.1:18080:8080 -e ACME_EMAIL=ci@example.invalid \
             -v "$RUNNER_TEMP/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine
-          for i in $(seq 1 30); do curl -fs -o /dev/null http://127.0.0.1:18080/ && break; sleep 1; done
+          # os dois serviços: esperar só o Streamlit reprovou o main em 27/12/2026
+          for i in $(seq 1 30); do curl -fs -o /dev/null http://127.0.0.1:18080/ && curl -fs -o /dev/null http://127.0.0.1:18080/entrar && break; sleep 1; done
 
           espera() {  # caminho quem
             veio="$(curl -fs "http://127.0.0.1:18080$1")"

@@ -67,6 +67,88 @@ def test_folhas_do_produto_nao_sao_conteudo_da_embalagem(pedido):
                                 capacidade=None, politica=None) is None
 
 
+# Medido em 24/12/2026: sem a flag, `apresentacao` deixou de conferir folhas
+# nestes produtos, e a barreira não lia "P/100 FOLHAS" (barra antes do
+# número). Perfurador de 20 folhas
+# concorria ao item de 100 e puxava a mediana para R$ 30.
+@pytest.mark.parametrize("item", [
+    "PERFURADOR DE PAPEL 2 FUROS P/100 FOLHAS ESPECIFICAÇÃO: FERRO FUNDIDO",
+    "PERFURADOR DE PAPEL 2 FUROS C/100 FLS",
+])
+@pytest.mark.parametrize("ref, esperado", [
+    ("PERFURADOR DE PAPEL MÉDIO: 2 FUROS, EM FERRO FUNDIDO, 20 FOLHAS", "contradiz"),
+    ("Perfurador Papel material: metal, capacidade perfuração: 22, quantidade furos: 2", "contradiz"),
+    ("Perfurador de papel P/20 folhas", "contradiz"),
+    ("Perfurador de papel de metal", "ausente"),
+    ("Perfurador Papel material: ferro fundido, capacidade perfuração: 100", None),
+    ("Perfurador de papel P/100 folhas", None),
+])
+def test_capacidade_em_folhas_e_conferida_sem_a_flag(item, ref, esperado):
+    achado = atributos.conflito(item, ref)
+    assert (achado and (achado.tipo, achado.atributo)) == (esperado and (esperado, "folhas"))
+
+
+@pytest.mark.parametrize("item, fonte", [
+    # a capacidade só está na especificação: a contagem lê o nome, então a
+    # conferência da apresentação não pode ser dispensada
+    ("PERFURADOR DE PAPEL ESPECIFICAÇÃO: METÁLICO, PARA 100 FOLHAS",
+     "PERFURADOR DE PAPEL PARA 20 FOLHAS"),
+    ("LIVRO ATA ESPECIFICAÇÃO: CAPA DURA, COM 200 FOLHAS", "LIVRO ATA COM 50 FOLHAS"),
+])
+def test_folhas_so_na_especificacao_continuam_conferidas(item, fonte):
+    d = apresentacao.avaliar(pedido=item, descricao_fonte=fonte, capacidade=None, politica=None)
+    assert d is not None and d.decisao == apresentacao.REVISAO
+
+
+# Medido em 24/12/2026: 110 referências de papel carbono A4 em revisão porque
+# "comprimento: 297, largura: 210" não era lido como formato.
+@pytest.mark.parametrize("ref, esperado", [
+    ("Papel Carbono material: papel, comprimento: 297, largura: 210, cor: preta", None),
+    ("Papel Carbono, Largura:210 MM, Comprimento:297 MM", None),
+    ("Papel Carbono largura: 21 CM, comprimento: 29,7 CM", None),
+    ("Papel Carbono comprimento: 356, largura: 216, cor: azul", "contradiz"),
+    # o texto livre manda: ofício não vira A4 pelo campo
+    ("Papel Carbono comprimento: 297, largura: 210, TAMANHO OFICIO", "contradiz"),
+    ("Papel Carbono comprimento: 297, cor: preta", "ausente"),
+    ("Papel Carbono bobina largura: 210 MM, comprimento: 297 M", "ausente"),
+    ("Papel Carbono comprimento: 29,7, largura: 21", "ausente"),
+    ("Papel Carbono comprimento: 297, largura: 210, embalagem comprimento: 400", "ausente"),
+])
+def test_formato_do_papel_nos_campos_do_catalogo(ref, esperado):
+    achado = atributos.conflito("PAPEL CARBONO A4", ref)
+    assert (achado and achado.tipo) == esperado
+    assert achado is None or achado.atributo == "formato"
+
+
+def test_dois_atributos_com_o_mesmo_numero_sao_dois_pedidos():
+    """Revisão do PR #279."""
+    item = "PASTA SANFONADA 12 DIVISORIAS 12 ENVELOPES"
+    achado = atributos.conflito(item, "PASTA SANFONADA 12 DIVISORIAS 6 ENVELOPES")
+    assert (achado.tipo, achado.atributo) == ("contradiz", "envelopes")
+    assert atributos.conflito(item, item) is None
+
+
+def test_caixa_de_papel_conta_folha_como_unidade(monkeypatch):
+    item = {"descricao": "PAPEL CARBONO A4 CX C/100", "unidade": "CAIXA", "quantidade": "10"}
+    refs = [("Papel carbono A4 com 100 folhas", "36"), ("Papel carbono A4 caixa c/ 100 fls", "37"),
+            ("Papel carbono A4 caixa com 100 unidades", "38"),
+            ("Papel carbono A4 caixa com 50 folhas", "36.5"), ("Papel carbono A4", "37.5")]
+    r, cesta, _, _, _ = _cotar(monkeypatch, item, refs)
+    assert cesta == {"r0", "r1", "r2"} and not r.embalagem
+
+
+def test_folha_nao_e_unidade_fora_do_papel():
+    assert prova.folha_e_unidade("PAPEL CARBONO A4 CX C/100")
+    assert not prova.folha_e_unidade("PASTA CATALOGO CX C/10")
+    assert prova.conteudo_do_pacote("CX COM 10 PASTAS DE 100 FOLHAS") != "100 un"
+
+
+def test_folhas_do_espiral_na_especificacao_nao_viram_conteudo_do_pacote():
+    assert apresentacao.avaliar(
+        pedido=ESPIRAL + " ESPECIFICAÇÃO: PARA 85 FOLHAS",
+        descricao_fonte="ESPIRAL PARA ENCADERNAÇÃO 14MM", capacidade=None, politica=None) is None
+
+
 def test_papel_em_pacote_continua_exigindo_o_conteudo():
     d = apresentacao.avaliar(pedido="PAPEL SULFITE A4 PACOTE COM 500 FOLHAS",
                              descricao_fonte="PAPEL A4", capacidade=None, politica=None)

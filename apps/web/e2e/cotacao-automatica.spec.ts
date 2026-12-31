@@ -24,7 +24,19 @@ test.describe.configure({ mode: "serial" });
 
 const itens = (page: Page) => page.locator("section[aria-labelledby=titulo-itens] tbody tr");
 
+// XLSX mínimo com um vbaProject.bin de texto (inofensivo): só a marca de macro.
+const XLSX_COM_MACRO =
+  "UEsDBBQAAAAAAAAAIVx9j8M5TQAAAE0AAAATAAAAW0NvbnRlbnRfVHlwZXNdLnhtbDxUeXBlcyB4bWxucz0iaHR0cDovL3NjaGVtYXMub3BlbnhtbGZvcm1hdHMub3JnL3BhY2thZ2UvMjAwNi9jb250ZW50LXR5cGVzIi8+UEsDBBQAAAAAAAAAIVzOnpgTCwAAAAsAAAAPAAAAeGwvd29ya2Jvb2sueG1sPHdvcmtib29rLz5QSwMEFAAAAAAAAAAhXJPcq18KAAAACgAAABEAAAB4bC92YmFQcm9qZWN0LmJpbmlub2ZlbnNpdm9QSwECFAAUAAAAAAAAACFcfY/DOU0AAABNAAAAEwAAAAAAAAAAAAAAgAEAAAAAW0NvbnRlbnRfVHlwZXNdLnhtbFBLAQIUABQAAAAAAAAAIVzOnpgTCwAAAAsAAAAPAAAAAAAAAAAAAACAAX4AAAB4bC93b3JrYm9vay54bWxQSwECFAAUAAAAAAAAACFck9yrXwoAAAAKAAAAEQAAAAAAAAAAAAAAgAG2AAAAeGwvdmJhUHJvamVjdC5iaW5QSwUGAAAAAAMAAwC9AAAA7wAAAAAA";
+
 async function importar(page: Page) {
+  // Arquivo recusado: a tela diz o motivo e nada é gravado.
+  await page.getByLabel("Planilha de itens (XLSX)").setInputFiles({
+    name: "com-macro.xlsx",
+    mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+    buffer: Buffer.from(XLSX_COM_MACRO, "base64"),
+  });
+  await page.getByRole("button", { name: "Conferir planilha" }).click();
+  await expect(page.getByText(/O arquivo contém macro ou controle ativo/)).toBeVisible();
   await page.getByLabel("Planilha de itens (XLSX)").setInputFiles(estado.planilha_cotacao);
   await page.getByRole("button", { name: "Conferir planilha" }).click();
   await expect(page.getByTestId("plano-importacao")).toBeVisible();
@@ -58,7 +70,7 @@ test("importar → cotação automática → revisar → aceitar → PDF", async
   await expect(page.getByTestId("resumo-do-lote")).toContainText(/Pronto para revisão\s*2/);
   await page.reload();
   await expect(itens(page)).toHaveCount(2);
-  await expect(page.getByTestId("situacao-item").first()).toContainText("Proposta apta");
+  await expect(page.getByTestId("situacao-item").first()).toContainText("Concluído pelo sistema • Pendente de avaliação");
   await expect(page.getByTestId("aptas")).toContainText("2 proposta(s) apta(s)");
   await page.screenshot({ path: "e2e/resultados/telas/cotacao-automatica-lista-1440.png", fullPage: true });
 
